@@ -39,3 +39,20 @@ def test_admin_auth_keeps_healthcheck_public(monkeypatch):
     response = client.get("/api/health")
 
     assert response.status_code == 200
+
+
+def test_admin_auth_allows_cors_preflight(monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", "secret-token")
+    client = TestClient(app)
+
+    response = client.options(
+        "/api/dashboard",
+        headers={
+            "Origin": "http://127.0.0.1:3000",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-admin-token",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:3000"

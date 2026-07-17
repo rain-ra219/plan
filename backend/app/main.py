@@ -66,7 +66,12 @@ app.add_middleware(
 @app.middleware("http")
 async def admin_token_middleware(request: Request, call_next: Any) -> Any:
     expected = admin_token()
-    if expected and request.url.path.startswith("/api/") and request.url.path != "/api/health":
+    if (
+        expected
+        and request.method != "OPTIONS"
+        and request.url.path.startswith("/api/")
+        and request.url.path != "/api/health"
+    ):
         provided = request_admin_token(request)
         if not provided or not hmac.compare_digest(provided, expected):
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)

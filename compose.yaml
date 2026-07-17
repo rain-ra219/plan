@@ -25,6 +25,9 @@ services:
       MESSAGE_WEBHOOK_URL: ${MESSAGE_WEBHOOK_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:3000,http://localhost:3000}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      APP_LOGIN_USERNAME: ${APP_LOGIN_USERNAME:-admin}
+      APP_LOGIN_PASSWORD_HASH: ${APP_LOGIN_PASSWORD_HASH:-}
+      APP_SESSION_SECRET: ${APP_SESSION_SECRET:-}
     volumes:
       - backend_data:/app/data
       - backend_uploads:/app/storage/uploads

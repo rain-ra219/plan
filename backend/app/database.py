@@ -734,7 +734,7 @@ def seed_defaults(conn: sqlite3.Connection) -> None:
         },
         {
             "id": "xhs-weekly-report",
-            "name": "TikHub",
+            "name": "小红书消费者洞察",
             "version": "0.1.0",
             "enabled": True,
             "status": "needs_config",
@@ -960,7 +960,7 @@ def seed_defaults(conn: sqlite3.Connection) -> None:
         """,
         (
             "xhs-weekly-report",
-            "TikHub",
+            "小红书消费者洞察",
             "输入关键词，TikHub 负责搜索笔记和抓取评论，模型负责单篇分析和周报总结，并回写飞书 ai 表格和每周更新总结报告。",
             to_json(xhs_weekly_definition),
             current,
@@ -974,7 +974,7 @@ def seed_defaults(conn: sqlite3.Connection) -> None:
         WHERE id = 'xhs-weekly-report'
         """,
         (
-            "TikHub",
+            "小红书消费者洞察",
             "输入关键词，TikHub 负责搜索笔记和抓取评论，模型负责单篇分析和周报总结，并回写飞书 ai 表格和每周更新总结报告。",
             to_json(xhs_weekly_definition),
             current,

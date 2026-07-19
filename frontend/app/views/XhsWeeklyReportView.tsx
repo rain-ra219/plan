@@ -88,7 +88,7 @@ export function XhsWeeklyReportView({
           reportSystemPrompt: reportPrompt
         })
       });
-      setNotice("TikHub 提示词已保存");
+      setNotice("小红书洞察提示词已保存");
       await refreshAll();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "提示词保存失败");
@@ -115,10 +115,10 @@ export function XhsWeeklyReportView({
         })
       });
       setLastResult(result);
-      setNotice(result.status === "success" ? "TikHub 周报已生成" : "TikHub 周报部分完成，请查看任务日志");
+      setNotice(result.status === "success" ? "小红书洞察报告已生成" : "小红书洞察报告部分完成，请查看任务日志");
       await refreshAll();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "TikHub 周报生成失败");
+      setNotice(error instanceof Error ? error.message : "小红书洞察报告生成失败");
       await refreshAll();
     } finally {
       setBusy("");
@@ -129,8 +129,8 @@ export function XhsWeeklyReportView({
     <div className="stack">
       <section className="panel">
         <div className="panel-head">
-          <h2>TikHub</h2>
-          <span>xhs.search + xhs.comments + report.generate</span>
+          <h2>小红书消费者洞察</h2>
+          <span>搜索笔记与评论，生成有原文依据的洞察报告</span>
         </div>
         <div className="form-grid">
           <label className="field">
@@ -182,11 +182,11 @@ export function XhsWeeklyReportView({
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>提示词配置</h2>
+      <details className="panel advanced-panel">
+        <summary className="panel-head advanced-summary">
+          <h2>高级设置：提示词配置</h2>
           <span>保存后对周报和单条链接分析生效</span>
-        </div>
+        </summary>
         <div className="form-grid">
           <label className="field prompt-field">
             <span>单篇/单条评论分析 system prompt</span>
@@ -203,7 +203,7 @@ export function XhsWeeklyReportView({
             </button>
           </div>
         </div>
-      </section>
+      </details>
 
       {lastResult ? (
         <section className="panel">
@@ -263,7 +263,7 @@ export function XhsWeeklyReportView({
             </table>
           </div>
         ) : (
-          <EmptyLine text="暂无 TikHub 运行记录" />
+          <EmptyLine text="暂无小红书洞察运行记录" />
         )}
       </section>
 
@@ -303,7 +303,7 @@ export function XhsWeeklyReportView({
             </table>
           </div>
         ) : (
-          <EmptyLine text="暂无 TikHub 步骤日志" />
+          <EmptyLine text="暂无小红书洞察步骤日志" />
         )}
       </section>
     </div>

@@ -1,7 +1,7 @@
 import { Activity } from "lucide-react";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-import { shortId } from "../lib/format";
+import { shortId, statusLabel, workflowTitle } from "../lib/format";
 
 type Module = {
   id: string;
@@ -19,12 +19,13 @@ type Dashboard = {
   abnormalModules: Array<Record<string, unknown>>;
   recentRuns: Array<{
     id: string;
+    workflow_id: string;
     status: string;
     duration_ms?: number;
   }>;
 };
 
-export function DashboardView({ dashboard, modules }: { dashboard: Dashboard | null; modules: Module[] }) {
+export function DashboardView({ dashboard }: { dashboard: Dashboard | null }) {
   const metrics = [
     { label: "今日任务数", value: dashboard?.todayTasks ?? 0 },
     { label: "成功数", value: dashboard?.todaySuccess ?? 0 },
@@ -32,7 +33,7 @@ export function DashboardView({ dashboard, modules }: { dashboard: Dashboard | n
     { label: "失败数", value: dashboard?.todayFailed ?? 0 },
     { label: "平均耗时", value: `${dashboard?.avgDurationMs ?? 0} ms` }
   ];
-  const abnormalModules = modules.filter((item) => !item.enabled || item.status !== "healthy");
+  const abnormalModules = (dashboard?.abnormalModules ?? []) as Module[];
 
   return (
     <div className="stack">
@@ -69,8 +70,13 @@ export function DashboardView({ dashboard, modules }: { dashboard: Dashboard | n
             <Activity size={17} />
           </div>
           <CompactTable
-            columns={["运行ID", "状态", "耗时"]}
-            rows={(dashboard?.recentRuns ?? []).map((run) => [shortId(run.id), run.status, `${run.duration_ms ?? 0} ms`])}
+            columns={["任务", "运行ID", "状态", "耗时"]}
+            rows={(dashboard?.recentRuns ?? []).map((run) => [
+              workflowTitle(run.workflow_id),
+              shortId(run.id),
+              statusLabel(run.status),
+              `${run.duration_ms ?? 0} ms`
+            ])}
           />
         </div>
       </section>

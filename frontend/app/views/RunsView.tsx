@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, BookOpen, Database, FileSpreadsheet, Image as ImageIcon, Link2, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
@@ -13,6 +13,20 @@ type WorkflowRun = {
   ended_at?: string;
   duration_ms?: number;
   error_message?: string;
+};
+
+type WorkflowDefinition = {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  definition: {
+    steps?: Array<{
+      capability: string;
+      module: string;
+      target?: string;
+    }>;
+  };
 };
 
 type TaskLog = {
@@ -81,7 +95,90 @@ const workflowStepTemplates: Record<string, WorkflowStepTemplate[]> = {
   ]
 };
 
-export function RunsView({ runs, logs }: { runs: WorkflowRun[]; logs: TaskLog[] }) {
+const workflowCards: Record<
+  string,
+  {
+    icon: typeof Database;
+    trigger: string;
+    condition: string;
+    execution: string;
+    failure: string;
+  }
+> = {
+  "lead-import-to-feishu": {
+    icon: FileSpreadsheet,
+    trigger: "飞书多维表格 / 控制台上传",
+    condition: "CSV 附件不为空；飞书任务状态为“待处理”",
+    execution: "线索清洗、客户归并与幂等同步",
+    failure: "本地数据保留，标记部分成功并记录错误"
+  },
+  "product-main-image": {
+    icon: ImageIcon,
+    trigger: "控制台 / 飞书多维表格",
+    condition: "商品名称与生成提示词已填写",
+    execution: "创建任务、模型生图与资产保存",
+    failure: "单任务隔离，保留错误并支持重新生成"
+  },
+  "product-main-detail": {
+    icon: ImageIcon,
+    trigger: "飞书多维表格记录变更",
+    condition: "产品图不为空；任务状态为“待处理”",
+    execution: "双图理解、提示词组合与图片生成",
+    failure: "错误回写原记录，不影响其他任务"
+  },
+  "xhs-weekly-report": {
+    icon: Search,
+    trigger: "控制台手动触发",
+    condition: "关键词不为空；TikHub 与模型已配置",
+    execution: "评论采集、证据分析与报告聚合",
+    failure: "保留已完成步骤，记录失败原因与部分结果"
+  },
+  "xhs-link-analysis": {
+    icon: Link2,
+    trigger: "飞书多维表格记录变更",
+    condition: "小红书链接不为空；状态为“待处理”",
+    execution: "评论抓取、单篇洞察与结果回写",
+    failure: "错误写回原记录并允许再次处理"
+  },
+  "knowledge-document-ingest": {
+    icon: BookOpen,
+    trigger: "知识库文件上传",
+    condition: "PDF/Word 文件有效；向量模型已配置",
+    execution: "文档解析、切片、向量化并写入 Qdrant",
+    failure: "只标记当前文档失败，不影响已有知识库"
+  }
+};
+
+const stepLabels: Record<string, string> = {
+  "file.upload": "文件保存",
+  "lead.normalize": "线索清洗",
+  "customer.merge": "客户归并",
+  "table.read": "读取任务",
+  "table.write": "结果写入",
+  "table.update": "状态回写",
+  "image.describe": "图片理解",
+  "prompt.compose": "提示词组合",
+  "image.generate": "模型生图",
+  "xhs.search": "搜索笔记",
+  "xhs.comments": "抓取评论",
+  "xhs.link.comments": "读取评论",
+  "text.generate": "模型分析",
+  "report.generate": "报告生成",
+  "document.parse": "文档解析",
+  "text.embed": "文本向量化",
+  "knowledge.ingest": "写入知识库"
+};
+
+const workflowOrder = [
+  "xhs-weekly-report",
+  "xhs-link-analysis",
+  "product-main-detail",
+  "product-main-image",
+  "lead-import-to-feishu",
+  "knowledge-document-ingest"
+];
+
+export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinition[]; runs: WorkflowRun[]; logs: TaskLog[] }) {
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedNodeId, setSelectedNodeId] = useState("");
   const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
@@ -102,9 +199,26 @@ export function RunsView({ runs, logs }: { runs: WorkflowRun[]; logs: TaskLog[] 
 
   return (
     <div className="stack">
+      <section className="workflow-catalog">
+        <div className="section-intro">
+          <div>
+            <h2>工作流目录</h2>
+            <p>查看每条自动化的触发方式、处理步骤和异常策略。</p>
+          </div>
+          <span>{workflows.length} 条工作流</span>
+        </div>
+        <div className="workflow-card-list">
+          {[...workflows]
+            .sort((left, right) => workflowOrder.indexOf(left.id) - workflowOrder.indexOf(right.id))
+            .map((workflow) => (
+            <WorkflowCatalogCard key={workflow.id} workflow={workflow} />
+            ))}
+        </div>
+      </section>
+
       <section className="panel">
         <div className="panel-head">
-          <h2>工作流运行记录</h2>
+          <h2>历史运行记录</h2>
           <span>{runs.length}</span>
         </div>
         <div className="table-wrap">
@@ -238,6 +352,80 @@ export function RunsView({ runs, logs }: { runs: WorkflowRun[]; logs: TaskLog[] 
           <EmptyLine text="暂无工作流运行记录" />
         </section>
       )}
+    </div>
+  );
+}
+
+function WorkflowCatalogCard({ workflow }: { workflow: WorkflowDefinition }) {
+  const metadata = workflowCards[workflow.id] ?? {
+    icon: Database,
+    trigger: "系统或人工触发",
+    condition: "满足工作流输入要求",
+    execution: "按定义顺序执行工作流步骤",
+    failure: "记录错误并隔离当前任务"
+  };
+  const Icon = metadata.icon;
+  const steps = workflow.definition.steps ?? [];
+
+  return (
+    <article className="workflow-catalog-card">
+      <header className="workflow-card-head">
+        <div className="workflow-card-identity">
+          <span className="workflow-card-icon"><Icon size={22} /></span>
+          <div>
+            <div className="workflow-title-row">
+              <h3>{workflow.name}</h3>
+              <span className={workflow.enabled ? "workflow-availability ready" : "workflow-availability disabled"}>
+                {workflow.enabled ? "可运行" : "已停用"}
+              </span>
+            </div>
+            <p>{workflow.description}</p>
+          </div>
+        </div>
+        <div className="workflow-trigger">
+          <span>触发方式</span>
+          <strong>{metadata.trigger}</strong>
+        </div>
+      </header>
+
+      <div className="workflow-step-track">
+        {steps.map((step, index) => (
+          <div className="workflow-catalog-step" key={`${workflow.id}-${step.capability}-${index}`}>
+            <span className="workflow-step-number">{String(index + 1).padStart(2, "0")}</span>
+            <strong>{stepLabels[step.capability] ?? step.capability}</strong>
+            <em>{stepDescription(step)}</em>
+          </div>
+        ))}
+      </div>
+
+      <footer className="workflow-strategy-grid">
+        <Strategy label="触发条件" value={metadata.condition} />
+        <Strategy label="执行策略" value={metadata.execution} />
+        <Strategy label="异常策略" value={metadata.failure} />
+      </footer>
+    </article>
+  );
+}
+
+function stepDescription(step: { capability: string; module: string; target?: string }) {
+  if (step.target) return step.target;
+  const descriptions: Record<string, string> = {
+    "file.upload": "保存输入与生成结果",
+    "lead.normalize": "统一字段和业务规则",
+    "customer.merge": "按客户维度去重归并",
+    "image.generate": "根据提示词生成图片",
+    "document.parse": "提取 PDF / Word 内容",
+    "text.embed": "生成语义向量",
+    "knowledge.ingest": "保存文档切片与向量"
+  };
+  return descriptions[step.capability] ?? step.module;
+}
+
+function Strategy({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <span>{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 }

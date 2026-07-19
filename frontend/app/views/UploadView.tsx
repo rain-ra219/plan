@@ -1,4 +1,4 @@
-import { Loader2, Play } from "lucide-react";
+import { Download, Loader2, Play } from "lucide-react";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { StatusBadge } from "../components/StatusBadge";
@@ -51,13 +51,23 @@ export function UploadView({
         <h2>CSV 线索导入</h2>
         <StatusBadge status={content ? "ready" : "waiting"} />
       </div>
+      <div className="upload-guide">
+        <div>
+          <strong>先确认 CSV 字段</strong>
+          <span>支持 UTF-8 CSV；建议包含来源平台、询盘时间、客户名称、联系人、联系方式、商品标题、咨询内容和数量。</span>
+        </div>
+        <a className="button secondary fit" href="/templates/lead-import-template.csv" download>
+          <Download size={16} />
+          下载示例 CSV
+        </a>
+      </div>
       <div className="upload-zone">
         <input type="file" accept=".csv,text/csv" onChange={(event) => handleFile(event.target.files?.[0])} />
         <div>
           <strong>{filename || "未选择文件"}</strong>
           <span>{content ? `${content.length} 个字符` : "等待上传 CSV"}</span>
         </div>
-        <button className="button primary" onClick={runWorkflow} disabled={busy === "run-workflow"}>
+        <button className="button primary" onClick={runWorkflow} disabled={!content || busy === "run-workflow"}>
           {busy === "run-workflow" ? <Loader2 className="spin" size={16} /> : <Play size={16} />}
           运行工作流
         </button>

@@ -138,6 +138,20 @@ type WorkflowRun = {
   error_message?: string;
 };
 
+type WorkflowDefinition = {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  definition: {
+    steps?: Array<{
+      capability: string;
+      module: string;
+      target?: string;
+    }>;
+  };
+};
+
 type TaskLog = {
   id: number;
   task_id: string;
@@ -350,22 +364,49 @@ type ProductTask = {
   } | null;
 };
 
-const navigation: Array<{ id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> }> = [
-  { id: "dashboard", label: "仪表盘", icon: LayoutDashboard },
-  { id: "modules", label: "功能管理", icon: Plug },
-  { id: "mcp", label: "MCP 管理", icon: Server },
-  { id: "mainImage", label: "主图生成", icon: ImageIcon },
-  { id: "xhsReport", label: "TikHub", icon: Search },
-  { id: "knowledge", label: "知识库", icon: BookOpen },
-  { id: "chat", label: "大模型对话", icon: MessageSquare },
-  { id: "configs", label: "配置中心", icon: Settings },
-  { id: "upload", label: "CSV 上传", icon: Upload },
-  { id: "intake", label: "飞书监听", icon: Activity },
-  { id: "history", label: "上传历史", icon: History },
-  { id: "runs", label: "工作流运行", icon: Workflow },
-  { id: "logs", label: "任务日志", icon: ClipboardList },
-  { id: "data", label: "数据中心", icon: Database }
+type NavigationItem = { id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> };
+
+const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
+  {
+    label: "概览",
+    items: [{ id: "dashboard", label: "运营总览", icon: LayoutDashboard }]
+  },
+  {
+    label: "业务场景",
+    items: [
+      { id: "xhsReport", label: "小红书洞察", icon: Search },
+      { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
+      { id: "upload", label: "CSV 线索处理", icon: Upload },
+      { id: "data", label: "业务数据", icon: Database }
+    ]
+  },
+  {
+    label: "自动化",
+    items: [
+      { id: "intake", label: "飞书自动化", icon: Activity },
+      { id: "history", label: "导入历史", icon: History },
+      { id: "runs", label: "工作流运行", icon: Workflow }
+    ]
+  },
+  {
+    label: "AI 能力",
+    items: [
+      { id: "knowledge", label: "知识库", icon: BookOpen },
+      { id: "chat", label: "知识库问答", icon: MessageSquare }
+    ]
+  },
+  {
+    label: "系统管理",
+    items: [
+      { id: "modules", label: "功能模块", icon: Plug },
+      { id: "mcp", label: "MCP 管理", icon: Server },
+      { id: "configs", label: "配置中心", icon: Settings },
+      { id: "logs", label: "任务日志", icon: ClipboardList }
+    ]
+  }
 ];
+
+const navigation = navigationGroups.flatMap((group) => group.items);
 
 const viewIds = new Set<ViewId>(navigation.map((item) => item.id));
 
@@ -385,6 +426,7 @@ export default function ConsolePage() {
   const [mcpMappings, setMcpMappings] = useState<McpMapping[]>([]);
   const [mcpLogs, setMcpLogs] = useState<McpCallLog[]>([]);
   const [productTasks, setProductTasks] = useState<ProductTask[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
   const [logs, setLogs] = useState<TaskLog[]>([]);
   const [uploadHistory, setUploadHistory] = useState<UploadHistory[]>([]);
@@ -411,6 +453,7 @@ export default function ConsolePage() {
         mcpMappingData,
         mcpLogData,
         productTaskData,
+        workflowData,
         runData,
         logData,
         historyData,
@@ -430,6 +473,7 @@ export default function ConsolePage() {
         api<McpMapping[]>("/api/mcp/mappings"),
         api<McpCallLog[]>("/api/mcp/call-logs"),
         api<ProductTask[]>("/api/product-tasks"),
+        api<WorkflowDefinition[]>("/api/workflows"),
         api<WorkflowRun[]>("/api/workflow-runs"),
         api<TaskLog[]>("/api/task-logs"),
         api<UploadHistory[]>("/api/upload-history"),
@@ -449,6 +493,7 @@ export default function ConsolePage() {
       setMcpMappings(mcpMappingData);
       setMcpLogs(mcpLogData);
       setProductTasks(productTaskData);
+      setWorkflows(workflowData);
       setRuns(runData);
       setLogs(logData);
       setUploadHistory(historyData);
@@ -480,30 +525,35 @@ export default function ConsolePage() {
           <div className="brand-mark">AI</div>
           <div>
             <strong>自动化控制台 Lite</strong>
-            <span>轻量 MCP 工具管理后台</span>
+            <span>飞书驱动的 AI 业务自动化</span>
           </div>
         </div>
         <nav className="nav-list">
-          {navigation.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                className={view === item.id ? "nav-item active" : "nav-item"}
-                onClick={() => setView(item.id)}
-              >
-                <Icon size={17} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {navigationGroups.map((group) => (
+            <div className="nav-section" key={group.label}>
+              <span className="nav-section-title">{group.label}</span>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    className={view === item.id ? "nav-item active" : "nav-item"}
+                    onClick={() => setView(item.id)}
+                  >
+                    <Icon size={17} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </aside>
 
       <section className="workspace">
         <header className="topbar">
           <div>
-            <p className="eyebrow">AI Automation Console</p>
+            <p className="eyebrow">AI 业务自动化工作台</p>
             <h1>{currentTitle}</h1>
           </div>
           <button className="button secondary" onClick={refreshAll} disabled={loading}>
@@ -520,7 +570,7 @@ export default function ConsolePage() {
           </div>
         ) : null}
 
-        {view === "dashboard" && <DashboardView dashboard={dashboard} modules={modules} />}
+        {view === "dashboard" && <DashboardView dashboard={dashboard} />}
         {view === "modules" && (
           <ModulesView modules={modules} capabilities={capabilities} tools={tools} busy={busy} setBusy={setBusy} refreshAll={refreshAll} setNotice={setNotice} />
         )}
@@ -572,7 +622,7 @@ export default function ConsolePage() {
           />
         )}
         {view === "history" && <UploadHistoryView items={uploadHistory} />}
-        {view === "runs" && <RunsView runs={runs} logs={logs} />}
+        {view === "runs" && <RunsView workflows={workflows} runs={runs} logs={logs} />}
         {view === "logs" && <LogsView logs={logs} />}
         {view === "data" && <DataView leads={leads} customers={customers} />}
       </section>

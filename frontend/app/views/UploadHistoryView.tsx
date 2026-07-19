@@ -59,7 +59,7 @@ export function UploadHistoryView({ items }: { items: UploadHistory[] }) {
                 </td>
                 <td>{shortId(item.workflow_run_id)}</td>
                 <td>
-                  <StatusBadge status={item.status} />
+                  <StatusBadge status={displayStatus(item)} />
                 </td>
                 <td>{item.submitted_by || "-"}</td>
                 <td>{formatTime(item.started_at)}</td>
@@ -93,6 +93,14 @@ export function UploadHistoryView({ items }: { items: UploadHistory[] }) {
       </div>
     </section>
   );
+}
+
+function displayStatus(item: UploadHistory) {
+  if (item.status === "failed") return "failed";
+  if (item.status === "partial_success" || item.tables.some((table) => table.status !== "success")) {
+    return "partial_success";
+  }
+  return item.status;
 }
 
 function formatSyncCount(table: { rows: number; created?: number; updated?: number }) {

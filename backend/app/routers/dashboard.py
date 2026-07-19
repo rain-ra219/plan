@@ -30,8 +30,8 @@ def dashboard() -> dict[str, Any]:
             """
             SELECT id, name, status, enabled, last_error
             FROM modules
-            WHERE enabled = 0 OR status NOT IN ('healthy')
-            ORDER BY enabled ASC, name ASC
+            WHERE enabled = 1 AND status NOT IN ('healthy')
+            ORDER BY name ASC
             """
         ).fetchall()
         recent_runs = conn.execute("SELECT * FROM workflow_runs ORDER BY started_at DESC LIMIT 5").fetchall()

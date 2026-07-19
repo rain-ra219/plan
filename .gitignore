@@ -17,4 +17,5 @@ backend/data/
 backend/storage/uploads/
 frontend/.env.local
 test_outputs/
+.private_backups/
 参考/

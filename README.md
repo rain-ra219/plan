@@ -468,6 +468,26 @@ npm --prefix frontend run build
 
 GitHub Actions 已加入 `.github/workflows/tests.yml`。以后推送到 GitHub 或创建 PR 时，会自动安装后端依赖、运行 pytest、编译检查 `backend/`，并安装前端依赖后运行 TypeScript 检查。
 
+### 整机迁移与配置备份
+
+平台配置、模型Key、飞书监听器保存在SQLite数据卷中，知识库向量保存在Qdrant数据卷中。不要把这些私密数据提交到GitHub。
+
+旧电脑在项目目录执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\export-portable-backup.ps1
+```
+
+迁移包会生成在 `.private_backups/`，该目录已被Git忽略。通过U盘或可信的加密传输方式把ZIP文件复制到新电脑。
+
+新电脑先克隆项目并安装Docker Desktop，然后执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\import-portable-backup.ps1 -BackupFile "D:\备份\plan-migration-日期.zip"
+```
+
+输入 `RESTORE` 确认后，脚本会一次恢复SQLite配置、上传文件、Qdrant知识库，并重新构建和启动Docker服务。迁移包包含真实密钥，即使仓库是私有的也不要上传到GitHub。
+
 ### 知识库与大模型对话
 
 Docker Compose 会同时启动 Qdrant。知识库页面支持上传 `.pdf` 和 `.docx`（单文件最大30MB），处理流程为：

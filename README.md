@@ -427,6 +427,8 @@ backend/tools/feishu_intake/    飞书 CSV 提交监听能力
 backend/tools/image_generate/   图片生成能力，未配置 API 时提供本地占位降级
 backend/tools/model_provider/   通用模型能力，提供 image.describe、text.generate、prompt.compose
 backend/tools/product_main_image/ 商品主图生成工作流
+backend/tools/knowledge_base/   PDF/Word解析、Embedding、Qdrant和Rerank检索
+backend/tools/rag_chat/         知识库多轮对话与引用来源
 backend/tools/_template/        新工具模板，不会被注册为真实工具
 ```
 
@@ -465,6 +467,41 @@ npm --prefix frontend run build
 ```
 
 GitHub Actions 已加入 `.github/workflows/tests.yml`。以后推送到 GitHub 或创建 PR 时，会自动安装后端依赖、运行 pytest、编译检查 `backend/`，并安装前端依赖后运行 TypeScript 检查。
+
+### 知识库与大模型对话
+
+Docker Compose 会同时启动 Qdrant。知识库页面支持上传 `.pdf` 和 `.docx`（单文件最大30MB），处理流程为：
+
+```text
+上传文件 -> task_queue -> 解析与切片 -> Embedding -> Qdrant
+用户提问 -> 向量召回20段 -> Rerank精排5段 -> 回答模型 -> 答案与引用
+```
+
+在“配置中心 -> 模型档案”中至少配置三种用途：
+
+```text
+text       最终回答模型
+embedding  向量模型，例如 BAAI/bge-m3
+rerank     重排模型，例如 BAAI/bge-reranker-v2-m3
+```
+
+硅基流动配置示例：
+
+```text
+baseUrl = https://api.siliconflow.cn/v1
+authMode = bearer
+providerMode = embeddings 或 rerank
+```
+
+Embedding和Rerank可以使用同一个硅基流动Key，但Key只保存在配置中心，不写入代码或Git。
+扫描版PDF暂不支持；这类文件需要后续增加OCR。
+
+Qdrant真实集成测试默认跳过，本地Qdrant运行后可手动执行：
+
+```powershell
+$env:RUN_QDRANT_TEST="1"
+.\.venv\Scripts\python.exe -m pytest tests\test_qdrant_integration.py -q
+```
 
 ## 安全配置
 

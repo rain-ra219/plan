@@ -1,5 +1,6 @@
 services:
   backend:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -28,6 +29,8 @@ services:
       APP_LOGIN_USERNAME: ${APP_LOGIN_USERNAME:-admin}
       APP_LOGIN_PASSWORD_HASH: ${APP_LOGIN_PASSWORD_HASH:-}
       APP_SESSION_SECRET: ${APP_SESSION_SECRET:-}
+      QDRANT_BASE_URL: ${QDRANT_BASE_URL:-http://qdrant:6333}
+      KNOWLEDGE_QUEUE_WORKERS: ${KNOWLEDGE_QUEUE_WORKERS:-1}
     volumes:
       - backend_data:/app/data
       - backend_uploads:/app/storage/uploads
@@ -42,8 +45,12 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+    depends_on:
+      qdrant:
+        condition: service_started
 
   frontend:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: frontend/Dockerfile
@@ -59,6 +66,15 @@ services:
       backend:
         condition: service_healthy
 
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
 volumes:
   backend_data:
   backend_uploads:
+  qdrant_data:

@@ -19,7 +19,9 @@ const PURPOSES = [
   ["default", "默认"],
   ["text", "文本分析"],
   ["vision", "图片理解"],
-  ["prompt", "提示词整理"]
+  ["prompt", "提示词整理"],
+  ["embedding", "知识库向量"],
+  ["rerank", "知识库重排"]
 ];
 
 export function ModelProfilesPanel({ setNotice }: { setNotice: (value: string) => void }) {
@@ -187,6 +189,8 @@ export function ModelProfilesPanel({ setNotice }: { setNotice: (value: string) =
                   <select value={profile.providerMode} onChange={(event) => updateProfile(profile.id, { providerMode: event.target.value })}>
                     <option value="chat">Chat / Vision 接口</option>
                     <option value="images">Images 接口</option>
+                    <option value="embeddings">Embeddings 接口</option>
+                    <option value="rerank">Rerank 接口</option>
                   </select>
                 </label>
                 <label className="field">

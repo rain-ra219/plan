@@ -664,6 +664,30 @@ def seed_defaults(conn: sqlite3.Connection) -> None:
             },
         },
         {
+            "id": "knowledge-base",
+            "name": "知识库",
+            "version": "0.1.0",
+            "enabled": True,
+            "status": "healthy",
+            "capabilities": [
+                "document.parse",
+                "text.embed",
+                "text.rerank",
+                "knowledge.ingest",
+                "knowledge.search",
+            ],
+            "configSchema": {"qdrantBaseUrl": "optional"},
+        },
+        {
+            "id": "rag-chat",
+            "name": "知识库对话",
+            "version": "0.1.0",
+            "enabled": True,
+            "status": "healthy",
+            "capabilities": ["chat.generate"],
+            "configSchema": {},
+        },
+        {
             "id": "text-generator",
             "name": "文案生成",
             "version": "0.1.0",
@@ -793,6 +817,12 @@ def seed_defaults(conn: sqlite3.Connection) -> None:
         ("image.generate", "生成图片", "image-generator", None),
         ("prompt.compose", "组合并增强提示词", "model-provider", None),
         ("text.generate", "生成文案", "model-provider", "text-generator"),
+        ("document.parse", "解析PDF和Word文档", "knowledge-base", None),
+        ("text.embed", "将文本转换为向量", "knowledge-base", None),
+        ("text.rerank", "重新排序知识检索结果", "knowledge-base", None),
+        ("knowledge.ingest", "处理知识库文档并建立索引", "knowledge-base", None),
+        ("knowledge.search", "检索知识库相关片段", "knowledge-base", None),
+        ("chat.generate", "根据知识库生成带来源的回复", "rag-chat", None),
         ("lead.normalize", "清洗并标准化线索", "lead-cleaner", None),
         ("customer.merge", "按客户身份归并客户", "customer-merge", None),
         ("page.generate", "生成商品详情页", "page-generator", None),
@@ -987,6 +1017,41 @@ def seed_defaults(conn: sqlite3.Connection) -> None:
             current,
         ),
     )
+    knowledge_definition = {
+        "steps": [
+            {"capability": "document.parse", "module": "knowledge-base"},
+            {"capability": "text.embed", "module": "knowledge-base"},
+            {"capability": "knowledge.ingest", "module": "knowledge-base", "target": "Qdrant"},
+        ]
+    }
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO workflows (
+            id, name, description, definition_json, enabled, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 1, ?, ?)
+        """,
+        (
+            "knowledge-document-ingest",
+            "知识库文档处理",
+            "解析PDF或Word，切分文字，生成向量并写入Qdrant。",
+            to_json(knowledge_definition),
+            current,
+            current,
+        ),
+    )
+    conn.execute(
+        """
+        UPDATE workflows
+        SET name = ?, description = ?, definition_json = ?, updated_at = ?
+        WHERE id = 'knowledge-document-ingest'
+        """,
+        (
+            "知识库文档处理",
+            "解析PDF或Word，切分文字，生成向量并写入Qdrant。",
+            to_json(knowledge_definition),
+            current,
+        ),
+    )
     conn.execute(
         """
         INSERT OR IGNORE INTO intake_listener_state (
@@ -1038,8 +1103,6 @@ def seed_model_profiles(conn: sqlite3.Connection, current: str) -> None:
             current,
         ),
     )
-
-
 def get_model_profile_config(conn: sqlite3.Connection, purpose: str = "default") -> dict[str, str]:
     purpose = (purpose or "default").strip().lower()
     purpose_candidates = [purpose]

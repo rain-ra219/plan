@@ -1,0 +1,41 @@
+{
+  "id": "knowledge-base",
+  "name": "知识库",
+  "version": "0.1.0",
+  "type": "capability-provider",
+  "enabled": true,
+  "description": "解析PDF和Word，生成向量，通过Qdrant检索并使用Rerank精排。",
+  "provides": [
+    "document.parse",
+    "text.embed",
+    "text.rerank",
+    "knowledge.ingest",
+    "knowledge.search"
+  ],
+  "uses": [],
+  "entrypoints": {
+    "start": "tools.knowledge_base.worker:start_knowledge_worker",
+    "parse": "tools.knowledge_base.parsers:parse_document",
+    "embed": "tools.knowledge_base.model_clients:embed_texts",
+    "rerank": "tools.knowledge_base.model_clients:rerank_documents",
+    "search": "tools.knowledge_base.service:search_knowledge"
+  },
+  "capabilityEntrypoints": {
+    "document.parse": "tools.knowledge_base.parsers:parse_document",
+    "text.embed": "tools.knowledge_base.model_clients:embed_texts",
+    "text.rerank": "tools.knowledge_base.model_clients:rerank_documents",
+    "knowledge.ingest": "tools.knowledge_base.service:run_ingestion_workflow",
+    "knowledge.search": "tools.knowledge_base.service:search_knowledge"
+  },
+  "workflows": {
+    "knowledge-document-ingest": {
+      "entrypoint": "tools.knowledge_base.service:run_ingestion_workflow"
+    }
+  },
+  "configSchema": {
+    "qdrantBaseUrl": "optional"
+  },
+  "dataTables": ["knowledge_bases", "knowledge_documents", "task_queue"],
+  "failureIsolation": "单个文档解析或模型调用失败只标记当前文档，不影响聊天和其他工作流。"
+}
+

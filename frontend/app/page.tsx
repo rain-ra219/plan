@@ -3,12 +3,14 @@
 import {
   Activity,
   AlertTriangle,
+  BookOpen,
   ClipboardList,
   Database,
   History,
   Image as ImageIcon,
   LayoutDashboard,
   Loader2,
+  MessageSquare,
   Plug,
   RefreshCw,
   Search,
@@ -20,10 +22,12 @@ import {
 import { useEffect, useState } from "react";
 
 import { DataView } from "./views/DataView";
+import { ChatView } from "./views/ChatView";
 import { ConfigView } from "./views/ConfigView";
 import { DashboardView } from "./views/DashboardView";
 import { IntakeListenerView } from "./views/IntakeListenerView";
 import { LogsView } from "./views/LogsView";
+import { KnowledgeView } from "./views/KnowledgeView";
 import { MainImageView } from "./views/MainImageView";
 import { McpView } from "./views/McpView";
 import { ModulesView } from "./views/ModulesView";
@@ -33,7 +37,7 @@ import { UploadHistoryView } from "./views/UploadHistoryView";
 import { XhsWeeklyReportView } from "./views/XhsWeeklyReportView";
 import { api } from "./lib/api";
 
-type ViewId = "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "configs" | "upload" | "intake" | "history" | "runs" | "logs" | "data";
+type ViewId = "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "history" | "runs" | "logs" | "data";
 
 type Module = {
   id: string;
@@ -352,6 +356,8 @@ const navigation: Array<{ id: ViewId; label: string; icon: React.ComponentType<{
   { id: "mcp", label: "MCP 管理", icon: Server },
   { id: "mainImage", label: "主图生成", icon: ImageIcon },
   { id: "xhsReport", label: "TikHub", icon: Search },
+  { id: "knowledge", label: "知识库", icon: BookOpen },
+  { id: "chat", label: "大模型对话", icon: MessageSquare },
   { id: "configs", label: "配置中心", icon: Settings },
   { id: "upload", label: "CSV 上传", icon: Upload },
   { id: "intake", label: "飞书监听", icon: Activity },
@@ -548,6 +554,8 @@ export default function ConsolePage() {
             refreshAll={refreshAll}
           />
         )}
+        {view === "knowledge" && <KnowledgeView setNotice={setNotice} />}
+        {view === "chat" && <ChatView setNotice={setNotice} />}
         {view === "configs" && <ConfigView modules={modules} setNotice={setNotice} refreshAll={refreshAll} />}
         {view === "upload" && <UploadView setNotice={setNotice} setBusy={setBusy} busy={busy} refreshAll={refreshAll} />}
         {view === "intake" && (

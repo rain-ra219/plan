@@ -4,7 +4,7 @@ const ADMIN_TOKEN = process.env.NEXT_PUBLIC_ADMIN_TOKEN ?? "";
 
 export function apiHeaders(init?: RequestInit): Headers {
   const headers = new Headers(init?.headers);
-  if (!headers.has("Content-Type")) {
+  if (!headers.has("Content-Type") && !(init?.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
   if (ADMIN_TOKEN && !headers.has("X-Admin-Token")) {

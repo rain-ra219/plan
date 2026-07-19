@@ -11,12 +11,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .database import init_db
+from .routers.chat import router as chat_router
 from .routers.auth import router as auth_router
 from .routers.dashboard import router as dashboard_router
 from .routers.data import router as data_router
 from .routers.feishu import router as feishu_router
 from .routers.intake import router as intake_router
 from .routers.logs import router as logs_router
+from .routers.knowledge import router as knowledge_router
 from .routers.mcp import router as mcp_router
 from .routers.model_profiles import router as model_profiles_router
 from .routers.modules import router as modules_router
@@ -24,7 +26,7 @@ from .routers.product import router as product_router
 from .routers.queue import router as queue_router
 from .routers.workflows import router as workflows_router
 from .routers.xhs import router as xhs_router
-from tools.feishu_intake.listener import start_intake_worker
+from .tool_runtime import start_registered_tool_runtimes
 
 
 def cors_origins() -> list[str]:
@@ -50,7 +52,7 @@ def request_admin_token(request: Request) -> str:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
-    start_intake_worker()
+    start_registered_tool_runtimes()
     yield
 
 
@@ -81,6 +83,8 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
 
 
 app.include_router(auth_router)
+app.include_router(knowledge_router)
+app.include_router(chat_router)
 app.include_router(dashboard_router)
 app.include_router(modules_router)
 app.include_router(model_profiles_router)

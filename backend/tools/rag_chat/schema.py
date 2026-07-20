@@ -32,4 +32,8 @@ def ensure_schema(conn: Any) -> None:
         ON chat_messages(session_id, created_at);
         """
     )
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(chat_messages)").fetchall()}
+    for name in ("model_profile_id", "model_profile_name", "model_name"):
+        if name not in columns:
+            conn.execute(f"ALTER TABLE chat_messages ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
 

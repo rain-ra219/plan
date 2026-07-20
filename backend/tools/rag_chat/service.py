@@ -58,6 +58,7 @@ def ask_knowledge_base(
         ).fetchall()[::-1]
     ]
     sources = search_knowledge(conn, knowledge_base_id, clean_question, retrieve_limit=20, top_n=5)
+    used_model = {"profileId": "", "profileName": "", "model": ""}
     if not sources:
         answer = "知识库中没有找到足够相关的资料，请先上传并完成文档处理。"
     else:
@@ -68,6 +69,7 @@ def ask_knowledge_base(
         )
         if not model_config.get("apiKey") or not model_config.get("model"):
             raise ValueError("请先配置并启用 text 或 default 回答模型")
+        used_model = model_config
         answer = generate_text(
             build_prompt(clean_question, history, sources),
             config=model_config,
@@ -82,8 +84,22 @@ def ask_knowledge_base(
         (user_message_id, session["id"], clean_question, current),
     )
     conn.execute(
-        "INSERT INTO chat_messages (id, session_id, role, content, sources_json, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
-        (assistant_message_id, session["id"], answer, to_json(sources), current),
+        """
+        INSERT INTO chat_messages (
+            id, session_id, role, content, sources_json,
+            model_profile_id, model_profile_name, model_name, created_at
+        ) VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            assistant_message_id,
+            session["id"],
+            answer,
+            to_json(sources),
+            used_model.get("profileId", ""),
+            used_model.get("profileName", ""),
+            used_model.get("model", ""),
+            current,
+        ),
     )
     conn.execute("UPDATE chat_sessions SET updated_at = ? WHERE id = ?", (current, session["id"]))
     return {

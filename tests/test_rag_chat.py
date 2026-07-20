@@ -80,7 +80,7 @@ def test_chat_uses_selected_model_profile(temp_db, monkeypatch):
         add_text_model(conn, "model_first", "模型一")
         add_text_model(conn, "model_selected", "模型二")
         knowledge_base = create_knowledge_base(conn, "模型选择测试")
-        service.ask_knowledge_base(
+        result = service.ask_knowledge_base(
             conn,
             knowledge_base["id"],
             "项目代号是什么？",
@@ -89,4 +89,7 @@ def test_chat_uses_selected_model_profile(temp_db, monkeypatch):
 
     assert captured["profileId"] == "model_selected"
     assert captured["profileName"] == "模型二"
+    assert result["assistant_message"]["model_profile_id"] == "model_selected"
+    assert result["assistant_message"]["model_profile_name"] == "模型二"
+    assert result["assistant_message"]["model_name"] == "test-model"
 

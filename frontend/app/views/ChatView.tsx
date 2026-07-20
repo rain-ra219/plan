@@ -1,5 +1,5 @@
 import { BookOpen, Loader2, MessageSquarePlus, Send, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 
 
@@ -15,7 +15,16 @@ type ModelProfile = {
 };
 type ChatSession = { id: string; knowledge_base_id: string; knowledge_base_name?: string; title: string; message_count?: number };
 type Source = { filename: string; page: number; text: string; rerank_score?: number };
-type ChatMessage = { id: string; role: "user" | "assistant"; content: string; sources: Source[]; created_at: string };
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources: Source[];
+  model_profile_id?: string;
+  model_profile_name?: string;
+  model_name?: string;
+  created_at: string;
+};
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
 
 
@@ -29,9 +38,14 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const selectedBase = useMemo(() => bases.find((item) => item.id === knowledgeBaseId), [bases, knowledgeBaseId]);
   const selectedModel = useMemo(() => models.find((item) => item.id === modelProfileId), [models, modelProfileId]);
+  const visibleSessions = useMemo(
+    () => sessions.filter((item) => item.knowledge_base_id === knowledgeBaseId),
+    [sessions, knowledgeBaseId]
+  );
 
   const loadNavigation = async () => {
     const [knowledgeBases, modelProfiles, chatSessions] = await Promise.all([
@@ -56,6 +70,10 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
   useEffect(() => {
     loadNavigation().catch((error) => setNotice(error instanceof Error ? error.message : "对话加载失败"));
   }, []);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: "end" });
+  }, [messages]);
 
   const openSession = async (session: ChatSession) => {
     try {
@@ -116,17 +134,20 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
           <span>回答模型</span>
           <select value={modelProfileId} onChange={(event) => setModelProfileId(event.target.value)}>
             {models.length ? models.map((item) => (
-              <option value={item.id} key={item.id}>{item.name} · {item.model}</option>
+              <option value={item.id} key={item.id}>{item.name}</option>
             )) : <option value="">请先配置 Chat 模型</option>}
           </select>
+          <small>{selectedModel ? `当前：${selectedModel.model}` : "未选择可用模型"}</small>
         </label>
+        <div className="chat-session-head"><strong>对话历史</strong><span>{visibleSessions.length} 个</span></div>
         <div className="chat-session-list">
-          {sessions.map((session) => (
+          {visibleSessions.map((session) => (
             <div className={session.id === sessionId ? "chat-session active" : "chat-session"} key={session.id}>
               <button onClick={() => openSession(session)}><strong>{session.title}</strong><span>{session.knowledge_base_name} · {session.message_count || 0}条</span></button>
               <button className="icon-button" onClick={() => removeSession(session)} title="删除对话"><Trash2 size={14} /></button>
             </div>
           ))}
+          {!visibleSessions.length ? <div className="chat-session-empty">这个知识库还没有对话</div> : null}
         </div>
       </section>
 
@@ -136,6 +157,9 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
           {messages.map((message) => (
             <article className={`chat-message ${message.role}`} key={message.id}>
               <div className="chat-bubble">{message.content}</div>
+              {message.role === "assistant" && message.model_profile_name ? (
+                <div className="chat-message-meta">由 {message.model_profile_name} · {message.model_name || "Chat 模型"} 回答</div>
+              ) : null}
               {message.sources?.length ? (
                 <div className="chat-sources">
                   <strong><BookOpen size={14} />引用来源</strong>
@@ -147,6 +171,7 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
             </article>
           ))}
           {!messages.length ? <div className="empty-line">选择知识库后开始提问，回答会显示引用来源</div> : null}
+          <div ref={messagesEndRef} />
         </div>
         <div className="chat-composer">
           <textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="输入需要从知识库查询的问题……" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} />

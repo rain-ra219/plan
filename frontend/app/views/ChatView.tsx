@@ -126,20 +126,10 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
   return (
     <div className="chat-layout">
       <section className="panel chat-sidebar">
-        <button className="button primary" onClick={newChat}><MessageSquarePlus size={16} />新对话</button>
-        <select value={knowledgeBaseId} onChange={(event) => { setKnowledgeBaseId(event.target.value); newChat(); }}>
-          {bases.map((item) => <option value={item.id} key={item.id}>{item.name}（{item.ready_count}篇）</option>)}
-        </select>
-        <label className="chat-model-select">
-          <span>回答模型</span>
-          <select value={modelProfileId} onChange={(event) => setModelProfileId(event.target.value)}>
-            {models.length ? models.map((item) => (
-              <option value={item.id} key={item.id}>{item.name}</option>
-            )) : <option value="">请先配置 Chat 模型</option>}
-          </select>
-          <small>{selectedModel ? `当前：${selectedModel.model}` : "未选择可用模型"}</small>
-        </label>
-        <div className="chat-session-head"><strong>对话历史</strong><span>{visibleSessions.length} 个</span></div>
+        <div className="chat-session-head">
+          <div><strong>对话历史</strong><span>{visibleSessions.length} 个</span></div>
+          <button className="icon-button" onClick={newChat} title="新对话"><MessageSquarePlus size={16} /></button>
+        </div>
         <div className="chat-session-list">
           {visibleSessions.map((session) => (
             <div className={session.id === sessionId ? "chat-session active" : "chat-session"} key={session.id}>
@@ -152,30 +142,57 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
       </section>
 
       <section className="panel chat-panel">
-        <div className="panel-head"><div><h2>{selectedBase?.name || "知识库对话"}</h2><span>Embedding召回 → Rerank精排 → {selectedModel?.name || "大模型"}回答</span></div></div>
+        <div className="chat-toolbar">
+          <div className="chat-toolbar-selects">
+            <label className="chat-select-control">
+              <span>知识库</span>
+              <select value={knowledgeBaseId} onChange={(event) => { setKnowledgeBaseId(event.target.value); newChat(); }}>
+                {bases.map((item) => <option value={item.id} key={item.id}>{item.name}（{item.ready_count}篇）</option>)}
+              </select>
+            </label>
+            <label className="chat-select-control">
+              <span>回答模型</span>
+              <select value={modelProfileId} onChange={(event) => setModelProfileId(event.target.value)}>
+                {models.length ? models.map((item) => (
+                  <option value={item.id} key={item.id}>{item.name}</option>
+                )) : <option value="">请先配置 Chat 模型</option>}
+              </select>
+            </label>
+          </div>
+          <button className="button secondary" onClick={newChat}><MessageSquarePlus size={15} />新对话</button>
+        </div>
+        <div className="chat-context-line">
+          <strong>{selectedBase?.name || "知识库对话"}</strong>
+          <span>Embedding召回 → Rerank精排 → {selectedModel?.model || "大模型"}</span>
+        </div>
         <div className="chat-messages">
           {messages.map((message) => (
             <article className={`chat-message ${message.role}`} key={message.id}>
-              <div className="chat-bubble">{message.content}</div>
-              {message.role === "assistant" && message.model_profile_name ? (
-                <div className="chat-message-meta">由 {message.model_profile_name} · {message.model_name || "Chat 模型"} 回答</div>
-              ) : null}
-              {message.sources?.length ? (
-                <div className="chat-sources">
-                  <strong><BookOpen size={14} />引用来源</strong>
-                  {message.sources.map((source, index) => (
-                    <details key={`${message.id}-${index}`}><summary>[{index + 1}] {source.filename} · 第{source.page}页</summary><p>{source.text}</p></details>
-                  ))}
-                </div>
-              ) : null}
+              <div className="chat-avatar">{message.role === "user" ? "我" : "AI"}</div>
+              <div className="chat-message-body">
+                <div className="chat-bubble">{message.content}</div>
+                {message.role === "assistant" && message.model_profile_name ? (
+                  <div className="chat-message-meta">由 {message.model_profile_name} · {message.model_name || "Chat 模型"} 回答</div>
+                ) : null}
+                {message.sources?.length ? (
+                  <div className="chat-sources">
+                    <strong><BookOpen size={14} />引用来源</strong>
+                    {message.sources.map((source, index) => (
+                      <details key={`${message.id}-${index}`}><summary>[{index + 1}] {source.filename} · 第{source.page}页</summary><p>{source.text}</p></details>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             </article>
           ))}
           {!messages.length ? <div className="empty-line">选择知识库后开始提问，回答会显示引用来源</div> : null}
           <div ref={messagesEndRef} />
         </div>
         <div className="chat-composer">
-          <textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="输入需要从知识库查询的问题……" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} />
-          <button className="button primary fit" onClick={send} disabled={sending || !content.trim() || !modelProfileId}>{sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}发送</button>
+          <div className="chat-input-wrapper">
+            <textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="基于当前知识库提问（Shift + Enter 换行）……" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} />
+            <button className="chat-send-button" title="发送" onClick={send} disabled={sending || !content.trim() || !modelProfileId}>{sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}</button>
+          </div>
         </div>
       </section>
     </div>

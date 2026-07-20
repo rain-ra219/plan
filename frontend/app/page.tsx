@@ -16,6 +16,7 @@ import {
   Search,
   Server,
   Settings,
+  Sparkles,
   Upload,
   Workflow
 } from "lucide-react";
@@ -522,10 +523,10 @@ export default function ConsolePage() {
     <main className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">AI</div>
+          <div className="brand-mark"><Sparkles size={18} /></div>
           <div>
-            <strong>自动化控制台 Lite</strong>
-            <span>飞书驱动的 AI 业务自动化</span>
+            <strong>AI Console</strong>
+            <span>自动化工作台</span>
           </div>
         </div>
         <nav className="nav-list">
@@ -552,79 +553,89 @@ export default function ConsolePage() {
 
       <section className="workspace">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">AI 业务自动化工作台</p>
-            <h1>{currentTitle}</h1>
+          <h1>{currentTitle}</h1>
+          <div className="topbar-actions">
+            <button className="button secondary" onClick={refreshAll} disabled={loading}>
+              {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
+              刷新
+            </button>
+            <div className="user-profile">
+              <div className="user-profile-copy">
+                <strong>AI Product Manager</strong>
+                <span>Administrator</span>
+              </div>
+              <div className="avatar">PM</div>
+            </div>
           </div>
-          <button className="button secondary" onClick={refreshAll} disabled={loading}>
-            {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
-            刷新
-          </button>
         </header>
 
-        {notice ? (
-          <div className="notice">
-            <AlertTriangle size={16} />
-            <span>{notice}</span>
-            <button onClick={() => setNotice("")}>关闭</button>
-          </div>
-        ) : null}
+        <div className="workspace-body">
+          {notice ? (
+            <div className="notice">
+              <AlertTriangle size={16} />
+              <span>{notice}</span>
+              <button onClick={() => setNotice("")}>关闭</button>
+            </div>
+          ) : null}
 
-        {view === "dashboard" && <DashboardView dashboard={dashboard} />}
-        {view === "modules" && (
-          <ModulesView modules={modules} capabilities={capabilities} tools={tools} busy={busy} setBusy={setBusy} refreshAll={refreshAll} setNotice={setNotice} />
-        )}
-        {view === "mcp" && (
-          <McpView
-            servers={mcpServers}
-            mappings={mcpMappings}
-            logs={mcpLogs}
-            busy={busy}
-            setBusy={setBusy}
-            setNotice={setNotice}
-            refreshAll={refreshAll}
-          />
-        )}
-        {view === "mainImage" && (
-          <MainImageView
-            tasks={productTasks}
-            busy={busy}
-            setBusy={setBusy}
-            setNotice={setNotice}
-            refreshAll={refreshAll}
-          />
-        )}
-        {view === "xhsReport" && (
-          <XhsWeeklyReportView
-            runs={runs}
-            logs={logs}
-            busy={busy}
-            setBusy={setBusy}
-            setNotice={setNotice}
-            refreshAll={refreshAll}
-          />
-        )}
-        {view === "knowledge" && <KnowledgeView setNotice={setNotice} />}
-        {view === "chat" && <ChatView setNotice={setNotice} />}
-        {view === "configs" && <ConfigView modules={modules} setNotice={setNotice} refreshAll={refreshAll} />}
-        {view === "upload" && <UploadView setNotice={setNotice} setBusy={setBusy} busy={busy} refreshAll={refreshAll} />}
-        {view === "intake" && (
-          <IntakeListenerView
-            bases={feishuBases}
-            tables={feishuTables}
-            listeners={intakeListeners}
-            runs={intakeRuns}
-            queue={taskQueue}
-            setNotice={setNotice}
-            setBusy={setBusy}
-            busy={busy}
-            refreshAll={refreshAll}
-          />
-        )}
-        {view === "history" && <UploadHistoryView items={uploadHistory} />}
-        {view === "runs" && <RunsView workflows={workflows} runs={runs} logs={logs} />}
-        {view === "logs" && <LogsView logs={logs} />}
-        {view === "data" && <DataView leads={leads} customers={customers} />}
+          <div className="view-stage" key={view}>
+            {view === "dashboard" && <DashboardView dashboard={dashboard} />}
+            {view === "modules" && (
+              <ModulesView modules={modules} capabilities={capabilities} tools={tools} busy={busy} setBusy={setBusy} refreshAll={refreshAll} setNotice={setNotice} />
+            )}
+            {view === "mcp" && (
+              <McpView
+                servers={mcpServers}
+                mappings={mcpMappings}
+                logs={mcpLogs}
+                busy={busy}
+                setBusy={setBusy}
+                setNotice={setNotice}
+                refreshAll={refreshAll}
+              />
+            )}
+            {view === "mainImage" && (
+              <MainImageView
+                tasks={productTasks}
+                busy={busy}
+                setBusy={setBusy}
+                setNotice={setNotice}
+                refreshAll={refreshAll}
+              />
+            )}
+            {view === "xhsReport" && (
+              <XhsWeeklyReportView
+                runs={runs}
+                logs={logs}
+                busy={busy}
+                setBusy={setBusy}
+                setNotice={setNotice}
+                refreshAll={refreshAll}
+              />
+            )}
+            {view === "knowledge" && <KnowledgeView setNotice={setNotice} />}
+            {view === "chat" && <ChatView setNotice={setNotice} />}
+            {view === "configs" && <ConfigView modules={modules} setNotice={setNotice} refreshAll={refreshAll} />}
+            {view === "upload" && <UploadView setNotice={setNotice} setBusy={setBusy} busy={busy} refreshAll={refreshAll} />}
+            {view === "intake" && (
+              <IntakeListenerView
+                bases={feishuBases}
+                tables={feishuTables}
+                listeners={intakeListeners}
+                runs={intakeRuns}
+                queue={taskQueue}
+                setNotice={setNotice}
+                setBusy={setBusy}
+                busy={busy}
+                refreshAll={refreshAll}
+              />
+            )}
+            {view === "history" && <UploadHistoryView items={uploadHistory} />}
+            {view === "runs" && <RunsView workflows={workflows} runs={runs} logs={logs} />}
+            {view === "logs" && <LogsView logs={logs} />}
+            {view === "data" && <DataView leads={leads} customers={customers} />}
+          </div>
+        </div>
       </section>
     </main>
   );

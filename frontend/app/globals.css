@@ -101,7 +101,8 @@ button:disabled {
 
 .nav-list {
   display: grid;
-  gap: 14px;
+  align-content: start;
+  gap: 6px;
   min-height: 0;
   padding: 16px 12px 24px;
   overflow-y: auto;
@@ -109,16 +110,73 @@ button:disabled {
 
 .nav-section {
   display: grid;
-  gap: 5px;
+  gap: 0;
 }
 
-.nav-section-title {
-  padding: 0 10px;
-  color: #718096;
-  font-size: 11px;
+.nav-group-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #9ca3af;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-align: left;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.nav-group-trigger:hover,
+.nav-group-trigger.open {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.nav-group-trigger.current {
+  color: #c7d2fe;
+}
+
+.nav-group-trigger:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: -2px;
+}
+
+.nav-chevron {
+  margin-left: auto;
+  transition: transform 180ms ease;
+}
+
+.nav-group-trigger.open .nav-chevron {
+  transform: rotate(180deg);
+}
+
+.nav-submenu {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 180ms ease, opacity 140ms ease;
+}
+
+.nav-submenu.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.nav-submenu-inner {
+  display: grid;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.nav-submenu .nav-item {
+  width: calc(100% - 12px);
+  min-height: 38px;
+  margin-left: 12px;
+  padding-left: 12px;
+  font-size: 14px;
 }
 
 .nav-item {
@@ -140,6 +198,11 @@ button:disabled {
   border-color: rgba(255, 255, 255, 0.04);
   background: #1f2937;
   color: #ffffff;
+}
+
+.nav-overview {
+  min-height: 44px;
+  font-weight: 700;
 }
 
 .nav-item:focus-visible {

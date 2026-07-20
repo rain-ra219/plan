@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   BookOpen,
+  ChevronDown,
   ClipboardList,
   Database,
   History,
@@ -366,14 +367,25 @@ type ProductTask = {
 };
 
 type NavigationItem = { id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> };
+type NavigationGroupId = "overview" | "automation" | "rag" | "system" | "business";
+type NavigationGroup = {
+  id: NavigationGroupId;
+  label: string;
+  icon: React.ComponentType<{ size?: number }>;
+  items: NavigationItem[];
+};
 
-const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
+const navigationGroups: NavigationGroup[] = [
   {
+    id: "overview",
     label: "概览",
+    icon: LayoutDashboard,
     items: [{ id: "dashboard", label: "运营总览", icon: LayoutDashboard }]
   },
   {
+    id: "automation",
     label: "自动化",
+    icon: Workflow,
     items: [
       { id: "intake", label: "飞书自动化", icon: Activity },
       { id: "history", label: "导入历史", icon: History },
@@ -381,14 +393,18 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
     ]
   },
   {
-    label: "AI 能力",
+    id: "rag",
+    label: "RAG 知识库",
+    icon: BookOpen,
     items: [
       { id: "knowledge", label: "知识库", icon: BookOpen },
       { id: "chat", label: "知识库问答", icon: MessageSquare }
     ]
   },
   {
+    id: "system",
     label: "系统管理",
+    icon: Settings,
     items: [
       { id: "modules", label: "功能模块", icon: Plug },
       { id: "mcp", label: "MCP 管理", icon: Server },
@@ -397,7 +413,9 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
     ]
   },
   {
+    id: "business",
     label: "业务测试",
+    icon: Search,
     items: [
       { id: "xhsReport", label: "小红书洞察", icon: Search },
       { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
@@ -419,6 +437,7 @@ function initialView(): ViewId {
 
 export default function ConsolePage() {
   const [view, setView] = useState<ViewId>("dashboard");
+  const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
@@ -513,7 +532,10 @@ export default function ConsolePage() {
   };
 
   useEffect(() => {
-    setView(initialView());
+    const nextView = initialView();
+    const activeGroup = navigationGroups.find((group) => group.id !== "overview" && group.items.some((item) => item.id === nextView));
+    setView(nextView);
+    setExpandedGroup(activeGroup?.id ?? null);
     refreshAll();
   }, []);
 
@@ -530,24 +552,65 @@ export default function ConsolePage() {
           </div>
         </div>
         <nav className="nav-list">
-          {navigationGroups.map((group) => (
-            <div className="nav-section" key={group.label}>
-              <span className="nav-section-title">{group.label}</span>
-              {group.items.map((item) => {
+          {navigationGroups.map((group) => {
+            if (group.id === "overview") {
+              const item = group.items[0];
+              const Icon = item.icon;
+              return (
+                <button
+                  key={group.id}
+                  className={view === item.id ? "nav-item nav-overview active" : "nav-item nav-overview"}
+                  onClick={() => {
+                    setView(item.id);
+                    setExpandedGroup(null);
+                  }}
+                >
+                  <Icon size={18} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            }
+
+            const GroupIcon = group.icon;
+            const isOpen = expandedGroup === group.id;
+            const containsActiveView = group.items.some((item) => item.id === view);
+            return (
+              <div className="nav-section" key={group.id}>
+                <button
+                  className={`nav-group-trigger${isOpen ? " open" : ""}${containsActiveView ? " current" : ""}`}
+                  onClick={() => setExpandedGroup(isOpen ? null : group.id)}
+                  aria-expanded={isOpen}
+                  aria-controls={`nav-group-${group.id}`}
+                >
+                  <GroupIcon size={18} />
+                  <span>{group.label}</span>
+                  <ChevronDown className="nav-chevron" size={16} />
+                </button>
+                <div
+                  className={isOpen ? "nav-submenu open" : "nav-submenu"}
+                  id={`nav-group-${group.id}`}
+                  aria-hidden={!isOpen}
+                >
+                  <div className="nav-submenu-inner">
+                    {group.items.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
                     key={item.id}
                     className={view === item.id ? "nav-item active" : "nav-item"}
                     onClick={() => setView(item.id)}
+                    tabIndex={isOpen ? 0 : -1}
                   >
                     <Icon size={17} />
                     <span>{item.label}</span>
                   </button>
                 );
-              })}
-            </div>
-          ))}
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </nav>
       </aside>
 

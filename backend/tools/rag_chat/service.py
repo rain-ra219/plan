@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from app.database import from_json, get_model_profile_config, now_iso, row_to_dict, to_json
+from app.database import from_json, get_model_profile_config, get_model_profile_config_by_id, now_iso, row_to_dict, to_json
 from tools.knowledge_base.service import get_knowledge_base, search_knowledge
 from tools.model_provider.service import generate_text
 
@@ -42,6 +42,7 @@ def ask_knowledge_base(
     question: str,
     *,
     session_id: str = "",
+    model_profile_id: str = "",
 ) -> dict[str, Any]:
     ensure_schema(conn)
     get_knowledge_base(conn, knowledge_base_id)
@@ -60,7 +61,11 @@ def ask_knowledge_base(
     if not sources:
         answer = "知识库中没有找到足够相关的资料，请先上传并完成文档处理。"
     else:
-        model_config = get_model_profile_config(conn, "text")
+        model_config = (
+            get_model_profile_config_by_id(conn, model_profile_id)
+            if model_profile_id.strip()
+            else get_model_profile_config(conn, "text")
+        )
         if not model_config.get("apiKey") or not model_config.get("model"):
             raise ValueError("请先配置并启用 text 或 default 回答模型")
         answer = generate_text(

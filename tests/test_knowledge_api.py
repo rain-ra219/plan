@@ -35,3 +35,10 @@ def test_knowledge_base_and_upload_api(temp_db, monkeypatch):
     assert documents.status_code == 200
     assert documents.json()[0]["filename"] == "test.docx"
 
+    text_uploaded = client.post(
+        f"/api/knowledge-bases/{knowledge_base_id}/documents",
+        files={"file": ("notes.txt", "文本知识测试".encode("utf-8"), "text/plain")},
+    )
+    assert text_uploaded.status_code == 200
+    assert text_uploaded.json()["filename"] == "notes.txt"
+

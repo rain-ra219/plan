@@ -169,8 +169,8 @@ export function KnowledgeView({ setNotice }: { setNotice: (value: string) => voi
             <div className="knowledge-upload-row">
               <label className="file-picker">
                 <Upload size={18} />
-                <span>{file?.name || "选择PDF或Word（最大30MB）"}</span>
-                <input type="file" accept=".pdf,.docx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                <span>{file?.name || "选择 PDF、Word 或 TXT（最大 30MB）"}</span>
+                <input type="file" accept=".pdf,.docx,.txt,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
               </label>
               <button className="button primary fit" onClick={uploadDocument} disabled={!file || busy === "upload"}>
                 {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传并处理

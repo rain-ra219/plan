@@ -14,6 +14,7 @@ router = APIRouter()
 
 class ChatRequest(BaseModel):
     knowledgeBaseId: str
+    modelProfileId: str = ""
     content: str
     sessionId: str = ""
 
@@ -42,6 +43,7 @@ def post_chat_message(payload: ChatRequest) -> dict[str, Any]:
                 payload.knowledgeBaseId,
                 payload.content,
                 session_id=payload.sessionId,
+                model_profile_id=payload.modelProfileId,
             )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

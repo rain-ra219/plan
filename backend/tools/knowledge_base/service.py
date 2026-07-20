@@ -25,7 +25,7 @@ from .vector_store import (
 
 
 INGEST_WORKFLOW_ID = "knowledge-document-ingest"
-ALLOWED_SUFFIXES = {".pdf", ".docx"}
+ALLOWED_SUFFIXES = {".pdf", ".docx", ".txt"}
 MAX_FILE_SIZE = 30 * 1024 * 1024
 
 
@@ -107,7 +107,7 @@ def save_document(
     safe_name = Path(filename or "document").name
     suffix = Path(safe_name).suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
-        raise ValueError("仅支持 PDF 和 DOCX 文件")
+        raise ValueError("仅支持 PDF、DOCX 和 TXT 文件")
     if not content:
         raise ValueError("上传文件为空")
     if len(content) > MAX_FILE_SIZE:

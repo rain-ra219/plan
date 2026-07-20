@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "capability-provider",
   "enabled": true,
-  "description": "解析PDF和Word，生成向量，通过Qdrant检索并使用Rerank精排。",
+  "description": "解析PDF、Word和TXT，生成向量，通过Qdrant检索并使用Rerank精排。",
   "provides": [
     "document.parse",
     "text.embed",

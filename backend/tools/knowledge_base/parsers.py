@@ -15,7 +15,9 @@ def parse_document(path: str | Path) -> list[dict[str, Any]]:
         return parse_pdf(document_path)
     if suffix == ".docx":
         return parse_docx(document_path)
-    raise DocumentParseError("仅支持 PDF 和 DOCX 文件")
+    if suffix == ".txt":
+        return parse_txt(document_path)
+    raise DocumentParseError("仅支持 PDF、DOCX 和 TXT 文件")
 
 
 def parse_pdf(path: Path) -> list[dict[str, Any]]:
@@ -47,11 +49,30 @@ def parse_docx(path: Path) -> list[dict[str, Any]]:
     try:
         document = Document(str(path))
         paragraphs = [normalize_text(item.text) for item in document.paragraphs]
-        text = "\n".join(item for item in paragraphs if item)
+        table_rows = [
+            " | ".join(cell_text for cell in row.cells if (cell_text := normalize_text(cell.text)))
+            for table in document.tables
+            for row in table.rows
+        ]
+        text = "\n".join(item for item in [*paragraphs, *table_rows] if item)
     except Exception as exc:
         raise DocumentParseError(f"Word解析失败：{exc}") from exc
     if not text:
         raise DocumentParseError("Word文档中没有可提取文字")
+    return [{"page": 1, "text": text}]
+
+
+def parse_txt(path: Path) -> list[dict[str, Any]]:
+    try:
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            text = path.read_text(encoding="gb18030")
+        text = normalize_text(text)
+    except Exception as exc:
+        raise DocumentParseError(f"TXT解析失败：{exc}") from exc
+    if not text:
+        raise DocumentParseError("TXT文件中没有可提取文字")
     return [{"page": 1, "text": text}]
 
 

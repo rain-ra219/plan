@@ -490,7 +490,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\import-portable-backup.ps1 -B
 
 ### 知识库与大模型对话
 
-Docker Compose 会同时启动 Qdrant。知识库页面支持上传 `.pdf` 和 `.docx`（单文件最大30MB），处理流程为：
+Docker Compose 会同时启动 Qdrant。知识库页面支持上传 `.pdf`、`.docx` 和 `.txt`（单文件最大30MB），处理流程为：
 
 ```text
 上传文件 -> task_queue -> 解析与切片 -> Embedding -> Qdrant

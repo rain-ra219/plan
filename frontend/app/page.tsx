@@ -372,15 +372,6 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
     items: [{ id: "dashboard", label: "运营总览", icon: LayoutDashboard }]
   },
   {
-    label: "业务场景",
-    items: [
-      { id: "xhsReport", label: "小红书洞察", icon: Search },
-      { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
-      { id: "upload", label: "CSV 线索处理", icon: Upload },
-      { id: "data", label: "业务数据", icon: Database }
-    ]
-  },
-  {
     label: "自动化",
     items: [
       { id: "intake", label: "飞书自动化", icon: Activity },
@@ -402,6 +393,15 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
       { id: "mcp", label: "MCP 管理", icon: Server },
       { id: "configs", label: "配置中心", icon: Settings },
       { id: "logs", label: "任务日志", icon: ClipboardList }
+    ]
+  },
+  {
+    label: "业务测试",
+    items: [
+      { id: "xhsReport", label: "小红书洞察", icon: Search },
+      { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
+      { id: "upload", label: "CSV 线索处理", icon: Upload },
+      { id: "data", label: "业务数据", icon: Database }
     ]
   }
 ];

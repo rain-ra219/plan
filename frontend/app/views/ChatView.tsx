@@ -4,6 +4,15 @@ import { api } from "../lib/api";
 
 
 type KnowledgeBase = { id: string; name: string; ready_count: number };
+type ModelProfile = {
+  id: string;
+  name: string;
+  purpose: string;
+  model: string;
+  providerMode: string;
+  enabled: boolean;
+  isDefault: boolean;
+};
 type ChatSession = { id: string; knowledge_base_id: string; knowledge_base_name?: string; title: string; message_count?: number };
 type Source = { filename: string; page: number; text: string; rerank_score?: number };
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; sources: Source[]; created_at: string };
@@ -12,23 +21,36 @@ type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant
 
 export function ChatView({ setNotice }: { setNotice: (value: string) => void }) {
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const [models, setModels] = useState<ModelProfile[]>([]);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [knowledgeBaseId, setKnowledgeBaseId] = useState("");
+  const [modelProfileId, setModelProfileId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
 
   const selectedBase = useMemo(() => bases.find((item) => item.id === knowledgeBaseId), [bases, knowledgeBaseId]);
+  const selectedModel = useMemo(() => models.find((item) => item.id === modelProfileId), [models, modelProfileId]);
 
   const loadNavigation = async () => {
-    const [knowledgeBases, chatSessions] = await Promise.all([
+    const [knowledgeBases, modelProfiles, chatSessions] = await Promise.all([
       api<KnowledgeBase[]>("/api/knowledge-bases"),
+      api<ModelProfile[]>("/api/model-profiles"),
       api<ChatSession[]>("/api/chat/sessions")
     ]);
+    const availableModels = modelProfiles.filter((item) => item.enabled && item.providerMode === "chat" && item.model);
     setBases(knowledgeBases);
+    setModels(availableModels);
     setSessions(chatSessions);
     setKnowledgeBaseId((current) => current || knowledgeBases[0]?.id || "");
+    setModelProfileId((current) => {
+      if (availableModels.some((item) => item.id === current)) return current;
+      return availableModels.find((item) => item.purpose === "text")?.id
+        || availableModels.find((item) => item.isDefault)?.id
+        || availableModels[0]?.id
+        || "";
+    });
   };
 
   useEffect(() => {
@@ -53,12 +75,13 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
 
   const send = async () => {
     if (!knowledgeBaseId) return setNotice("请先在知识库页面创建知识库");
+    if (!modelProfileId) return setNotice("请先在配置中心启用一个 Chat 回答模型");
     if (!content.trim() || sending) return;
     setSending(true);
     try {
       const result = await api<ChatResponse>("/api/chat/messages", {
         method: "POST",
-        body: JSON.stringify({ knowledgeBaseId, sessionId, content })
+        body: JSON.stringify({ knowledgeBaseId, modelProfileId, sessionId, content })
       });
       setSessionId(result.session.id);
       setMessages((current) => [...current, result.user_message, result.assistant_message]);
@@ -89,6 +112,14 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
         <select value={knowledgeBaseId} onChange={(event) => { setKnowledgeBaseId(event.target.value); newChat(); }}>
           {bases.map((item) => <option value={item.id} key={item.id}>{item.name}（{item.ready_count}篇）</option>)}
         </select>
+        <label className="chat-model-select">
+          <span>回答模型</span>
+          <select value={modelProfileId} onChange={(event) => setModelProfileId(event.target.value)}>
+            {models.length ? models.map((item) => (
+              <option value={item.id} key={item.id}>{item.name} · {item.model}</option>
+            )) : <option value="">请先配置 Chat 模型</option>}
+          </select>
+        </label>
         <div className="chat-session-list">
           {sessions.map((session) => (
             <div className={session.id === sessionId ? "chat-session active" : "chat-session"} key={session.id}>
@@ -100,7 +131,7 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
       </section>
 
       <section className="panel chat-panel">
-        <div className="panel-head"><div><h2>{selectedBase?.name || "知识库对话"}</h2><span>Embedding召回 → Rerank精排 → 大模型回答</span></div></div>
+        <div className="panel-head"><div><h2>{selectedBase?.name || "知识库对话"}</h2><span>Embedding召回 → Rerank精排 → {selectedModel?.name || "大模型"}回答</span></div></div>
         <div className="chat-messages">
           {messages.map((message) => (
             <article className={`chat-message ${message.role}`} key={message.id}>
@@ -119,7 +150,7 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
         </div>
         <div className="chat-composer">
           <textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="输入需要从知识库查询的问题……" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} />
-          <button className="button primary fit" onClick={send} disabled={sending || !content.trim()}>{sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}发送</button>
+          <button className="button primary fit" onClick={send} disabled={sending || !content.trim() || !modelProfileId}>{sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}发送</button>
         </div>
       </section>
     </div>

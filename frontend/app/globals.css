@@ -1449,6 +1449,17 @@ tr:last-child td {
   overflow-y: auto;
 }
 
+.chat-model-select {
+  display: grid;
+  gap: 6px;
+}
+
+.chat-model-select > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .chat-session {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

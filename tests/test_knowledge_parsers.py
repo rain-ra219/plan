@@ -13,12 +13,18 @@ def test_parse_docx_and_chunk(tmp_path):
     document = Document()
     document.add_heading("产品说明", level=1)
     document.add_paragraph("食品级硅胶垫片适合密封和耐高温场景。")
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "风险等级"
+    table.cell(0, 1).text = "响应时限"
+    table.cell(1, 0).text = "P0 食品安全"
+    table.cell(1, 1).text = "10 分钟内升级"
     document.save(path)
 
     pages = parse_document(path)
     chunks = chunk_pages(pages, chunk_size=100, overlap=20)
 
     assert "食品级硅胶垫片" in pages[0]["text"]
+    assert "P0 食品安全 | 10 分钟内升级" in pages[0]["text"]
     assert chunks[0]["page"] == 1
     assert "耐高温" in chunks[0]["text"]
 
@@ -31,6 +37,16 @@ def test_parse_pdf_extracts_text(tmp_path):
 
     assert len(pages) == 1
     assert "Return policy within 7 days" in pages[0]["text"]
+
+
+def test_parse_txt_supports_utf8_and_gb18030(tmp_path):
+    utf8_path = tmp_path / "guide.txt"
+    utf8_path.write_text("知识库每天02:30自动更新。", encoding="utf-8")
+    gb_path = tmp_path / "legacy.txt"
+    gb_path.write_bytes("升级群组是CX-Aurora。".encode("gb18030"))
+
+    assert "02:30" in parse_document(utf8_path)[0]["text"]
+    assert "CX-Aurora" in parse_document(gb_path)[0]["text"]
 
 
 def test_chunk_pages_keeps_overlap():

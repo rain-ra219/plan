@@ -1146,6 +1146,18 @@ def get_model_profile_config(conn: sqlite3.Connection, purpose: str = "default")
     }
 
 
+def get_model_profile_config_by_id(conn: sqlite3.Connection, profile_id: str) -> dict[str, str]:
+    row = conn.execute(
+        "SELECT * FROM model_profiles WHERE id = ? AND enabled = 1",
+        (profile_id.strip(),),
+    ).fetchone()
+    if not row:
+        raise ValueError("所选回答模型不存在或已停用")
+    if row["provider_mode"] != "chat":
+        raise ValueError("所选模型不是 Chat 回答模型")
+    return model_profile_config(row)
+
+
 def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     return dict(row)
 

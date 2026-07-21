@@ -424,6 +424,9 @@ def init_db() -> None:
         )
         migrate_db(conn)
         seed_defaults(conn)
+        from .auth import ensure_auth_schema
+
+        ensure_auth_schema(conn)
 
 
 def migrate_db(conn: sqlite3.Connection) -> None:

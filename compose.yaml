@@ -9,7 +9,7 @@ services:
         HTTPS_PROXY: ${HTTPS_PROXY:-}
         NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,backend,frontend}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       HTTP_PROXY: ${HTTP_PROXY:-}
       HTTPS_PROXY: ${HTTPS_PROXY:-}
@@ -29,6 +29,7 @@ services:
       APP_LOGIN_USERNAME: ${APP_LOGIN_USERNAME:-admin}
       APP_LOGIN_PASSWORD_HASH: ${APP_LOGIN_PASSWORD_HASH:-}
       APP_SESSION_SECRET: ${APP_SESSION_SECRET:-}
+      APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
       QDRANT_BASE_URL: ${QDRANT_BASE_URL:-http://qdrant:6333}
       KNOWLEDGE_QUEUE_WORKERS: ${KNOWLEDGE_QUEUE_WORKERS:-1}
     volumes:
@@ -55,8 +56,8 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
       args:
-        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-http://127.0.0.1:8000}
-        NEXT_PUBLIC_ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-}
+        BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:8000}
         HTTP_PROXY: ${HTTP_PROXY:-}
         HTTPS_PROXY: ${HTTPS_PROXY:-}
         NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,backend,frontend}

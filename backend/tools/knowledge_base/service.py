@@ -268,6 +268,55 @@ def search_knowledge(
     return rerank_documents(conn, clean_query, matches, top_n=top_n)
 
 
+def search_knowledge_bases(
+    conn: Any,
+    knowledge_base_ids: list[str],
+    query: str,
+    *,
+    retrieve_limit: int = 20,
+    top_n: int = 5,
+) -> list[dict[str, Any]]:
+    clean_query = query.strip()
+    unique_ids = list(dict.fromkeys(item.strip() for item in knowledge_base_ids if item.strip()))
+    if not clean_query or not unique_ids:
+        return []
+
+    placeholders = ",".join("?" for _ in unique_ids)
+    rows = conn.execute(
+        f"""
+        SELECT kb.id, kb.name, kb.vector_collection,
+               COUNT(CASE WHEN d.status = 'ready' THEN 1 END) AS ready_count
+        FROM knowledge_bases kb
+        LEFT JOIN knowledge_documents d ON d.knowledge_base_id = kb.id
+        WHERE kb.id IN ({placeholders})
+        GROUP BY kb.id
+        """,
+        unique_ids,
+    ).fetchall()
+    if len(rows) != len(unique_ids):
+        raise ValueError("知识库不存在")
+    searchable = [row for row in rows if int(row["ready_count"] or 0) > 0]
+    if not searchable:
+        return []
+
+    vector = embed_texts(conn, [clean_query])[0]
+    base_url = qdrant_base_url(get_module_config(conn))
+    matches: list[dict[str, Any]] = []
+    for row in searchable:
+        rows_for_base = search_chunks(
+            base_url,
+            row["vector_collection"],
+            row["id"],
+            vector,
+            limit=retrieve_limit,
+        )
+        matches.extend(
+            {**match, "knowledge_base_name": row["name"]}
+            for match in rows_for_base
+        )
+    return rerank_documents(conn, clean_query, matches, top_n=top_n)
+
+
 def get_module_config(conn: Any) -> dict[str, str]:
     return {
         row["key"]: row["value"]

@@ -24,7 +24,7 @@ type KnowledgeDocument = {
 };
 
 
-export function KnowledgeView({ setNotice }: { setNotice: (value: string) => void }) {
+export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (value: string) => void; readOnly?: boolean }) {
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
@@ -142,13 +142,15 @@ export function KnowledgeView({ setNotice }: { setNotice: (value: string) => voi
     <div className="knowledge-layout">
       <section className="panel knowledge-sidebar">
         <div className="panel-head"><h2>知识库</h2></div>
-        <div className="stack compact-stack">
-          <input placeholder="知识库名称" value={name} onChange={(event) => setName(event.target.value)} />
-          <input placeholder="用途说明（可选）" value={description} onChange={(event) => setDescription(event.target.value)} />
-          <button className="button primary" onClick={createBase} disabled={busy === "create"}>
-            {busy === "create" ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}新建知识库
-          </button>
-        </div>
+        {!readOnly ? (
+          <div className="stack compact-stack">
+            <input placeholder="知识库名称" value={name} onChange={(event) => setName(event.target.value)} />
+            <input placeholder="用途说明（可选）" value={description} onChange={(event) => setDescription(event.target.value)} />
+            <button className="button primary" onClick={createBase} disabled={busy === "create"}>
+              {busy === "create" ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}新建知识库
+            </button>
+          </div>
+        ) : null}
         <div className="knowledge-base-list">
           {bases.map((item) => (
             <button key={item.id} className={item.id === selectedId ? "knowledge-base-item active" : "knowledge-base-item"} onClick={() => setSelectedId(item.id)}>
@@ -162,27 +164,29 @@ export function KnowledgeView({ setNotice }: { setNotice: (value: string) => voi
       <section className="panel">
         <div className="panel-head">
           <div><h2>{selected?.name || "请选择知识库"}</h2><span>{selected?.description}</span></div>
-          {selected ? <button className="button danger fit" onClick={removeBase} disabled={busy === "delete-base"}><Trash2 size={16} />删除知识库</button> : null}
+          {selected && !readOnly ? <button className="button danger fit" onClick={removeBase} disabled={busy === "delete-base"}><Trash2 size={16} />删除知识库</button> : null}
         </div>
         {selected ? (
           <>
-            <div className="knowledge-upload-row">
-              <label className="file-picker">
-                <Upload size={18} />
-                <span>{file?.name || "选择 PDF、Word 或 TXT（最大 30MB）"}</span>
-                <input type="file" accept=".pdf,.docx,.txt,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-              </label>
-              <button className="button primary fit" onClick={uploadDocument} disabled={!file || busy === "upload"}>
-                {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传并处理
-              </button>
-            </div>
+            {!readOnly ? (
+              <div className="knowledge-upload-row">
+                <label className="file-picker">
+                  <Upload size={18} />
+                  <span>{file?.name || "选择 PDF、Word 或 TXT（最大 30MB）"}</span>
+                  <input type="file" accept=".pdf,.docx,.txt,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                </label>
+                <button className="button primary fit" onClick={uploadDocument} disabled={!file || busy === "upload"}>
+                  {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传并处理
+                </button>
+              </div>
+            ) : null}
             <div className="document-list">
               {documents.map((document) => (
                 <article className="document-row" key={document.id}>
                   <FileText size={20} />
                   <div><strong>{document.filename}</strong><span>{formatBytes(document.size_bytes)} · {document.chunk_count} 片段</span>{document.error_message ? <em>{document.error_message}</em> : null}</div>
                   <span className={`status ${statusClass(document.status)}`}>{statusLabel(document.status)}</span>
-                  <button className="icon-button" onClick={() => removeDocument(document)} disabled={busy === document.id} title="删除文档"><Trash2 size={16} /></button>
+                  {!readOnly ? <button className="icon-button" onClick={() => removeDocument(document)} disabled={busy === document.id} title="删除文档"><Trash2 size={16} /></button> : null}
                 </article>
               ))}
               {!documents.length ? <div className="empty-line">尚未上传文档</div> : null}

@@ -17,6 +17,7 @@ type ModelProfile = {
 
 const PURPOSES = [
   ["default", "默认"],
+  ["demo", "用户端问答"],
   ["text", "文本分析"],
   ["vision", "图片理解"],
   ["prompt", "提示词整理"],

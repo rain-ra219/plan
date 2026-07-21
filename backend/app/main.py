@@ -10,7 +10,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .database import init_db
+from .database import get_conn, init_db
+from .auth import COOKIE_NAME, BOOTSTRAP_ADMIN_ID, ROLE_ADMIN, ROLE_USER, authentication_ready, get_session_user
 from .routers.chat import router as chat_router
 from .routers.auth import router as auth_router
 from .routers.dashboard import router as dashboard_router
@@ -26,6 +27,7 @@ from .routers.product import router as product_router
 from .routers.queue import router as queue_router
 from .routers.workflows import router as workflows_router
 from .routers.xhs import router as xhs_router
+from .routers.users import router as users_router
 from .tool_runtime import start_registered_tool_runtimes
 
 
@@ -60,7 +62,7 @@ app = FastAPI(title="AI 自动化控制台 Lite", version="0.1.0", lifespan=life
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -69,16 +71,39 @@ app.add_middleware(
 @app.middleware("http")
 async def admin_token_middleware(request: Request, call_next: Any) -> Any:
     expected = admin_token()
-    public_api_paths = {"/api/health", "/api/auth/login", "/api/auth/check"}
-    if (
-        expected
-        and request.method != "OPTIONS"
+    public_api_paths = {"/api/health", "/api/auth/login"}
+    optional_auth_paths = {"/api/auth/check"}
+    protected_api = (
+        request.method != "OPTIONS"
         and request.url.path.startswith("/api/")
         and request.url.path not in public_api_paths
-    ):
+    )
+    if protected_api:
         provided = request_admin_token(request)
-        if not provided or not hmac.compare_digest(provided, expected):
+        with get_conn() as conn:
+            auth_ready = authentication_ready(conn)
+            identity = get_session_user(conn, request.cookies.get(COOKIE_NAME, ""))
+        if expected and provided and hmac.compare_digest(provided, expected):
+            request.state.user_id = "admin-token"
+            request.state.user_role = ROLE_ADMIN
+            request.state.username = "admin-token"
+            request.state.avatar = ""
+        elif identity:
+            request.state.user_id = identity["id"]
+            request.state.user_role = identity["role"]
+            request.state.username = identity["username"]
+            request.state.avatar = identity.get("avatar", "")
+        elif request.url.path in optional_auth_paths:
+            return await call_next(request)
+        elif not expected and not auth_ready:
+            request.state.user_id = BOOTSTRAP_ADMIN_ID
+            request.state.user_role = ROLE_ADMIN
+            request.state.username = "local"
+            request.state.avatar = ""
+        else:
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        if request.state.user_role == ROLE_USER and not request.url.path.startswith(("/api/auth/", "/api/chat/")):
+            return JSONResponse({"detail": "普通用户无权访问管理接口"}, status_code=403)
     return await call_next(request)
 
 
@@ -97,6 +122,7 @@ app.include_router(logs_router)
 app.include_router(queue_router)
 app.include_router(data_router)
 app.include_router(xhs_router)
+app.include_router(users_router)
 
 
 @app.get("/api/health")

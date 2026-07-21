@@ -7,12 +7,14 @@ export function UploadView({
   setNotice,
   setBusy,
   busy,
-  refreshAll
+  refreshAll,
+  readOnly = false
 }: {
   setNotice: (value: string) => void;
   setBusy: (value: string) => void;
   busy: string;
   refreshAll: () => Promise<void>;
+  readOnly?: boolean;
 }) {
   const [filename, setFilename] = useState("");
   const [content, setContent] = useState("");
@@ -51,6 +53,7 @@ export function UploadView({
         <h2>CSV 线索导入</h2>
         <StatusBadge status={content ? "ready" : "waiting"} />
       </div>
+      {readOnly ? <div className="readonly-note">演示账号可以查看 CSV 工作流设计与示例文件，但不能上传或写入业务数据。</div> : null}
       <div className="upload-guide">
         <div>
           <strong>先确认 CSV 字段</strong>
@@ -62,12 +65,12 @@ export function UploadView({
         </a>
       </div>
       <div className="upload-zone">
-        <input type="file" accept=".csv,text/csv" onChange={(event) => handleFile(event.target.files?.[0])} />
+        <input type="file" accept=".csv,text/csv" disabled={readOnly} onChange={(event) => handleFile(event.target.files?.[0])} />
         <div>
           <strong>{filename || "未选择文件"}</strong>
           <span>{content ? `${content.length} 个字符` : "等待上传 CSV"}</span>
         </div>
-        <button className="button primary" onClick={runWorkflow} disabled={!content || busy === "run-workflow"}>
+        <button className="button primary" onClick={runWorkflow} disabled={readOnly || !content || busy === "run-workflow"}>
           {busy === "run-workflow" ? <Loader2 className="spin" size={16} /> : <Play size={16} />}
           运行工作流
         </button>

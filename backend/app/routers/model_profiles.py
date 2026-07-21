@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..database import get_conn, model_profile_dict, now_iso
@@ -36,12 +36,20 @@ class ModelProfilePatch(BaseModel):
 
 
 @router.get("/api/model-profiles")
-def list_model_profiles(reveal: bool = False) -> list[dict[str, Any]]:
+def list_model_profiles(request: Request, reveal: bool = False) -> list[dict[str, Any]]:
+    demo_mode = getattr(request.state, "user_role", "") == "demo"
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT * FROM model_profiles ORDER BY is_default DESC, enabled DESC, purpose ASC, name ASC"
         ).fetchall()
-        return [model_profile_dict(row, reveal=reveal) for row in rows]
+        profiles = [model_profile_dict(row, reveal=reveal and not demo_mode) for row in rows]
+        if demo_mode:
+            profiles = [profile for profile in profiles if profile.get("purpose") == "demo"]
+            for profile in profiles:
+                profile["baseUrl"] = ""
+                profile["apiKey"] = ""
+                profile["authMode"] = ""
+        return profiles
 
 
 @router.post("/api/model-profiles")

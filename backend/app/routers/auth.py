@@ -3,18 +3,21 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from ..auth import (
     COOKIE_NAME,
+    ROLE_ADMIN,
     SESSION_TTL_SECONDS,
+    authenticate_user,
     authentication_ready,
-    configured_username,
+    cookie_secure,
     create_session_token,
-    verify_login,
-    verify_session_token,
+    hash_password,
+    verify_password,
 )
+from ..database import get_conn, now_iso
 
 
 router = APIRouter()
@@ -23,29 +26,38 @@ router = APIRouter()
 class LoginPayload(BaseModel):
     username: str = ""
     password: str = ""
-    next: str = "/"
+    next: str = "/chat"
 
 
-@router.get("/auth/login", response_class=HTMLResponse)
-def login_page() -> str:
-    return LOGIN_PAGE
+class PasswordPayload(BaseModel):
+    currentPassword: str = ""
+    newPassword: str = ""
+
+
+@router.get("/auth/login")
+def legacy_login_redirect() -> RedirectResponse:
+    return RedirectResponse("/login", status_code=302)
 
 
 @router.post("/api/auth/login")
 def login(payload: LoginPayload) -> JSONResponse:
-    if not authentication_ready():
-        raise HTTPException(status_code=503, detail="管理员登录尚未配置")
-    if not verify_login(payload.username, payload.password):
+    with get_conn() as conn:
+        if not authentication_ready(conn):
+            raise HTTPException(status_code=503, detail="管理员账号尚未初始化")
+        identity = authenticate_user(conn, payload.username, payload.password)
+    if not identity:
         raise HTTPException(status_code=401, detail="用户名或密码错误")
 
     next_path = safe_next_path(payload.next)
-    response = JSONResponse({"ok": True, "next": next_path})
+    if identity["role"] != ROLE_ADMIN and next_path.startswith("/admin"):
+        next_path = "/chat"
+    response = JSONResponse({"ok": True, "next": next_path, "user": identity})
     response.set_cookie(
         COOKIE_NAME,
-        create_session_token(configured_username()),
+        create_session_token(identity["id"], identity["username"], identity["role"]),
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
-        secure=True,
+        secure=cookie_secure(),
         samesite="lax",
         path="/",
     )
@@ -54,70 +66,55 @@ def login(payload: LoginPayload) -> JSONResponse:
 
 @router.get("/api/auth/check")
 def check_session(request: Request) -> Response:
-    if verify_session_token(request.cookies.get(COOKIE_NAME, "")):
+    if getattr(request.state, "user_id", ""):
         return Response(status_code=204)
-    requested_path = request.headers.get("x-forwarded-uri", "/")
+    requested_path = request.headers.get("x-forwarded-uri", "/chat")
     next_path = safe_next_path(requested_path)
-    return RedirectResponse(f"/auth/login?next={quote(next_path, safe='')}", status_code=302)
+    return RedirectResponse(f"/login?next={quote(next_path, safe='')}", status_code=302)
+
+
+@router.get("/api/auth/me")
+def current_user(request: Request) -> dict[str, str | bool]:
+    user_id = getattr(request.state, "user_id", "")
+    role = getattr(request.state, "user_role", "")
+    username = getattr(request.state, "username", "")
+    avatar = getattr(request.state, "avatar", "")
+    if user_id and role:
+        return {
+            "authenticated": True,
+            "id": user_id,
+            "username": username,
+            "role": role,
+            "avatar": avatar,
+        }
+    raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+@router.put("/api/auth/password")
+def change_password(payload: PasswordPayload, request: Request) -> dict[str, bool]:
+    user_id = getattr(request.state, "user_id", "")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if len(payload.newPassword.strip()) < 8:
+        raise HTTPException(status_code=400, detail="新密码至少需要 8 个字符")
+    with get_conn() as conn:
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row or not verify_password(payload.currentPassword, row["password_hash"]):
+            raise HTTPException(status_code=400, detail="当前密码错误")
+        conn.execute(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+            (hash_password(payload.newPassword.strip()), now_iso(), user_id),
+        )
+    return {"ok": True}
 
 
 @router.post("/api/auth/logout")
 def logout() -> JSONResponse:
     response = JSONResponse({"ok": True})
-    response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(COOKIE_NAME, path="/", secure=cookie_secure(), httponly=True, samesite="lax")
     return response
 
 
 def safe_next_path(value: str) -> str:
-    clean = str(value or "/").strip()
-    return clean if clean.startswith("/") and not clean.startswith("//") else "/"
-
-
-LOGIN_PAGE = """<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>登录 · AI 自动化控制台</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f6fb; color: #122033; font-family: Inter, "Microsoft YaHei", sans-serif; }
-    main { width: min(420px, calc(100% - 32px)); padding: 34px; border: 1px solid #dce5f0; border-radius: 18px; background: white; box-shadow: 0 18px 60px rgba(30, 55, 90, .12); }
-    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
-    .logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #13b8a6; color: white; font-weight: 800; }
-    h1 { margin: 0; font-size: 23px; }
-    p { margin: 6px 0 0; color: #65758b; font-size: 14px; }
-    label { display: block; margin: 18px 0 7px; font-size: 14px; font-weight: 650; }
-    input { width: 100%; height: 45px; padding: 0 13px; border: 1px solid #cbd7e6; border-radius: 10px; font: inherit; outline: none; }
-    input:focus { border-color: #0aa896; box-shadow: 0 0 0 3px rgba(19, 184, 166, .13); }
-    button { width: 100%; height: 46px; margin-top: 24px; border: 0; border-radius: 10px; background: #0c9f90; color: white; font: inherit; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: .65; cursor: wait; }
-    #error { min-height: 20px; margin-top: 13px; color: #c43c3c; font-size: 13px; }
-  </style>
-</head>
-<body>
-  <main>
-    <div class="brand"><div class="logo">AI</div><div><h1>自动化控制台 Lite</h1><p>管理员安全登录</p></div></div>
-    <form id="login-form">
-      <label for="username">用户名</label><input id="username" name="username" autocomplete="username" required />
-      <label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required />
-      <button id="submit" type="submit">登录</button><div id="error"></div>
-    </form>
-  </main>
-  <script>
-    const form = document.getElementById('login-form');
-    const button = document.getElementById('submit');
-    const error = document.getElementById('error');
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault(); button.disabled = true; error.textContent = '';
-      const next = new URLSearchParams(window.location.search).get('next') || '/';
-      try {
-        const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ username: form.username.value, password: form.password.value, next }) });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || '登录失败');
-        window.location.assign(data.next || '/');
-      } catch (reason) { error.textContent = reason instanceof Error ? reason.message : '登录失败'; button.disabled = false; }
-    });
-  </script>
-</body>
-</html>"""
+    clean = str(value or "/chat").strip()
+    return clean if clean.startswith("/") and not clean.startswith("//") else "/chat"

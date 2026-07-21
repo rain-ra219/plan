@@ -28,7 +28,7 @@ type ChatMessage = {
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
 
 
-export function ChatView({ setNotice }: { setNotice: (value: string) => void }) {
+export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: string) => void; readOnly?: boolean }) {
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
   const [models, setModels] = useState<ModelProfile[]>([]);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -134,7 +134,7 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
           {visibleSessions.map((session) => (
             <div className={session.id === sessionId ? "chat-session active" : "chat-session"} key={session.id}>
               <button onClick={() => openSession(session)}><strong>{session.title}</strong><span>{session.knowledge_base_name} · {session.message_count || 0}条</span></button>
-              <button className="icon-button" onClick={() => removeSession(session)} title="删除对话"><Trash2 size={14} /></button>
+              {!readOnly ? <button className="icon-button" onClick={() => removeSession(session)} title="删除对话"><Trash2 size={14} /></button> : null}
             </div>
           ))}
           {!visibleSessions.length ? <div className="chat-session-empty">这个知识库还没有对话</div> : null}
@@ -155,7 +155,7 @@ export function ChatView({ setNotice }: { setNotice: (value: string) => void }) 
               <select value={modelProfileId} onChange={(event) => setModelProfileId(event.target.value)}>
                 {models.length ? models.map((item) => (
                   <option value={item.id} key={item.id}>{item.name}</option>
-                )) : <option value="">请先配置 Chat 模型</option>}
+                )) : <option value="">{readOnly ? "演示模型尚未配置" : "请先配置 Chat 模型"}</option>}
               </select>
             </label>
           </div>

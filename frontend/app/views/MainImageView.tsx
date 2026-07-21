@@ -31,13 +31,15 @@ export function MainImageView({
   busy,
   setBusy,
   setNotice,
-  refreshAll
+  refreshAll,
+  readOnly = false
 }: {
   tasks: ProductTask[];
   busy: string;
   setBusy: (value: string) => void;
   setNotice: (value: string) => void;
   refreshAll: () => Promise<void>;
+  readOnly?: boolean;
 }) {
   const [productName, setProductName] = useState("");
   const [productCategory, setProductCategory] = useState("");
@@ -103,7 +105,7 @@ export function MainImageView({
 
   return (
     <div className="stack">
-      <section className="panel">
+      {!readOnly ? <section className="panel">
         <div className="panel-head">
           <h2>一键生成主图</h2>
           <span>image.generate</span>
@@ -139,7 +141,7 @@ export function MainImageView({
             一键生成主图
           </button>
         </div>
-      </section>
+      </section> : null}
 
       <section className="panel">
         <div className="panel-head">
@@ -172,7 +174,7 @@ export function MainImageView({
                     <span>{shortId(task.id)}</span>
                   </div>
                   {task.error_message ? <p className="error-text">{task.error_message}</p> : null}
-                  <div className="action-row">
+                  {!readOnly ? <div className="action-row">
                     <button className="button secondary fit" onClick={() => rerun(task)} disabled={busy === task.id || busy === `delete-${task.id}`}>
                       {busy === task.id ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                       重新生成
@@ -181,7 +183,7 @@ export function MainImageView({
                       {busy === `delete-${task.id}` ? <Loader2 className="spin" size={16} /> : <Trash2 size={16} />}
                       删除
                     </button>
-                  </div>
+                  </div> : null}
                 </div>
               </article>
             ))}

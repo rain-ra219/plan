@@ -48,7 +48,8 @@ export function XhsWeeklyReportView({
   busy,
   setBusy,
   setNotice,
-  refreshAll
+  refreshAll,
+  readOnly = false
 }: {
   runs: WorkflowRun[];
   logs: TaskLog[];
@@ -56,6 +57,7 @@ export function XhsWeeklyReportView({
   setBusy: (value: string) => void;
   setNotice: (value: string) => void;
   refreshAll: () => Promise<void>;
+  readOnly?: boolean;
 }) {
   const [keyword, setKeyword] = useState("");
   const [maxNotes, setMaxNotes] = useState("20");
@@ -70,13 +72,14 @@ export function XhsWeeklyReportView({
   const xhsRuns = useMemo(() => runs.filter((run) => run.workflow_id === "xhs-weekly-report").slice(0, 8), [runs]);
 
   useEffect(() => {
+    if (readOnly) return;
     api<PromptPayload>("/api/xhs/prompts")
       .then((payload) => {
         setNoteAnalysisPrompt(payload.noteAnalysisSystemPrompt ?? "");
         setReportPrompt(payload.reportSystemPrompt ?? "");
       })
       .catch((error) => setNotice(error instanceof Error ? error.message : "提示词配置加载失败"));
-  }, [setNotice]);
+  }, [readOnly, setNotice]);
 
   const savePrompts = async () => {
     setPromptSaving(true);
@@ -127,7 +130,7 @@ export function XhsWeeklyReportView({
 
   return (
     <div className="stack">
-      <section className="panel">
+      {!readOnly ? <section className="panel">
         <div className="panel-head">
           <h2>小红书消费者洞察</h2>
           <span>搜索笔记与评论，生成有原文依据的洞察报告</span>
@@ -180,9 +183,9 @@ export function XhsWeeklyReportView({
             </button>
           </div>
         </div>
-      </section>
+      </section> : null}
 
-      <details className="panel advanced-panel">
+      {!readOnly ? <details className="panel advanced-panel">
         <summary className="panel-head advanced-summary">
           <h2>高级设置：提示词配置</h2>
           <span>保存后对周报和单条链接分析生效</span>
@@ -203,7 +206,7 @@ export function XhsWeeklyReportView({
             </button>
           </div>
         </div>
-      </details>
+      </details> : null}
 
       {lastResult ? (
         <section className="panel">

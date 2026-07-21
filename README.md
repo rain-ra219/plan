@@ -523,32 +523,53 @@ $env:RUN_QDRANT_TEST="1"
 .\.venv\Scripts\python.exe -m pytest tests\test_qdrant_integration.py -q
 ```
 
-## 安全配置
+## 多用户问答与安全配置
 
-后端默认只允许本机前端访问 API：
+项目分为普通用户问答端和管理员后台，浏览器通过签名 HttpOnly Cookie 登录：
+
+- `/login`：统一登录页。
+- `/chat`：普通用户 RAG 问答端，只显示自己的历史对话，不展示模型和知识库选择器。
+- `/admin`：管理员完整控制台。
+- `/admin/users`：用户创建、角色、密码、启停和用户端问答配置。
+
+普通用户只能访问认证和聊天 API。模型与知识库由管理员统一指定，后端会忽略普通用户提交的模型或知识库参数。聊天会话和消息都绑定用户 ID，列表、详情、重命名和删除均校验会话归属。
+
+复制环境变量模板：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+生成初始管理员密码哈希（命令会安全提示输入密码）：
+
+```powershell
+python -c "from backend.app.auth import hash_password; import getpass; print(hash_password(getpass.getpass('Password: ')))"
+```
+
+生成会话签名密钥：
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+把密码哈希和会话密钥填写进 `.env`。密码哈希包含 `$`，请保留模板中的单引号：
 
 ```text
-http://127.0.0.1:3000
-http://localhost:3000
+APP_LOGIN_USERNAME=admin
+APP_LOGIN_PASSWORD_HASH='管理员密码哈希'
+APP_SESSION_SECRET=随机会话密钥
+APP_COOKIE_SECURE=true
+CORS_ORIGINS=https://你的域名
 ```
 
-如果部署到服务器或局域网访问，需要通过环境变量增加允许的前端地址：
+然后重建并启动：
 
 ```powershell
-$env:CORS_ORIGINS="http://127.0.0.1:3000,http://localhost:3000,https://your-domain.example"
-```
-
-临时测试可以设置 `CORS_ORIGINS=*`，但不建议公网部署时全开放。
-
-后台也支持一层简单管理 token。默认不设置时，本机开发不需要登录；设置 `ADMIN_TOKEN` 后，除 `/api/health` 外的后台 API 都必须带 token。
-
-正式版 Docker 只需要设置一个值：
-
-```powershell
-$env:ADMIN_TOKEN="换成你自己的管理密码"
 docker compose up --build --pull never -d
 ```
 
-前端构建时会把同一个 token 写入 `NEXT_PUBLIC_ADMIN_TOKEN`，后台页面请求 API 时会自动带上 `X-Admin-Token`。
+首次启动会把环境变量中的管理员写入 SQLite 用户表。之后进入“用户管理”创建普通用户，并在页面顶部指定用户端默认知识库和回答模型。建议为该模型使用单独的限额 API Key。
 
-注意：这是 Lite 版的简单保护，适合个人后台或内网测试；公网多人使用时，后续应该升级成真正的登录、会话和权限系统。
+公网部署时让域名反向代理到前端 `3000` 端口即可。前端会通过同源 `/api` 和 `/auth` 转发到后端，不需要向公网开放 `8000` 端口。`ADMIN_TOKEN` 只用于可选的服务端脚本或运维调用，不要放入任何 `NEXT_PUBLIC_*` 环境变量。
+
+本机未配置登录环境变量时仍保持开发模式，无需登录。只有本机 HTTP 环境需要测试 Cookie 登录时，才将 `APP_COOKIE_SECURE` 临时设置为 `false`；公网 HTTPS 必须保持为 `true`。

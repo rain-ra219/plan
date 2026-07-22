@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI 自动化控制台",
-  description: "AI 自动化后台平台 MVP"
+  title: "Plan AI · 企业知识助手",
+  description: "面向企业知识资料的 RAG 问答与自动化管理平台"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

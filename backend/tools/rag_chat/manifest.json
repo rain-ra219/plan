@@ -1,0 +1,20 @@
+{
+  "id": "rag-chat",
+  "name": "知识库对话",
+  "version": "0.1.0",
+  "type": "workflow-tool",
+  "enabled": true,
+  "description": "检索知识库、Rerank精排，并调用回答模型生成带来源的多轮回复。",
+  "provides": ["chat.generate"],
+  "uses": ["text.embed", "text.rerank", "knowledge.search", "text.generate"],
+  "entrypoints": {
+    "ask": "tools.rag_chat.service:ask_knowledge_base"
+  },
+  "capabilityEntrypoints": {
+    "chat.generate": "tools.rag_chat.service:ask_knowledge_base"
+  },
+  "configSchema": {},
+  "dataTables": ["chat_sessions", "chat_messages"],
+  "failureIsolation": "一次对话失败不会影响知识库文档和后台队列。"
+}
+

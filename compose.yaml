@@ -34,6 +34,7 @@ services:
       KNOWLEDGE_QUEUE_WORKERS: ${KNOWLEDGE_QUEUE_WORKERS:-1}
     volumes:
       - backend_data:/app/data
+      - backend_storage:/app/storage
       - backend_uploads:/app/storage/uploads
     healthcheck:
       test:
@@ -77,5 +78,6 @@ services:
 
 volumes:
   backend_data:
+  backend_storage:
   backend_uploads:
   qdrant_data:

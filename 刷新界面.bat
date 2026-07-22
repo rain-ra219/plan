@@ -8,7 +8,7 @@ if %errorlevel% neq 0 (
   exit /b
 )
 
-cd /d F:\plan
+cd /d "%~dp0"
 
 echo Refreshing AI Automation Console Lite...
 echo.

@@ -42,6 +42,7 @@ Ensure-HelperImage
 
 $volumeArchives = [ordered]@{
     "${ProjectName}_backend_data"    = "backend_data.tar.gz"
+    "${ProjectName}_backend_storage" = "backend_storage.tar.gz"
     "${ProjectName}_backend_uploads" = "backend_uploads.tar.gz"
     "${ProjectName}_qdrant_data"     = "qdrant_data.tar.gz"
 }
@@ -102,7 +103,7 @@ try {
         }
     }
     $manifest = [ordered]@{
-        formatVersion = 1
+        formatVersion = 2
         createdAt = (Get-Date).ToString("o")
         projectName = $ProjectName
         gitBranch = (git branch --show-current)

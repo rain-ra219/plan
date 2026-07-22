@@ -32,7 +32,7 @@ function Ensure-HelperImage {
 }
 
 if (-not $Force) {
-    Write-Warning "Importing will replace this project's SQLite data, uploads, and Qdrant data."
+    Write-Warning "Importing will replace this project's SQLite data, stored files, uploads, and Qdrant data."
     $confirmation = Read-Host "Type RESTORE to continue"
     if ($confirmation -ne "RESTORE") {
         Write-Host "Import cancelled."
@@ -63,8 +63,12 @@ try {
         throw "Invalid migration package: manifest.json is missing."
     }
     $manifest = Get-Content -Raw $manifestPath | ConvertFrom-Json
-    if ($manifest.formatVersion -ne 1) {
+    if ($manifest.formatVersion -notin @(1, 2)) {
         throw "Unsupported migration package version: $($manifest.formatVersion)"
+    }
+
+    if ($manifest.formatVersion -eq 2) {
+        $archiveTargets["backend_storage.tar.gz"] = "${ProjectName}_backend_storage"
     }
 
     foreach ($archive in $manifest.archives) {
@@ -85,6 +89,18 @@ try {
     if ($runningServices.Count -gt 0) {
         Write-Host "Stopping running services before restore..."
         Invoke-External docker @("compose", "-p", $ProjectName, "stop")
+    }
+
+    if ($manifest.formatVersion -eq 1) {
+        $storageVolume = "${ProjectName}_backend_storage"
+        Invoke-External docker @("volume", "create", $storageVolume)
+        Write-Host "Legacy backup has no persistent knowledge or generated-asset files; clearing $storageVolume..."
+        $clearStorage = "import os,shutil; root='/target'; [shutil.rmtree(os.path.join(root,n)) if os.path.isdir(os.path.join(root,n)) and not os.path.islink(os.path.join(root,n)) else os.unlink(os.path.join(root,n)) for n in os.listdir(root)]"
+        Invoke-External docker @(
+            "run", "--rm",
+            "--mount", "type=volume,source=$storageVolume,target=/target",
+            $HelperImage, "python", "-c", $clearStorage
+        )
     }
 
     foreach ($entry in $archiveTargets.GetEnumerator()) {

@@ -29,7 +29,6 @@ from .tikhub_client import (
     comments_response_items,
     config_path,
     extract_comments,
-    extract_note_id,
     get_note_id,
     note_comment_count,
     note_payload,
@@ -544,7 +543,6 @@ def normalize_ai_mode(value: Any) -> str:
 def build_report_input(analyses: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     for index, item in enumerate(analyses, start=1):
-        note = note_payload(item["note"])
         analysis = item["analysis"]
         lines.append(
             "\n".join(

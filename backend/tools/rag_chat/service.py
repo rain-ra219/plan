@@ -142,7 +142,7 @@ def delete_session(conn: Any, session_id: str, user_id: str) -> None:
 
 
 def rename_session(conn: Any, session_id: str, user_id: str, title: str) -> dict[str, Any]:
-    session = ensure_session(conn, session_id, user_id)
+    ensure_session(conn, session_id, user_id)
     clean_title = title.strip()
     if not clean_title:
         raise ValueError("对话名称不能为空")

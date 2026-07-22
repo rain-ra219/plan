@@ -148,7 +148,7 @@ export function UserManagementView() {
         body: JSON.stringify({ modelProfileId: settings.modelProfileId })
       });
       setSettings(result);
-      setNotice("用户端问答配置已保存");
+      setNotice("用户端回答模型已保存");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "配置保存失败");
     } finally {

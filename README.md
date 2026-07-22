@@ -233,7 +233,7 @@ stop-formal.bat
 命令行启动：
 
 ```powershell
-cd F:\plan
+cd "项目所在目录\plan"
 docker compose up --build -d
 ```
 
@@ -246,7 +246,7 @@ docker compose up --build --pull never -d
 如果需要通过 Clash 代理构建或访问飞书 API，可以先设置代理环境变量再启动。宿主机命令使用 `127.0.0.1:7897`；Docker 容器里访问宿主机代理通常使用 `host.docker.internal:7897`：
 
 ```powershell
-cd F:\plan
+cd "项目所在目录\plan"
 $env:HTTP_PROXY="http://host.docker.internal:7897"
 $env:HTTPS_PROXY="http://host.docker.internal:7897"
 $env:NO_PROXY="localhost,127.0.0.1,backend,frontend"
@@ -364,7 +364,10 @@ backend/
     _template/           新工具模板
 frontend/
   app/
-    page.tsx             后台控制台壳层和视图切换
+    page.tsx             根路径入口，跳转到用户问答端
+    admin/               管理员控制台路由
+    chat/                普通用户知识问答路由
+    login/               统一登录路由
     components/          前端通用组件，例如状态标签、空状态
     lib/                 前端通用工具，例如 API 请求、时间/状态格式化
     views/               各后台页面视图
@@ -453,7 +456,7 @@ README.md       工具用途、运行方式、删除影响
 本地运行：
 
 ```powershell
-cd F:\plan
+cd "项目所在目录\plan"
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q
 ```
@@ -461,7 +464,7 @@ cd F:\plan
 前端检查：
 
 ```powershell
-cd F:\plan
+cd "项目所在目录\plan"
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
@@ -470,7 +473,7 @@ GitHub Actions 已加入 `.github/workflows/tests.yml`。以后推送到 GitHub 
 
 ### 整机迁移与配置备份
 
-平台配置、模型Key、飞书监听器保存在SQLite数据卷中，知识库向量保存在Qdrant数据卷中。不要把这些私密数据提交到GitHub。
+平台配置、模型 Key、飞书监听器保存在 SQLite 数据卷中，上传文件和业务生成文件保存在后端存储卷中，知识库向量保存在 Qdrant 数据卷中。不要把这些私密数据提交到 GitHub。
 
 旧电脑在项目目录执行：
 
@@ -479,6 +482,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\export-portable-backup.ps1
 ```
 
 迁移包会生成在 `.private_backups/`，该目录已被Git忽略。通过U盘或可信的加密传输方式把ZIP文件复制到新电脑。
+
+当前迁移包格式为 v2，会同时包含 SQLite、普通上传文件、知识库原始文档、生成图片和 Qdrant 向量。旧版 v1 迁移包仍可导入，但旧包本身没有保存知识库原文和生成图片，只能恢复当时已打包的数据。
 
 新电脑先克隆项目并安装Docker Desktop，然后执行：
 
@@ -530,9 +535,10 @@ $env:RUN_QDRANT_TEST="1"
 - `/login`：统一登录页。
 - `/chat`：普通用户 RAG 问答端，只显示自己的历史对话，不展示模型和知识库选择器。
 - `/admin`：管理员完整控制台。
-- `/admin/users`：用户创建、角色、密码、启停和用户端问答配置。
+- `/admin?view=users`：用户创建、角色、密码、启停、知识库授权和用户端回答模型配置。
+- `/admin/users`：兼容旧链接，自动跳转到管理员控制台的用户管理页面。
 
-普通用户只能访问认证和聊天 API。模型与知识库由管理员统一指定，后端会忽略普通用户提交的模型或知识库参数。聊天会话和消息都绑定用户 ID，列表、详情、重命名和删除均校验会话归属。
+普通用户只能访问认证和聊天 API。回答模型由管理员统一配置，每位员工可由管理员分配一个或多个可阅读知识库。员工端不提供知识库选择器，后端也会忽略普通用户提交的模型或知识库参数，只检索该员工已获授权的知识库。聊天会话和消息都绑定用户 ID，列表、详情、重命名和删除均校验会话归属与当前知识库权限。
 
 复制环境变量模板：
 
@@ -568,7 +574,7 @@ CORS_ORIGINS=https://你的域名
 docker compose up --build --pull never -d
 ```
 
-首次启动会把环境变量中的管理员写入 SQLite 用户表。之后进入“用户管理”创建普通用户，并在页面顶部指定用户端默认知识库和回答模型。建议为该模型使用单独的限额 API Key。
+首次启动会把环境变量中的管理员写入 SQLite 用户表。之后进入“用户管理”创建普通用户，在用户编辑弹窗中分配其可阅读知识库，并在页面顶部选择统一的用户端回答模型。建议为该模型使用单独的限额 API Key。
 
 公网部署时让域名反向代理到前端 `3000` 端口即可。前端会通过同源 `/api` 和 `/auth` 转发到后端，不需要向公网开放 `8000` 端口。`ADMIN_TOKEN` 只用于可选的服务端脚本或运维调用，不要放入任何 `NEXT_PUBLIC_*` 环境变量。
 

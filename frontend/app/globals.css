@@ -289,7 +289,7 @@ button:disabled {
 }
 
 .view-stage {
-  animation: view-enter 180ms ease-out both;
+  animation: view-enter 180ms ease-out;
 }
 
 @keyframes view-enter {

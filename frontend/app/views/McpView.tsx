@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-import { formatTime, statusLabel } from "../lib/format";
+import { formatTime } from "../lib/format";
 
 type McpServer = {
   id: string;

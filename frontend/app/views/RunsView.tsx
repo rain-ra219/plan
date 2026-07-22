@@ -2,7 +2,7 @@ import { AlertTriangle, BookOpen, Database, FileSpreadsheet, Image as ImageIcon,
 import { useEffect, useState } from "react";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-import { formatTime, shortId, statusLabel, workflowTitle } from "../lib/format";
+import { formatTime, shortId, workflowTitle } from "../lib/format";
 
 type WorkflowRun = {
   id: string;

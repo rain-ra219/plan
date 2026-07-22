@@ -24,6 +24,9 @@ jobs:
       - name: Run backend tests
         run: python -m pytest -q
 
+      - name: Check backend for unused or undefined code
+        run: python -m ruff check backend tests scripts --select F
+
       - name: Compile backend
         run: python -m compileall -q backend
 

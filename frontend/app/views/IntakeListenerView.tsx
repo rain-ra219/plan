@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-import { formatBytes, formatTime, shortId, shortToken, statusLabel, workflowTitle } from "../lib/format";
+import { formatTime, shortId, shortToken, statusLabel, workflowTitle } from "../lib/format";
 
 type FeishuBase = {
   id: string;
@@ -854,11 +854,4 @@ function formatIntakeRecords(records: IntakeRun["records"]) {
     .slice(0, 3)
     .map((record) => `${record.filename || record.remote_record_id} ${statusLabel(record.status)}`)
     .join("；");
-}
-
-function formatSyncCount(table: { rows: number; created?: number; updated?: number }) {
-  if (typeof table.created === "number" || typeof table.updated === "number") {
-    return `新 ${table.created ?? 0} / 更 ${table.updated ?? 0}`;
-  }
-  return `${table.rows} 条`;
 }

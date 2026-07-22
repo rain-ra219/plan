@@ -12,10 +12,12 @@ __pycache__/
 *.pyd
 *.log
 .env
-.env.local
+.env.*
+!.env.example
 backend/data/
-backend/storage/uploads/
-frontend/.env.local
+backend/storage/
+frontend/.env*
+!frontend/.env.example
 test_outputs/
 .private_backups/
 参考/

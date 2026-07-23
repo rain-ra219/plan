@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ..database import get_conn
@@ -10,8 +10,10 @@ from tools.knowledge_base.service import (
     create_knowledge_base,
     delete_document,
     delete_knowledge_base,
+    get_document_chunks,
     list_documents,
     list_knowledge_bases,
+    reindex_document,
     save_document,
 )
 
@@ -22,6 +24,12 @@ router = APIRouter()
 class KnowledgeBaseRequest(BaseModel):
     name: str
     description: str = ""
+
+
+class ReindexDocumentRequest(BaseModel):
+    chunk_strategy: str = "fixed_size"
+    chunk_size: int = 800
+    chunk_overlap: int = 120
 
 
 @router.get("/api/knowledge-bases")
@@ -62,11 +70,23 @@ def get_documents(knowledge_base_id: str) -> list[dict[str, Any]]:
 async def upload_document(
     knowledge_base_id: str,
     file: UploadFile = File(...),
+    chunk_strategy: str = Form("fixed_size"),
+    chunk_size: int = Form(800),
+    chunk_overlap: int = Form(120),
 ) -> dict[str, Any]:
     try:
         content = await file.read()
         with get_conn() as conn:
-            return save_document(conn, knowledge_base_id, file.filename or "document", file.content_type or "", content)
+            return save_document(
+                conn,
+                knowledge_base_id,
+                file.filename or "document",
+                file.content_type or "",
+                content,
+                chunk_strategy,
+                chunk_size,
+                chunk_overlap,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -80,3 +100,30 @@ def remove_document(document_id: str) -> dict[str, str]:
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+
+@router.get("/api/knowledge-documents/{document_id}/chunks")
+def get_chunks(document_id: str) -> list[dict[str, Any]]:
+    try:
+        with get_conn() as conn:
+            return get_document_chunks(conn, document_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/api/knowledge-documents/{document_id}/reindex")
+def reindex(document_id: str, payload: ReindexDocumentRequest) -> dict[str, Any]:
+    try:
+        with get_conn() as conn:
+            return reindex_document(
+                conn,
+                document_id,
+                payload.chunk_strategy,
+                payload.chunk_size,
+                payload.chunk_overlap,
+            )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

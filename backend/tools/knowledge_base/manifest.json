@@ -35,7 +35,6 @@
   "configSchema": {
     "qdrantBaseUrl": "optional"
   },
-  "dataTables": ["knowledge_bases", "knowledge_documents", "task_queue"],
+  "dataTables": ["knowledge_bases", "knowledge_documents", "knowledge_chunks", "task_queue"],
   "failureIsolation": "单个文档解析或模型调用失败只标记当前文档，不影响聊天和其他工作流。"
 }
-

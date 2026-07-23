@@ -1,5 +1,7 @@
-import { FileText, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { Eye, FileText, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { KnowledgeChunkModal } from "../components/KnowledgeChunkModal";
+import { ChunkSettings, KnowledgeChunkSettings } from "../components/KnowledgeChunkSettings";
 import { api } from "../lib/api";
 
 
@@ -19,6 +21,9 @@ type KnowledgeDocument = {
   size_bytes: number;
   status: string;
   chunk_count: number;
+  chunk_strategy: ChunkSettings["chunk_strategy"];
+  chunk_size: number;
+  chunk_overlap: number;
   error_message?: string | null;
   created_at: string;
 };
@@ -31,7 +36,13 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [chunkSettings, setChunkSettings] = useState<ChunkSettings>({
+    chunk_strategy: "fixed_size",
+    chunk_size: 800,
+    chunk_overlap: 120
+  });
   const [busy, setBusy] = useState("");
+  const [previewDocument, setPreviewDocument] = useState<KnowledgeDocument | null>(null);
 
   const selected = useMemo(() => bases.find((item) => item.id === selectedId) ?? null, [bases, selectedId]);
   const processing = documents.some((item) => item.status === "queued" || item.status === "processing");
@@ -94,6 +105,9 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
     try {
       const body = new FormData();
       body.append("file", file);
+      body.append("chunk_strategy", chunkSettings.chunk_strategy);
+      body.append("chunk_size", String(chunkSettings.chunk_size));
+      body.append("chunk_overlap", String(chunkSettings.chunk_overlap));
       const result = await api<{ created: boolean }>(`/api/knowledge-bases/${selectedId}/documents`, {
         method: "POST",
         body
@@ -139,7 +153,8 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   };
 
   return (
-    <div className="knowledge-layout">
+    <>
+      <div className="knowledge-layout">
       <section className="panel knowledge-sidebar">
         <div className="panel-head"><h2>知识库</h2></div>
         {!readOnly ? (
@@ -169,32 +184,55 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
         {selected ? (
           <>
             {!readOnly ? (
-              <div className="knowledge-upload-row">
-                <label className="file-picker">
-                  <Upload size={18} />
-                  <span>{file?.name || "选择 PDF、Word 或 TXT（最大 30MB）"}</span>
-                  <input type="file" accept=".pdf,.docx,.txt,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-                </label>
-                <button className="button primary fit" onClick={uploadDocument} disabled={!file || busy === "upload"}>
-                  {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传并处理
-                </button>
-              </div>
+              <>
+                <div className="knowledge-upload-row">
+                  <label className="file-picker">
+                    <Upload size={18} />
+                    <span>{file?.name || "选择 PDF、Word 或 TXT（最大 30MB）"}</span>
+                    <input type="file" accept=".pdf,.docx,.txt,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                  </label>
+                  <button className="button primary fit" onClick={uploadDocument} disabled={!file || busy === "upload"}>
+                    {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传并处理
+                  </button>
+                </div>
+                <KnowledgeChunkSettings value={chunkSettings} onChange={setChunkSettings} disabled={busy === "upload"} />
+              </>
             ) : null}
             <div className="document-list">
               {documents.map((document) => (
                 <article className="document-row" key={document.id}>
                   <FileText size={20} />
-                  <div><strong>{document.filename}</strong><span>{formatBytes(document.size_bytes)} · {document.chunk_count} 片段</span>{document.error_message ? <em>{document.error_message}</em> : null}</div>
+                  <div>
+                    <strong>{document.filename}</strong>
+                    <span>{formatBytes(document.size_bytes)} · {document.chunk_count} 片段 · {strategyLabel(document.chunk_strategy)} {document.chunk_size}/{document.chunk_overlap}</span>
+                    {document.error_message ? <em>{document.error_message}</em> : null}
+                  </div>
                   <span className={`status ${statusClass(document.status)}`}>{statusLabel(document.status)}</span>
-                  {!readOnly ? <button className="icon-button" onClick={() => removeDocument(document)} disabled={busy === document.id} title="删除文档"><Trash2 size={16} /></button> : null}
+                  <div className="document-actions">
+                    {document.status === "ready" ? <button className="button secondary fit" onClick={() => setPreviewDocument(document)}><Eye size={15} />查看切块</button> : null}
+                    {!readOnly ? <button className="icon-button" onClick={() => removeDocument(document)} disabled={busy === document.id} title="删除文档"><Trash2 size={16} /></button> : null}
+                  </div>
                 </article>
               ))}
               {!documents.length ? <div className="empty-line">尚未上传文档</div> : null}
             </div>
           </>
         ) : <div className="empty-line">请先新建知识库</div>}
-      </section>
-    </div>
+        </section>
+      </div>
+      {previewDocument ? (
+        <KnowledgeChunkModal
+          document={previewDocument}
+          readOnly={readOnly}
+          onClose={() => setPreviewDocument(null)}
+          onReindexed={async () => {
+            setPreviewDocument(null);
+            await Promise.all([loadBases(), loadDocuments(selectedId)]);
+          }}
+          setNotice={setNotice}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -206,9 +244,12 @@ function statusClass(status: string) {
   return ({ queued: "pending", processing: "running", ready: "success", failed: "failed" } as Record<string, string>)[status] ?? "unknown";
 }
 
+function strategyLabel(strategy: string) {
+  return strategy === "structure_aware" ? "按段落" : "固定长度";
+}
+
 function formatBytes(value: number) {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
   return `${(value / 1024 / 1024).toFixed(1)} MB`;
 }
-

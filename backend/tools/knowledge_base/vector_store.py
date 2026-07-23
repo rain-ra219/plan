@@ -96,6 +96,62 @@ def search_chunks(
     return matches
 
 
+def list_document_chunks(
+    base_url: str,
+    collection: str,
+    document_id: str,
+) -> list[dict[str, Any]]:
+    chunks: list[dict[str, Any]] = []
+    offset: Any = None
+    seen_offsets: set[str] = set()
+
+    while True:
+        payload: dict[str, Any] = {
+            "filter": {"must": [{"key": "document_id", "match": {"value": document_id}}]},
+            "limit": 256,
+            "with_payload": True,
+            "with_vector": False,
+        }
+        if offset is not None:
+            payload["offset"] = offset
+
+        _, response = request_json(
+            base_url,
+            "POST",
+            f"/collections/{collection}/points/scroll",
+            payload,
+        )
+        result = response.get("result") if isinstance(response, dict) else None
+        points = result.get("points") if isinstance(result, dict) else None
+        if not isinstance(points, list):
+            raise VectorStoreError("Qdrant片段列表格式错误")
+
+        for point in points:
+            point_payload = point.get("payload") if isinstance(point, dict) else None
+            if not isinstance(point_payload, dict) or not point_payload.get("text"):
+                continue
+            text = str(point_payload["text"])
+            chunks.append(
+                {
+                    "chunk_index": int(point_payload.get("chunk_index") or 0),
+                    "page": int(point_payload.get("page") or 1),
+                    "text": text,
+                    "character_count": len(text),
+                }
+            )
+
+        next_offset = result.get("next_page_offset")
+        if next_offset is None:
+            break
+        offset_key = json.dumps(next_offset, sort_keys=True)
+        if offset_key in seen_offsets:
+            raise VectorStoreError("Qdrant片段分页游标重复")
+        seen_offsets.add(offset_key)
+        offset = next_offset
+
+    return sorted(chunks, key=lambda item: item["chunk_index"])
+
+
 def delete_document_points(base_url: str, collection: str, document_id: str) -> None:
     request_json(
         base_url,
@@ -136,4 +192,3 @@ def request_json(
         raise VectorStoreError(f"Qdrant HTTP {exc.code}: {detail[:500]}") from exc
     except urllib.error.URLError as exc:
         raise VectorStoreError(f"Qdrant连接失败：{exc.reason}") from exc
-

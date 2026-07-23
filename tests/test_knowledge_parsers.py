@@ -4,6 +4,8 @@ from io import BytesIO
 
 from docx import Document
 
+import pytest
+
 from tools.knowledge_base.chunking import chunk_pages
 from tools.knowledge_base.parsers import parse_document
 
@@ -57,6 +59,26 @@ def test_chunk_pages_keeps_overlap():
     assert chunks[0]["page"] == 3
     assert chunks[1]["page"] == 3
     assert chunks[0]["text"][-30:] == chunks[1]["text"][:30]
+
+
+def test_structure_aware_chunking_keeps_paragraphs_together():
+    paragraphs = ["A" * 140, "B" * 140, "C" * 140]
+    chunks = chunk_pages(
+        [{"page": 1, "text": "\n\n".join(paragraphs)}],
+        strategy="structure_aware",
+        chunk_size=300,
+        overlap=0,
+    )
+
+    assert chunks[0]["text"] == f"{paragraphs[0]}\n{paragraphs[1]}"
+    assert chunks[1]["text"] == paragraphs[2]
+
+
+def test_chunk_settings_are_validated():
+    with pytest.raises(ValueError, match="100到4000"):
+        chunk_pages([{"page": 1, "text": "test"}], chunk_size=99)
+    with pytest.raises(ValueError, match="重叠长度"):
+        chunk_pages([{"page": 1, "text": "test"}], chunk_size=100, overlap=100)
 
 
 def minimal_pdf(text: str) -> bytes:

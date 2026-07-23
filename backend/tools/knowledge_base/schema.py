@@ -34,6 +34,33 @@ def ensure_schema(conn: Any) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_knowledge_documents_base_status
         ON knowledge_documents(knowledge_base_id, status, created_at);
+
+        CREATE TABLE IF NOT EXISTS knowledge_chunks (
+            id TEXT PRIMARY KEY,
+            knowledge_base_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            chunk_index INTEGER NOT NULL,
+            page INTEGER NOT NULL DEFAULT 1,
+            content TEXT NOT NULL,
+            char_count INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(knowledge_base_id) REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+            FOREIGN KEY(document_id) REFERENCES knowledge_documents(id) ON DELETE CASCADE,
+            UNIQUE(document_id, chunk_index)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_document
+        ON knowledge_chunks(document_id, chunk_index);
         """
     )
+    ensure_column(conn, "knowledge_documents", "chunk_strategy", "TEXT NOT NULL DEFAULT 'fixed_size'")
+    ensure_column(conn, "knowledge_documents", "chunk_size", "INTEGER NOT NULL DEFAULT 800")
+    ensure_column(conn, "knowledge_documents", "chunk_overlap", "INTEGER NOT NULL DEFAULT 120")
+    ensure_column(conn, "knowledge_documents", "index_version", "INTEGER NOT NULL DEFAULT 1")
 
+
+def ensure_column(conn: Any, table: str, column: str, definition: str) -> None:
+    columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in columns:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")

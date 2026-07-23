@@ -1596,7 +1596,29 @@ tbody tr:hover td {
 .knowledge-upload-row {
   display: flex;
   gap: 10px;
+  margin-bottom: 10px;
+}
+
+.chunk-settings {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(120px, 0.6fr));
+  gap: 10px;
   margin-bottom: 16px;
+}
+
+.chunk-settings label {
+  display: grid;
+  gap: 5px;
+}
+
+.chunk-settings label > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chunk-settings input,
+.chunk-settings select {
+  width: 100%;
 }
 
 .file-picker {
@@ -1642,6 +1664,171 @@ tbody tr:hover td {
   color: var(--red);
   font-size: 12px;
   font-style: normal;
+}
+
+.document-row > .document-actions {
+  display: flex;
+  grid-auto-flow: initial;
+  align-items: center;
+  gap: 7px;
+}
+
+.document-actions .button {
+  min-height: 32px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.chunk-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 22px 60px rgba(16, 42, 36, 0.2);
+}
+
+.chunk-modal header,
+.chunk-modal header > div,
+.chunk-modal header > div > span,
+.chunk-modal footer {
+  display: flex;
+  align-items: center;
+}
+
+.chunk-modal header {
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.chunk-modal header > div {
+  min-width: 0;
+  gap: 10px;
+}
+
+.chunk-modal header > div > span {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.chunk-modal h2,
+.chunk-modal p {
+  margin: 0;
+}
+
+.chunk-modal h2 {
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chunk-modal p,
+.chunk-modal footer,
+.chunk-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chunk-modal header > button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.chunk-list {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 5px;
+}
+
+.chunk-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.chunk-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chunk-card pre {
+  margin: 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.chunk-loading {
+  display: flex;
+  min-height: 240px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--muted);
+}
+
+.chunk-warning {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border: 1px solid #f2d49b;
+  border-radius: 7px;
+  background: #fff8e8;
+  color: #8a5b0a;
+  font-size: 12px;
+}
+
+.chunk-reindex-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.chunk-reindex-panel .chunk-settings {
+  margin-bottom: 0;
+}
+
+.chunk-reindex-panel small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+
+.chunk-modal footer {
+  justify-content: space-between;
+  padding-top: 12px;
 }
 
 .chat-sidebar {

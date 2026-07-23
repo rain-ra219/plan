@@ -10,7 +10,7 @@ from app import database
 from app.database import now_iso, row_to_dict
 from app.task_queue import enqueue_task
 
-from .chunking import chunk_pages
+from .chunking import chunk_pages, normalize_chunk_settings
 from .model_clients import embed_texts, rerank_documents
 from .parsers import parse_document
 from .schema import ensure_schema
@@ -18,6 +18,7 @@ from .vector_store import (
     delete_collection,
     delete_document_points,
     ensure_collection,
+    list_document_chunks as load_document_chunks,
     qdrant_base_url,
     search_chunks,
     upsert_chunks,
@@ -96,14 +97,56 @@ def list_documents(conn: Any, knowledge_base_id: str) -> list[dict[str, Any]]:
     return [document_dict(row) for row in rows]
 
 
+def get_document_chunks(conn: Any, document_id: str) -> list[dict[str, Any]]:
+    ensure_schema(conn)
+    row = conn.execute(
+        """
+        SELECT d.*, kb.vector_collection
+        FROM knowledge_documents d
+        JOIN knowledge_bases kb ON kb.id = d.knowledge_base_id
+        WHERE d.id = ?
+        """,
+        (document_id,),
+    ).fetchone()
+    if not row:
+        raise LookupError("知识库文档不存在")
+    if row["status"] != "ready":
+        raise ValueError("文档尚未处理完成")
+    stored = conn.execute(
+        """
+        SELECT chunk_index, page, content AS text, char_count AS character_count
+        FROM knowledge_chunks
+        WHERE document_id = ?
+        ORDER BY chunk_index
+        """,
+        (document_id,),
+    ).fetchall()
+    if stored:
+        return [row_to_dict(item) for item in stored]
+
+    legacy_chunks = load_document_chunks(
+        qdrant_base_url(get_module_config(conn)), row["vector_collection"], document_id
+    )
+    if legacy_chunks:
+        replace_chunk_records(conn, row["knowledge_base_id"], document_id, legacy_chunks)
+        conn.commit()
+    return legacy_chunks
+
+
 def save_document(
     conn: Any,
     knowledge_base_id: str,
     filename: str,
     content_type: str,
     content: bytes,
+    chunk_strategy: str = "fixed_size",
+    chunk_size: int = 800,
+    chunk_overlap: int = 120,
 ) -> dict[str, Any]:
     get_knowledge_base(conn, knowledge_base_id)
+    chunk_strategy, chunk_size, chunk_overlap = normalize_chunk_settings(
+        chunk_strategy, chunk_size, chunk_overlap
+    )
     safe_name = Path(filename or "document").name
     suffix = Path(safe_name).suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
@@ -137,8 +180,9 @@ def save_document(
         """
         INSERT INTO knowledge_documents (
             id, knowledge_base_id, filename, content_type, size_bytes, storage_path,
-            file_hash, status, chunk_count, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?)
+            file_hash, status, chunk_count, chunk_strategy, chunk_size, chunk_overlap,
+            index_version, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?, 1, ?, ?)
         """,
         (
             document_id,
@@ -148,21 +192,49 @@ def save_document(
             len(content),
             str(target),
             digest,
+            chunk_strategy,
+            chunk_size,
+            chunk_overlap,
             current,
             current,
         ),
     )
-    queue = enqueue_task(
-        conn,
-        source="knowledge",
-        source_key=f"knowledge:{document_id}",
-        workflow_id=INGEST_WORKFLOW_ID,
-        payload={"document_id": document_id},
-        priority=80,
-        max_attempts=3,
-    )
+    queue = enqueue_document_index(conn, document_id, 1)
     result = document_dict(conn.execute("SELECT * FROM knowledge_documents WHERE id = ?", (document_id,)).fetchone())
     result["created"] = True
+    result["queue_task_id"] = queue["id"]
+    return result
+
+
+def reindex_document(
+    conn: Any,
+    document_id: str,
+    chunk_strategy: str,
+    chunk_size: int,
+    chunk_overlap: int,
+) -> dict[str, Any]:
+    ensure_schema(conn)
+    chunk_strategy, chunk_size, chunk_overlap = normalize_chunk_settings(
+        chunk_strategy, chunk_size, chunk_overlap
+    )
+    row = conn.execute("SELECT * FROM knowledge_documents WHERE id = ?", (document_id,)).fetchone()
+    if not row:
+        raise LookupError("知识库文档不存在")
+    if row["status"] in {"queued", "processing"}:
+        raise ValueError("文档正在处理，请完成后再重新索引")
+
+    next_version = int(row["index_version"] or 1) + 1
+    conn.execute(
+        """
+        UPDATE knowledge_documents
+        SET chunk_strategy = ?, chunk_size = ?, chunk_overlap = ?, index_version = ?,
+            status = 'queued', error_message = NULL, updated_at = ?
+        WHERE id = ?
+        """,
+        (chunk_strategy, chunk_size, chunk_overlap, next_version, now_iso(), document_id),
+    )
+    queue = enqueue_document_index(conn, document_id, next_version)
+    result = document_dict(conn.execute("SELECT * FROM knowledge_documents WHERE id = ?", (document_id,)).fetchone())
     result["queue_task_id"] = queue["id"]
     return result
 
@@ -206,7 +278,12 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
 
     try:
         pages = parse_document(row["storage_path"])
-        chunks = chunk_pages(pages)
+        chunks = chunk_pages(
+            pages,
+            strategy=row["chunk_strategy"],
+            chunk_size=int(row["chunk_size"]),
+            overlap=int(row["chunk_overlap"]),
+        )
         if not chunks:
             raise ValueError("文档没有可建立索引的文字")
         vectors = embed_texts(conn, [item["text"] for item in chunks])
@@ -216,6 +293,7 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
         ensure_collection(base_url, row["vector_collection"], len(vectors[0]))
         delete_document_points(base_url, row["vector_collection"], document_id)
         upsert_chunks(base_url, row["vector_collection"], row["knowledge_base_id"], row_to_dict(row), chunks, vectors)
+        replace_chunk_records(conn, row["knowledge_base_id"], document_id, chunks)
         conn.execute(
             """
             UPDATE knowledge_documents
@@ -228,12 +306,13 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
         conn.commit()
         return {"document_id": document_id, "status": "ready", "pages": len(pages), "chunks": len(chunks)}
     except Exception as exc:
+        fallback_status = "ready" if int(row["chunk_count"] or 0) > 0 else "failed"
         conn.execute(
             """
             UPDATE knowledge_documents
-            SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ?
+            SET status = ?, error_message = ?, updated_at = ? WHERE id = ?
             """,
-            (str(exc)[:1000], now_iso(), document_id),
+            (fallback_status, str(exc)[:1000], now_iso(), document_id),
         )
         conn.commit()
         raise
@@ -324,6 +403,55 @@ def get_module_config(conn: Any) -> dict[str, str]:
             "SELECT key, value FROM module_configs WHERE module_id = 'knowledge-base'"
         ).fetchall()
     }
+
+
+def enqueue_document_index(conn: Any, document_id: str, index_version: int) -> dict[str, Any]:
+    return enqueue_task(
+        conn,
+        source="knowledge",
+        source_key=f"knowledge:{document_id}:v{index_version}",
+        workflow_id=INGEST_WORKFLOW_ID,
+        payload={"document_id": document_id, "index_version": index_version},
+        priority=80,
+        max_attempts=3,
+    )
+
+
+def replace_chunk_records(
+    conn: Any,
+    knowledge_base_id: str,
+    document_id: str,
+    chunks: list[dict[str, Any]],
+) -> None:
+    current = now_iso()
+    conn.execute("DELETE FROM knowledge_chunks WHERE document_id = ?", (document_id,))
+    conn.executemany(
+        """
+        INSERT INTO knowledge_chunks (
+            id, knowledge_base_id, document_id, chunk_index, page, content,
+            char_count, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                chunk_record_id(document_id, int(item.get("index", item.get("chunk_index", 0)))),
+                knowledge_base_id,
+                document_id,
+                int(item.get("index", item.get("chunk_index", 0))),
+                int(item.get("page") or 1),
+                str(item.get("text") or ""),
+                len(str(item.get("text") or "")),
+                current,
+                current,
+            )
+            for item in chunks
+        ],
+    )
+
+
+def chunk_record_id(document_id: str, chunk_index: int) -> str:
+    value = uuid.uuid5(uuid.NAMESPACE_URL, f"{document_id}:{chunk_index}")
+    return f"chunk_{value.hex}"
 
 
 def knowledge_base_dict(row: Any) -> dict[str, Any]:

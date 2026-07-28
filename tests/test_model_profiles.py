@@ -8,7 +8,11 @@ from app.main import app
 
 def test_model_profile_api_create_update_and_set_default(monkeypatch, temp_db) -> None:
     monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-secret")
+    monkeypatch.setenv("APP_COOKIE_SECURE", "false")
     client = TestClient(app)
+    setup = client.post("/api/auth/config-access/setup", json={"password": "config-password"})
+    assert setup.status_code == 200
 
     created = client.post(
         "/api/model-profiles",

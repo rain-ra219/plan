@@ -3,9 +3,10 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from ..auth import require_config_access
 from ..database import capability_dict, from_json, get_conn, module_manifest, now_iso
 from ..tool_registry import list_tool_manifests
 
@@ -64,7 +65,8 @@ def test_module(module_id: str) -> dict[str, Any]:
         return {"moduleId": module_id, "status": status, "message": error or "连接检查通过"}
 
 @router.get("/api/modules/{module_id}/config")
-def get_module_config(module_id: str, reveal: bool = False) -> dict[str, Any]:
+def get_module_config(module_id: str, request: Request, reveal: bool = False) -> dict[str, Any]:
+    require_config_access(request)
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
         if not row:
@@ -80,7 +82,8 @@ def get_module_config(module_id: str, reveal: bool = False) -> dict[str, Any]:
         return {"module": module_manifest(row), "schema": manifest.get("configSchema", {}), "values": values}
 
 @router.put("/api/modules/{module_id}/config")
-def update_module_config(module_id: str, payload: ModuleConfigRequest) -> dict[str, Any]:
+def update_module_config(module_id: str, payload: ModuleConfigRequest, request: Request) -> dict[str, Any]:
+    require_config_access(request)
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
         if not row:
@@ -104,7 +107,7 @@ def update_module_config(module_id: str, payload: ModuleConfigRequest) -> dict[s
         status = "healthy" if not missing_config_keys(conn, module_id) and row["enabled"] else row["status"]
         conn.execute("UPDATE modules SET status = ?, updated_at = ? WHERE id = ?", (status, now_iso(), module_id))
         conn.commit()
-        return get_module_config(module_id)
+        return get_module_config(module_id, request)
 
 @router.get("/api/capabilities")
 def list_capabilities() -> list[dict[str, Any]]:

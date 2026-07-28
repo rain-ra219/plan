@@ -8,13 +8,19 @@ from pydantic import BaseModel
 
 from ..auth import (
     COOKIE_NAME,
+    CONFIG_ACCESS_COOKIE_NAME,
+    CONFIG_ACCESS_TTL_SECONDS,
     ROLE_ADMIN,
     SESSION_TTL_SECONDS,
     authenticate_user,
     authentication_ready,
     cookie_secure,
+    config_password_hash,
+    create_config_access_token,
     create_session_token,
     hash_password,
+    set_config_password,
+    verify_config_access_token,
     verify_password,
 )
 from ..database import get_conn, now_iso
@@ -32,6 +38,10 @@ class LoginPayload(BaseModel):
 class PasswordPayload(BaseModel):
     currentPassword: str = ""
     newPassword: str = ""
+
+
+class ConfigPasswordPayload(BaseModel):
+    password: str = ""
 
 
 @router.get("/auth/login")
@@ -108,11 +118,87 @@ def change_password(payload: PasswordPayload, request: Request) -> dict[str, boo
     return {"ok": True}
 
 
+@router.get("/api/auth/config-access")
+def config_access_status(request: Request) -> dict[str, bool]:
+    require_admin_request(request)
+    user_id = getattr(request.state, "user_id", "")
+    with get_conn() as conn:
+        configured = bool(config_password_hash(conn))
+    return {
+        "configured": configured,
+        "unlocked": configured and verify_config_access_token(
+            request.cookies.get(CONFIG_ACCESS_COOKIE_NAME, ""), user_id
+        ),
+    }
+
+
+@router.post("/api/auth/config-access/setup")
+def setup_config_access(payload: ConfigPasswordPayload, request: Request) -> JSONResponse:
+    require_admin_request(request)
+    password = payload.password.strip()
+    if len(password) < 8:
+        raise HTTPException(status_code=400, detail="二级密码至少需要 8 个字符")
+    with get_conn() as conn:
+        if config_password_hash(conn):
+            raise HTTPException(status_code=409, detail="二级密码已经设置")
+        set_config_password(conn, password)
+        conn.commit()
+    return config_access_response(request)
+
+
+@router.post("/api/auth/config-access/unlock")
+def unlock_config_access(payload: ConfigPasswordPayload, request: Request) -> JSONResponse:
+    require_admin_request(request)
+    with get_conn() as conn:
+        password_hash = config_password_hash(conn)
+    if not password_hash:
+        raise HTTPException(status_code=409, detail="请先设置配置中心二级密码")
+    if not verify_password(payload.password, password_hash):
+        raise HTTPException(status_code=403, detail="二级密码错误")
+    return config_access_response(request)
+
+
+@router.post("/api/auth/config-access/lock")
+def lock_config_access(request: Request) -> JSONResponse:
+    require_admin_request(request)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(
+        CONFIG_ACCESS_COOKIE_NAME, path="/", secure=cookie_secure(), httponly=True, samesite="lax"
+    )
+    return response
+
+
 @router.post("/api/auth/logout")
 def logout() -> JSONResponse:
     response = JSONResponse({"ok": True})
     response.delete_cookie(COOKIE_NAME, path="/", secure=cookie_secure(), httponly=True, samesite="lax")
+    response.delete_cookie(
+        CONFIG_ACCESS_COOKIE_NAME, path="/", secure=cookie_secure(), httponly=True, samesite="lax"
+    )
     return response
+
+
+def config_access_response(request: Request) -> JSONResponse:
+    require_admin_request(request)
+    user_id = getattr(request.state, "user_id", "")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        CONFIG_ACCESS_COOKIE_NAME,
+        create_config_access_token(user_id),
+        max_age=CONFIG_ACCESS_TTL_SECONDS,
+        httponly=True,
+        secure=cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+def require_admin_request(request: Request) -> None:
+    if getattr(request.state, "user_role", "") != ROLE_ADMIN:
+        raise HTTPException(status_code=403, detail="仅管理员可以访问配置中心")
 
 
 def safe_next_path(value: str) -> str:

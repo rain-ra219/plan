@@ -16,6 +16,7 @@ from app import database as db  # noqa: E402
 
 @pytest.fixture
 def temp_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("ALLOW_LOCAL_NO_AUTH", "true")
     data_dir = tmp_path / "data"
     storage_dir = tmp_path / "storage"
 

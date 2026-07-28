@@ -5,8 +5,9 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_admin_auth_disabled_without_token(monkeypatch):
+def test_explicit_local_no_auth_mode_allows_admin_api(monkeypatch):
     monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setenv("ALLOW_LOCAL_NO_AUTH", "true")
     client = TestClient(app)
 
     response = client.get("/api/dashboard")

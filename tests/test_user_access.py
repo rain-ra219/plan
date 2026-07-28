@@ -44,6 +44,7 @@ def test_admin_can_create_user_and_user_cannot_open_admin_api(monkeypatch, temp_
     assert client.get("/api/chat/sessions").status_code == 200
     assert client.get("/api/dashboard").status_code == 403
     assert client.get("/api/admin/users").status_code == 403
+    assert client.post("/api/auth/config-access/setup", json={"password": "reader-secret"}).status_code == 403
 
 
 def test_last_enabled_admin_cannot_be_disabled(monkeypatch, temp_db):

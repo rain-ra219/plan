@@ -41,6 +41,10 @@ def admin_token() -> str:
     return os.getenv("ADMIN_TOKEN", "").strip()
 
 
+def local_no_auth_enabled() -> bool:
+    return os.getenv("ALLOW_LOCAL_NO_AUTH", "false").strip().lower() in {"1", "true", "yes"}
+
+
 def request_admin_token(request: Request) -> str:
     header_token = request.headers.get("x-admin-token", "").strip()
     if header_token:
@@ -95,7 +99,7 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
             request.state.avatar = identity.get("avatar", "")
         elif request.url.path in optional_auth_paths:
             return await call_next(request)
-        elif not expected and not auth_ready:
+        elif not expected and not auth_ready and local_no_auth_enabled():
             request.state.user_id = BOOTSTRAP_ADMIN_ID
             request.state.user_role = ROLE_ADMIN
             request.state.username = "local"

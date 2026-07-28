@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Loader2, Power, Settings } from "lucide-react";
+import { Eye, EyeOff, Loader2, LockKeyhole, Power, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
@@ -21,7 +21,98 @@ type ConfigPayload = {
   values: Record<string, string>;
 };
 
-export function ConfigView({ modules, setNotice, refreshAll }: { modules: Module[]; setNotice: (value: string) => void; refreshAll: () => Promise<void> }) {
+type ConfigAccess = { configured: boolean; unlocked: boolean };
+type ConfigViewProps = { modules: Module[]; setNotice: (value: string) => void; refreshAll: () => Promise<void> };
+
+export function ConfigView(props: ConfigViewProps) {
+  const [access, setAccess] = useState<ConfigAccess | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api<ConfigAccess>("/api/auth/config-access")
+      .then(setAccess)
+      .catch((reason) => setError(reason instanceof Error ? reason.message : "二级密码状态加载失败"));
+  }, []);
+
+  const unlock = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!access || submitting) return;
+    if (!access.configured && password !== confirmation) {
+      setError("两次输入的二级密码不一致");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const endpoint = access.configured ? "/api/auth/config-access/unlock" : "/api/auth/config-access/setup";
+      await api(endpoint, { method: "POST", body: JSON.stringify({ password }) });
+      setAccess({ configured: true, unlocked: true });
+      setPassword("");
+      setConfirmation("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "解锁失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const lock = async () => {
+    await api("/api/auth/config-access/lock", { method: "POST" });
+    setAccess({ configured: true, unlocked: false });
+  };
+
+  if (!access) {
+    return <section className="panel config-lock"><Loader2 className="spin" size={20} /><span>{error || "正在检查配置中心权限"}</span></section>;
+  }
+
+  if (!access.unlocked) {
+    return (
+      <section className="panel config-lock">
+        <div className="config-lock-icon"><LockKeyhole size={24} /></div>
+        <div>
+          <h2>{access.configured ? "配置中心已锁定" : "设置配置中心二级密码"}</h2>
+          <p>{access.configured ? "请输入二级密码后查看或修改接口密钥、模型和模块配置。" : "首次使用请设置独立二级密码，密码至少 8 个字符。"}</p>
+        </div>
+        <form onSubmit={unlock}>
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder={access.configured ? "输入二级密码" : "设置二级密码（至少 8 位）"}
+            autoComplete="current-password"
+            autoFocus
+          />
+          {!access.configured ? (
+            <input
+              type="password"
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+              placeholder="再次输入二级密码"
+              autoComplete="new-password"
+            />
+          ) : null}
+          {error ? <div className="login-error" role="alert">{error}</div> : null}
+          <button className="button primary" type="submit" disabled={submitting || password.length < 8 || (!access.configured && !confirmation)}>
+            {submitting ? <Loader2 className="spin" size={16} /> : <LockKeyhole size={16} />}
+            {access.configured ? "解锁配置中心" : "保存并进入配置中心"}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <div className="stack">
+      <div className="config-access-bar"><span>配置中心已解锁</span><button className="button secondary fit" onClick={lock}><LockKeyhole size={15} />立即锁定</button></div>
+      <ConfigEditor {...props} />
+    </div>
+  );
+}
+
+function ConfigEditor({ modules, setNotice, refreshAll }: ConfigViewProps) {
   const configurable = modules.filter((module) => Object.keys(module.manifest.configSchema ?? {}).length > 0);
   const [selectedId, setSelectedId] = useState(configurable[0]?.id ?? "");
   const [config, setConfig] = useState<ConfigPayload | null>(null);

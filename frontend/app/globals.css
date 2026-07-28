@@ -3309,6 +3309,68 @@ tbody tr:hover td {
   padding: 20px;
 }
 
+.config-lock {
+  display: grid;
+  width: min(520px, 100%);
+  gap: 16px;
+  margin: 48px auto;
+  padding: 32px;
+}
+
+.config-lock-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 12px;
+  background: #eaf5f3;
+  color: #0f766e;
+}
+
+.config-lock h2 {
+  margin: 0 0 7px;
+  font-size: 20px;
+}
+
+.config-lock p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.config-lock form {
+  display: grid;
+  gap: 12px;
+}
+
+.config-lock input {
+  width: 100%;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+}
+
+.config-lock input:focus {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+}
+
+.config-access-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid #cce0dc;
+  border-radius: 8px;
+  background: #eef8f6;
+  color: #27655e;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .settings-card-title {
   display: flex;
   align-items: flex-start;

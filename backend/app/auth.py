@@ -11,11 +11,15 @@ import time
 import uuid
 from typing import Any
 
+from fastapi import HTTPException, Request
+
 
 COOKIE_NAME = "plan_session"
+CONFIG_ACCESS_COOKIE_NAME = "plan_config_access"
 PASSWORD_SCHEME = "pbkdf2_sha256"
 PASSWORD_ITERATIONS = 310_000
 SESSION_TTL_SECONDS = 12 * 60 * 60
+CONFIG_ACCESS_TTL_SECONDS = 30 * 60
 ROLE_ADMIN = "admin"
 ROLE_USER = "user"
 VALID_ROLES = {ROLE_ADMIN, ROLE_USER}
@@ -167,6 +171,60 @@ def create_session_token(user_id: str, username: str, role: str, *, now: int | N
 
 def verify_session_token(token: str, *, now: int | None = None) -> bool:
     return session_identity(token, now=now) is not None
+
+
+def config_password_hash(conn: sqlite3.Connection) -> str:
+    ensure_auth_schema(conn)
+    row = conn.execute("SELECT value FROM app_settings WHERE key = 'config_password_hash'").fetchone()
+    return str(row["value"] if row else "").strip()
+
+
+def set_config_password(conn: sqlite3.Connection, password: str) -> None:
+    conn.execute(
+        """
+        INSERT INTO app_settings (key, value, updated_at) VALUES ('config_password_hash', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        """,
+        (hash_password(password), _now_iso()),
+    )
+
+
+def create_config_access_token(user_id: str, *, now: int | None = None) -> str:
+    current = int(time.time()) if now is None else now
+    payload = {"userId": user_id, "expiresAt": current + CONFIG_ACCESS_TTL_SECONDS}
+    encoded_payload = _encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    signature = hmac.new(
+        session_secret().encode("utf-8"),
+        f"config:{encoded_payload}".encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{encoded_payload}.{signature}"
+
+
+def verify_config_access_token(token: str, user_id: str, *, now: int | None = None) -> bool:
+    if not token or not user_id or not session_secret():
+        return False
+    try:
+        encoded_payload, provided_signature = token.split(".", 1)
+        expected_signature = hmac.new(
+            session_secret().encode("utf-8"),
+            f"config:{encoded_payload}".encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(provided_signature, expected_signature):
+            return False
+        payload: dict[str, Any] = json.loads(_decode(encoded_payload))
+        current = int(time.time()) if now is None else now
+        return str(payload.get("userId", "")) == user_id and int(payload.get("expiresAt", 0)) > current
+    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+        return False
+
+
+def require_config_access(request: Request) -> None:
+    user_id = getattr(request.state, "user_id", "")
+    token = request.cookies.get(CONFIG_ACCESS_COOKIE_NAME, "")
+    if not verify_config_access_token(token, user_id):
+        raise HTTPException(status_code=423, detail="配置中心已锁定，请输入二级密码")
 
 
 def session_identity(token: str, *, now: int | None = None) -> dict[str, str] | None:

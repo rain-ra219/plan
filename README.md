@@ -672,6 +672,7 @@ APP_LOGIN_USERNAME=admin
 APP_LOGIN_PASSWORD_HASH='管理员密码哈希'
 APP_SESSION_SECRET=随机会话密钥
 APP_COOKIE_SECURE=true
+ALLOW_LOCAL_NO_AUTH=false
 CORS_ORIGINS=https://你的域名
 ```
 
@@ -685,4 +686,4 @@ docker compose up --build --pull never -d
 
 公网部署时让域名反向代理到前端 `3000` 端口即可。前端会通过同源 `/api` 和 `/auth` 转发到后端，不需要向公网开放 `8000` 端口。`ADMIN_TOKEN` 只用于可选的服务端脚本或运维调用，不要放入任何 `NEXT_PUBLIC_*` 环境变量。
 
-本机未配置登录环境变量时仍保持开发模式，无需登录。只有本机 HTTP 环境需要测试 Cookie 登录时，才将 `APP_COOKIE_SECURE` 临时设置为 `false`；公网 HTTPS 必须保持为 `true`。
+系统默认禁止免登录管理员。未配置管理员密码哈希和会话密钥时，管理 API 会拒绝访问；只有明确的本地开发调试才可以临时设置 `ALLOW_LOCAL_NO_AUTH=true`。该开关不得用于云服务器或任何可被他人访问的环境。只有本机 HTTP 环境需要测试 Cookie 登录时，才将 `APP_COOKIE_SECURE` 临时设置为 `false`；公网 HTTPS 必须保持为 `true`。

@@ -16,12 +16,16 @@ class McpServerRequest(BaseModel):
     name: str
     endpoint_url: str
     transport: str = "http"
+    auth_type: str = "none"
+    auth_token: str = ""
     enabled: bool = True
 
 class McpServerPatchRequest(BaseModel):
     name: str | None = None
     endpoint_url: str | None = None
     transport: str | None = None
+    auth_type: str | None = None
+    auth_token: str | None = None
     enabled: bool | None = None
 
 class McpToolCallRequest(BaseModel):
@@ -34,6 +38,8 @@ class McpMappingRequest(BaseModel):
     tool_name: str
     capability: str
     enabled: bool = True
+    chat_enabled: bool = False
+    read_only: bool = True
 
 @router.get("/api/mcp/servers")
 def list_mcp_servers() -> list[dict[str, Any]]:
@@ -45,6 +51,8 @@ def list_mcp_servers() -> list[dict[str, Any]]:
 def create_mcp_server(payload: McpServerRequest) -> dict[str, Any]:
     endpoint_url = payload.endpoint_url.strip()
     validate_mcp_endpoint(endpoint_url)
+    auth_type = normalize_auth_type(payload.auth_type)
+    auth_token = payload.auth_token.strip() if auth_type == "bearer" else ""
     if payload.transport != "http":
         raise HTTPException(status_code=400, detail="当前 Lite 版仅支持 HTTP MCP Server")
     server_id = f"mcp_{uuid.uuid4().hex[:10]}"
@@ -53,10 +61,21 @@ def create_mcp_server(payload: McpServerRequest) -> dict[str, Any]:
         conn.execute(
             """
             INSERT INTO mcp_servers (
-                id, name, transport, endpoint_url, enabled, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, 'unknown', ?, ?)
+                id, name, transport, endpoint_url, auth_type, auth_token,
+                enabled, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)
             """,
-            (server_id, payload.name.strip() or server_id, payload.transport, endpoint_url, int(payload.enabled), current, current),
+            (
+                server_id,
+                payload.name.strip() or server_id,
+                payload.transport,
+                endpoint_url,
+                auth_type,
+                auth_token,
+                int(payload.enabled),
+                current,
+                current,
+            ),
         )
         row = conn.execute("SELECT * FROM mcp_servers WHERE id = ?", (server_id,)).fetchone()
         return mcp_server_dict(row)
@@ -70,6 +89,10 @@ def patch_mcp_server(server_id: str, payload: McpServerPatchRequest) -> dict[str
         name = row["name"] if payload.name is None else payload.name.strip()
         transport = row["transport"] if payload.transport is None else payload.transport
         endpoint_url = row["endpoint_url"] if payload.endpoint_url is None else payload.endpoint_url.strip()
+        auth_type = row["auth_type"] if payload.auth_type is None else normalize_auth_type(payload.auth_type)
+        auth_token = row["auth_token"] if payload.auth_token is None else payload.auth_token.strip()
+        if auth_type == "none":
+            auth_token = ""
         enabled = row["enabled"] if payload.enabled is None else int(payload.enabled)
         validate_mcp_endpoint(endpoint_url)
         if transport != "http":
@@ -78,10 +101,11 @@ def patch_mcp_server(server_id: str, payload: McpServerPatchRequest) -> dict[str
         conn.execute(
             """
             UPDATE mcp_servers
-            SET name = ?, transport = ?, endpoint_url = ?, enabled = ?, status = ?, updated_at = ?
+            SET name = ?, transport = ?, endpoint_url = ?, auth_type = ?, auth_token = ?,
+                enabled = ?, status = ?, updated_at = ?
             WHERE id = ?
             """,
-            (name or server_id, transport, endpoint_url, enabled, status, now_iso(), server_id),
+            (name or server_id, transport, endpoint_url, auth_type, auth_token, enabled, status, now_iso(), server_id),
         )
         return mcp_server_dict(conn.execute("SELECT * FROM mcp_servers WHERE id = ?", (server_id,)).fetchone())
 
@@ -105,14 +129,26 @@ def discover_mcp_server(server_id: str) -> dict[str, Any]:
         if not row["enabled"]:
             raise HTTPException(status_code=409, detail="MCP 服务已停用")
         try:
-            tools = discover_tools(row["endpoint_url"])
+            discovery = discover_tools(row["endpoint_url"], auth_token=row["auth_token"])
             conn.execute(
                 """
                 UPDATE mcp_servers
-                SET status = 'healthy', last_error = NULL, last_connected_at = ?, tools_json = ?, updated_at = ?
+                SET status = 'healthy', last_error = NULL, last_connected_at = ?,
+                    tools_json = ?, protocol_version = ?, protocol_mode = ?,
+                    server_info_json = ?, capabilities_json = ?, instructions = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (now_iso(), to_json(tools), now_iso(), server_id),
+                (
+                    now_iso(),
+                    to_json(discovery["tools"]),
+                    discovery["protocol_version"],
+                    discovery["protocol_mode"],
+                    to_json(discovery["server_info"]),
+                    to_json(discovery["capabilities"]),
+                    discovery["instructions"],
+                    now_iso(),
+                    server_id,
+                ),
             )
         except McpClientError as exc:
             conn.execute(
@@ -134,8 +170,15 @@ def call_mcp_server_tool(server_id: str, payload: McpToolCallRequest) -> dict[st
         started_at = now_iso()
         started = time.perf_counter()
         try:
-            result = call_mcp_tool(row["endpoint_url"], payload.tool_name, payload.arguments)
-            status = "success"
+            result = call_mcp_tool(
+                row["endpoint_url"],
+                payload.tool_name,
+                payload.arguments,
+                protocol_version=row["protocol_version"],
+                protocol_mode=row["protocol_mode"],
+                auth_token=row["auth_token"],
+            )
+            status = "input_required" if result.get("resultType") == "input_required" else "success"
             error = None
         except McpClientError as exc:
             result = {}
@@ -188,16 +231,19 @@ def upsert_mcp_mapping(payload: McpMappingRequest) -> dict[str, Any]:
         conn.execute(
             """
             INSERT INTO mcp_tool_mappings (
-                server_id, tool_name, capability, enabled, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                server_id, tool_name, capability, enabled, chat_enabled, read_only, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(server_id, tool_name, capability)
-            DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
+            DO UPDATE SET enabled = excluded.enabled, chat_enabled = excluded.chat_enabled,
+                          read_only = excluded.read_only, updated_at = excluded.updated_at
             """,
             (
                 payload.server_id,
                 payload.tool_name.strip(),
                 payload.capability.strip(),
                 int(payload.enabled),
+                int(payload.chat_enabled),
+                int(payload.read_only),
                 current,
                 current,
             ),
@@ -229,3 +275,10 @@ def list_mcp_call_logs(limit: int = 100) -> list[dict[str, Any]]:
 def validate_mcp_endpoint(endpoint_url: str) -> None:
     if not endpoint_url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="MCP endpoint 必须是 http:// 或 https:// 地址")
+
+
+def normalize_auth_type(value: str) -> str:
+    auth_type = value.strip().lower() or "none"
+    if auth_type not in {"none", "bearer"}:
+        raise HTTPException(status_code=400, detail="MCP 认证方式仅支持 none 或 bearer")
+    return auth_type

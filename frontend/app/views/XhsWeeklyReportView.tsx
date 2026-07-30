@@ -118,7 +118,7 @@ export function XhsWeeklyReportView({
         })
       });
       setLastResult(result);
-      setNotice(result.status === "success" ? "小红书洞察报告已生成" : "小红书洞察报告部分完成，请查看任务日志");
+      setNotice(result.status === "success" ? "小红书洞察报告已生成" : "小红书洞察报告部分完成，请查看运行记录");
       await refreshAll();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "小红书洞察报告生成失败");

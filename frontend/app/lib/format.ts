@@ -11,6 +11,7 @@ const STATUS_LABELS: Record<string, string> = {
   ready: "就绪",
   waiting: "等待",
   running: "运行中",
+  input_required: "待补充信息",
   scanning: "扫描中",
   stopped: "已停止"
 };

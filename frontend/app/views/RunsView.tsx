@@ -2,12 +2,13 @@ import { AlertTriangle, BookOpen, Database, FileSpreadsheet, Image as ImageIcon,
 import { useEffect, useState } from "react";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-import { formatTime, shortId, workflowTitle } from "../lib/format";
+import { formatBytes, formatTime, shortId, workflowTitle } from "../lib/format";
 
 type WorkflowRun = {
   id: string;
   workflow_id: string;
   status: string;
+  input_summary?: string;
   output_summary?: string;
   started_at: string;
   ended_at?: string;
@@ -44,6 +45,47 @@ type TaskLog = {
   status: string;
   error_message?: string;
   retry_count: number;
+};
+
+type UploadHistory = {
+  workflow_run_id: string;
+  submitted_by?: string;
+  note?: string;
+  submission_channel?: string;
+  filename: string;
+  size_bytes: number;
+  rows: number;
+  lead_count: number;
+  customer_count: number;
+};
+
+type IntakeRun = {
+  id: string;
+  listener_id: string;
+  listener_name?: string;
+  trigger_type: string;
+  scanned_count: number;
+  processed_count: number;
+  records: Array<{
+    remote_record_id: string;
+    filename?: string;
+    submitted_by?: string;
+    note?: string;
+    workflow_run_id?: string;
+  }>;
+};
+
+type QueueTask = {
+  id: string;
+  source: string;
+  workflow_id: string;
+  workflow_run_id?: string | null;
+  status: string;
+  attempt_count: number;
+  max_attempts: number;
+  run_after?: string | null;
+  created_at: string;
+  error_message?: string | null;
 };
 
 type WorkflowStepTemplate = {
@@ -178,25 +220,7 @@ const workflowOrder = [
   "knowledge-document-ingest"
 ];
 
-export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinition[]; runs: WorkflowRun[]; logs: TaskLog[] }) {
-  const [selectedRunId, setSelectedRunId] = useState("");
-  const [selectedNodeId, setSelectedNodeId] = useState("");
-  const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
-  const nodes = selectedRun ? buildWorkflowNodes(selectedRun, logs) : [];
-  const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
-
-  useEffect(() => {
-    if (!selectedRunId && runs[0]?.id) {
-      setSelectedRunId(runs[0].id);
-    }
-  }, [runs, selectedRunId]);
-
-  useEffect(() => {
-    if (nodes[0]?.id && !nodes.some((node) => node.id === selectedNodeId)) {
-      setSelectedNodeId(nodes[0].id);
-    }
-  }, [nodes, selectedNodeId]);
-
+export function WorkflowCatalogView({ workflows }: { workflows: WorkflowDefinition[] }) {
   return (
     <div className="stack">
       <section className="workflow-catalog">
@@ -211,12 +235,58 @@ export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinit
           {[...workflows]
             .sort((left, right) => workflowOrder.indexOf(left.id) - workflowOrder.indexOf(right.id))
             .map((workflow) => (
-            <WorkflowCatalogCard key={workflow.id} workflow={workflow} />
+              <WorkflowCatalogCard key={workflow.id} workflow={workflow} />
             ))}
         </div>
       </section>
+    </div>
+  );
+}
 
-      <section className="panel">
+export function RunsView({
+  runs,
+  logs,
+  uploadHistory,
+  intakeRuns,
+  queue
+}: {
+  runs: WorkflowRun[];
+  logs: TaskLog[];
+  uploadHistory: UploadHistory[];
+  intakeRuns: IntakeRun[];
+  queue: QueueTask[];
+}) {
+  const [selectedRunId, setSelectedRunId] = useState("");
+  const [selectedNodeId, setSelectedNodeId] = useState("");
+  const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
+  const nodes = selectedRun ? buildWorkflowNodes(selectedRun, logs) : [];
+  const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
+  const selectedUpload = uploadHistory.find((item) => item.workflow_run_id === selectedRun?.id);
+  const selectedQueueTask = queue.find((task) => task.workflow_run_id === selectedRun?.id);
+  const selectedIntakeRun = intakeRuns.find((run) =>
+    run.records.some((record) => record.workflow_run_id === selectedRun?.id)
+  );
+  const selectedIntakeRecord = selectedIntakeRun?.records.find(
+    (record) => record.workflow_run_id === selectedRun?.id
+  );
+  const pendingQueue = queue.filter((task) => !task.workflow_run_id && task.status !== "success");
+  const hasBusinessContext = Boolean(selectedUpload || selectedQueueTask || selectedIntakeRun);
+
+  useEffect(() => {
+    if (!selectedRunId && runs[0]?.id) {
+      setSelectedRunId(runs[0].id);
+    }
+  }, [runs, selectedRunId]);
+
+  useEffect(() => {
+    if (nodes[0]?.id && !nodes.some((node) => node.id === selectedNodeId)) {
+      setSelectedNodeId(nodes[0].id);
+    }
+  }, [nodes, selectedNodeId]);
+
+  return (
+    <div className="stack run-page">
+      <section className="panel run-history">
         <div className="panel-head">
           <h2>历史运行记录</h2>
           <span>{runs.length}</span>
@@ -243,7 +313,7 @@ export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinit
                   </td>
                   <td>{formatTime(run.started_at)}</td>
                   <td>{run.duration_ms ?? 0} ms</td>
-                  <td className="summary-cell">{compactSummary(run.output_summary || run.error_message || "-")}</td>
+                  <td className="summary-cell">{runResultLabel(run)}</td>
                 </tr>
               ))}
             </tbody>
@@ -251,8 +321,50 @@ export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinit
         </div>
       </section>
 
+      {pendingQueue.length ? (
+        <section className="panel run-queue">
+          <div className="panel-head">
+            <div>
+              <h2>待处理与异常队列</h2>
+              <span>尚未形成运行记录的调度任务</span>
+            </div>
+            <span>{pendingQueue.length}</span>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>任务ID</th>
+                  <th>来源</th>
+                  <th>工作流</th>
+                  <th>状态</th>
+                  <th>尝试</th>
+                  <th>创建时间</th>
+                  <th>下次重试</th>
+                  <th>错误</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingQueue.map((task) => (
+                  <tr key={task.id}>
+                    <td>{shortId(task.id)}</td>
+                    <td>{queueSourceLabel(task.source)}</td>
+                    <td>{workflowTitle(task.workflow_id)}</td>
+                    <td><StatusBadge status={task.status} /></td>
+                    <td>{task.attempt_count} / {task.max_attempts}</td>
+                    <td>{formatTime(task.created_at)}</td>
+                    <td>{formatTime(task.run_after ?? undefined)}</td>
+                    <td className="summary-cell">{task.error_message || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
       {selectedRun ? (
-        <section className="panel">
+        <section className="panel run-detail">
           <div className="panel-head">
             <div>
               <h2>执行过程</h2>
@@ -279,6 +391,66 @@ export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinit
               <strong>{nodes.filter((node) => node.status !== "not_run").length} / {nodes.length}</strong>
             </div>
           </div>
+
+          <div className="node-summary-grid">
+            <div>
+              <strong>运行输入</strong>
+              <pre>{formatSummaryBlock(selectedRun.input_summary)}</pre>
+            </div>
+            <div>
+              <strong>运行输出</strong>
+              <pre>{formatSummaryBlock(selectedRun.output_summary || selectedRun.error_message)}</pre>
+            </div>
+          </div>
+
+          {hasBusinessContext ? (
+            <>
+              <div className="helper-block">
+                <strong>业务上下文</strong>
+                <span>上传信息、飞书触发和队列调度已合并到当前运行，不再拆成独立历史页面。</span>
+              </div>
+              <div className="run-summary-grid">
+                <ContextItem
+                  label="触发来源"
+                  value={queueSourceLabel(selectedQueueTask?.source || selectedUpload?.submission_channel || selectedIntakeRun?.trigger_type || "")}
+                />
+                <ContextItem
+                  label="输入内容"
+                  value={selectedUpload?.filename || selectedIntakeRecord?.filename || "-"}
+                />
+                <ContextItem
+                  label="提交人"
+                  value={selectedUpload?.submitted_by || selectedIntakeRecord?.submitted_by || "-"}
+                />
+                <ContextItem
+                  label="文件大小"
+                  value={selectedUpload ? formatBytes(selectedUpload.size_bytes) : "-"}
+                />
+                <ContextItem
+                  label="处理结果"
+                  value={selectedUpload ? `${selectedUpload.rows} 行 · ${selectedUpload.lead_count} 条线索 · ${selectedUpload.customer_count} 位客户` : "-"}
+                />
+                <ContextItem
+                  label="监听器"
+                  value={selectedIntakeRun ? `${selectedIntakeRun.listener_name || selectedIntakeRun.listener_id} · ${selectedIntakeRun.trigger_type === "auto" ? "自动" : "手动"}` : "-"}
+                />
+                <ContextItem
+                  label="扫描结果"
+                  value={selectedIntakeRun ? `${selectedIntakeRun.scanned_count} 条扫描 · ${selectedIntakeRun.processed_count} 条处理` : "-"}
+                />
+                <ContextItem
+                  label="队列尝试"
+                  value={selectedQueueTask ? `${selectedQueueTask.attempt_count} / ${selectedQueueTask.max_attempts}` : "-"}
+                />
+              </div>
+              {(selectedUpload?.note || selectedIntakeRecord?.note || selectedQueueTask?.error_message) ? (
+                <div className="helper-block">
+                  <strong>备注与异常</strong>
+                  <span>{selectedUpload?.note || selectedIntakeRecord?.note || selectedQueueTask?.error_message}</span>
+                </div>
+              ) : null}
+            </>
+          ) : null}
 
           <div className="workflow-run-layout">
             <div className="workflow-node-list">
@@ -348,7 +520,7 @@ export function RunsView({ workflows, runs, logs }: { workflows: WorkflowDefinit
           </div>
         </section>
       ) : (
-        <section className="panel">
+        <section className="panel run-detail">
           <EmptyLine text="暂无工作流运行记录" />
         </section>
       )}
@@ -437,6 +609,30 @@ function DetailItem({ label, value }: { label: string; value: string }) {
       <strong>{value}</strong>
     </div>
   );
+}
+
+function ContextItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function queueSourceLabel(source: string) {
+  if (source.startsWith("feishu-listener:")) return "飞书监听";
+  const labels: Record<string, string> = {
+    feishu: "飞书监听",
+    feishu_intake: "飞书监听",
+    intake: "飞书监听",
+    knowledge: "知识库上传",
+    upload: "控制台上传",
+    demo: "演示数据",
+    auto: "飞书自动扫描",
+    manual: "手动扫描"
+  };
+  return labels[source] || source || "-";
 }
 
 function buildWorkflowNodes(run: WorkflowRun, logs: TaskLog[]): WorkflowNodeView[] {
@@ -535,6 +731,13 @@ function compactSummary(value?: string) {
   const text = typeof parsed === "string" ? parsed : JSON.stringify(parsed);
   if (!text || text === "null") return "-";
   return text.length > 180 ? `${text.slice(0, 180)}...` : text;
+}
+
+function runResultLabel(run: WorkflowRun) {
+  if (run.status === "failed") return compactSummary(run.error_message || "运行失败");
+  if (run.status === "partial_success") return "部分完成，点击查看详情";
+  if (run.status === "running") return "运行中，点击查看进度";
+  return "已完成，点击查看详情";
 }
 
 function formatSummaryBlock(value?: string) {

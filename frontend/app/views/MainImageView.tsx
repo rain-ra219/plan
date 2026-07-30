@@ -89,7 +89,7 @@ export function MainImageView({
   };
 
   const deleteTask = async (task: ProductTask) => {
-    const confirmed = window.confirm(`删除主图任务「${task.product_name || task.id}」？生成图片文件也会一起删除，任务日志会保留。`);
+    const confirmed = window.confirm(`删除主图任务「${task.product_name || task.id}」？生成图片文件也会一起删除，运行记录会保留。`);
     if (!confirmed) return;
     setBusy(`delete-${task.id}`);
     try {

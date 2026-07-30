@@ -14,7 +14,15 @@ type ModelProfile = {
   isDefault: boolean;
 };
 type ChatSession = { id: string; knowledge_base_id: string; knowledge_base_name?: string; title: string; message_count?: number };
-type Source = { filename: string; page: number; text: string; rerank_score?: number };
+type Source = {
+  filename: string;
+  page: number;
+  text: string;
+  rerank_score?: number;
+  source_type?: "rag" | "mcp";
+  tool_name?: string;
+  status?: string;
+};
 type ChatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -178,7 +186,13 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
                   <div className="chat-sources">
                     <strong><BookOpen size={14} />引用来源</strong>
                     {message.sources.map((source, index) => (
-                      <details key={`${message.id}-${index}`}><summary>[{index + 1}] {source.filename} · 第{source.page}页</summary><p>{source.text}</p></details>
+                      <details key={`${message.id}-${index}`}>
+                        <summary>
+                          [{index + 1}] {source.filename}
+                          {source.source_type === "mcp" ? " · 实时工具" : ` · 第${source.page}页`}
+                        </summary>
+                        <p>{source.text}</p>
+                      </details>
                     ))}
                   </div>
                 ) : null}
@@ -198,4 +212,3 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
     </div>
   );
 }
-

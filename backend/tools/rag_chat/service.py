@@ -7,6 +7,7 @@ from app.database import from_json, get_model_profile_config, get_model_profile_
 from tools.knowledge_base.service import get_knowledge_base, search_knowledge, search_knowledge_bases
 from tools.model_provider.service import generate_text
 
+from .mcp_tools import collect_mcp_sources, list_chat_tools
 from .prompts import SYSTEM_PROMPT, build_prompt
 from .schema import ensure_schema
 
@@ -84,8 +85,9 @@ def ask_knowledge_base(
         if len(search_scope) == 1
         else search_knowledge_bases(conn, search_scope, clean_question, retrieve_limit=20, top_n=5)
     )
+    mcp_tools = list_chat_tools(conn)
     used_model = {"profileId": "", "profileName": "", "model": ""}
-    if not sources:
+    if not sources and not mcp_tools:
         answer = "知识库中没有找到足够相关的资料，请先上传并完成文档处理。"
     else:
         model_config = (
@@ -96,11 +98,25 @@ def ask_knowledge_base(
         if not model_config.get("apiKey") or not model_config.get("model"):
             raise ValueError("请先配置并启用 text 或 default 回答模型")
         used_model = model_config
-        answer = generate_text(
-            build_prompt(clean_question, history, sources),
-            config=model_config,
-            system=SYSTEM_PROMPT,
-        )
+        sources = [
+            *sources,
+            *collect_mcp_sources(
+                conn,
+                clean_question,
+                history,
+                model_config,
+                mcp_tools,
+                generate_text,
+            ),
+        ]
+        if not sources:
+            answer = "知识库和已授权业务工具中都没有找到足够信息。"
+        else:
+            answer = generate_text(
+                build_prompt(clean_question, history, sources),
+                config=model_config,
+                system=SYSTEM_PROMPT,
+            )
 
     current = now_iso()
     user_message_id = f"msg_{uuid.uuid4().hex[:12]}"
@@ -197,4 +213,3 @@ def message_dict(row: Any) -> dict[str, Any]:
     result = row_to_dict(row)
     result["sources"] = from_json(result.pop("sources_json", "[]"), [])
     return result
-

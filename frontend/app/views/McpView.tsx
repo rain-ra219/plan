@@ -10,6 +10,13 @@ type McpServer = {
   name: string;
   transport: string;
   endpoint_url: string;
+  auth_type: string;
+  has_auth_token: boolean;
+  protocol_version: string;
+  protocol_mode: string;
+  server_info: Record<string, unknown>;
+  capabilities: Record<string, unknown>;
+  instructions?: string;
   enabled: boolean;
   status: string;
   last_error?: string | null;
@@ -29,6 +36,8 @@ type McpMapping = {
   tool_name: string;
   capability: string;
   enabled: boolean;
+  chat_enabled: boolean;
+  read_only: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -66,9 +75,13 @@ export function McpView({
 }) {
   const [name, setName] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
+  const [authType, setAuthType] = useState("none");
+  const [authToken, setAuthToken] = useState("");
   const [selectedServerId, setSelectedServerId] = useState("");
   const [selectedTool, setSelectedTool] = useState("");
   const [capability, setCapability] = useState("");
+  const [chatEnabled, setChatEnabled] = useState(false);
+  const [readOnly, setReadOnly] = useState(true);
   const [argumentsText, setArgumentsText] = useState("{}");
   const selectedServer = servers.find((server) => server.id === selectedServerId) ?? servers[0];
   const selectedTools = selectedServer?.tools ?? [];
@@ -94,10 +107,18 @@ export function McpView({
     try {
       await api<McpServer>("/api/mcp/servers", {
         method: "POST",
-        body: JSON.stringify({ name, endpoint_url: endpointUrl, transport: "http", enabled: true })
+        body: JSON.stringify({
+          name,
+          endpoint_url: endpointUrl,
+          transport: "http",
+          auth_type: authType,
+          auth_token: authToken,
+          enabled: true
+        })
       });
       setName("");
       setEndpointUrl("");
+      setAuthToken("");
       await refreshAll();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "添加 MCP 服务失败");
@@ -159,7 +180,9 @@ export function McpView({
           server_id: selectedServer.id,
           tool_name: selectedTool,
           capability,
-          enabled: true
+          enabled: true,
+          chat_enabled: chatEnabled,
+          read_only: readOnly
         })
       });
       await refreshAll();
@@ -209,6 +232,17 @@ export function McpView({
         <div className="mcp-create-row">
           <input placeholder="服务名称，例如 PDF MCP" value={name} onChange={(event) => setName(event.target.value)} />
           <input placeholder="HTTP endpoint，例如 http://host:port/mcp" value={endpointUrl} onChange={(event) => setEndpointUrl(event.target.value)} />
+          <select aria-label="MCP认证方式" value={authType} onChange={(event) => setAuthType(event.target.value)}>
+            <option value="none">无需认证</option>
+            <option value="bearer">Bearer Token</option>
+          </select>
+          <input
+            type="password"
+            placeholder={authType === "bearer" ? "Bearer Token" : "无需填写密钥"}
+            value={authToken}
+            disabled={authType === "none"}
+            onChange={(event) => setAuthToken(event.target.value)}
+          />
           <button className="button primary" onClick={createServer} disabled={busy === "mcp-create"}>
             {busy === "mcp-create" ? <Loader2 className="spin" size={16} /> : <Server size={16} />}
             添加服务
@@ -227,9 +261,13 @@ export function McpView({
                 </div>
                 <div className="tool-meta">
                   <span>{server.transport}</span>
+                  <span>{server.protocol_version || "待协商"}</span>
+                  <span>{server.protocol_mode === "modern" ? "新版无状态" : server.protocol_mode === "legacy" ? "旧版兼容" : "协议未知"}</span>
                   <span>{server.tools.length} tools</span>
+                  <span>{server.has_auth_token ? "已配置认证" : "无认证"}</span>
                   <span>{formatTime(server.last_connected_at ?? undefined)}</span>
                 </div>
+                {server.instructions ? <p>{server.instructions}</p> : null}
                 {server.last_error ? <p className="error-text">{server.last_error}</p> : null}
                 <div className="action-row">
                   <button className="icon-button" onClick={() => patchServer(server, !server.enabled)} disabled={busy === server.id}>
@@ -289,6 +327,29 @@ export function McpView({
               <span>arguments JSON</span>
               <textarea value={argumentsText} onChange={(event) => setArgumentsText(event.target.value)} />
             </label>
+            <div className="mcp-policy-row">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={readOnly}
+                  onChange={(event) => {
+                    setReadOnly(event.target.checked);
+                    if (!event.target.checked) setChatEnabled(false);
+                  }}
+                />
+                只读工具
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={chatEnabled}
+                  disabled={!readOnly}
+                  onChange={(event) => setChatEnabled(event.target.checked)}
+                />
+                允许员工问答自动调用
+              </label>
+            </div>
+            <p className="muted">只有管理员明确授权且标记为只读的工具，才会进入员工问答的自动选择范围。</p>
             <div className="action-row">
               <button className="button secondary" onClick={saveMapping} disabled={busy === "mcp-map" || !selectedServer || !selectedTool}>
                 {busy === "mcp-map" ? <Loader2 className="spin" size={16} /> : <Settings size={16} />}
@@ -312,7 +373,9 @@ export function McpView({
               mappings.map((mapping) => (
                 <div className="list-row" key={mapping.id}>
                   <span>{mapping.capability}</span>
-                  <span className="muted">{mapping.tool_name}</span>
+                  <span className="muted">
+                    {mapping.tool_name} · {mapping.read_only ? "只读" : "写操作"} · {mapping.chat_enabled ? "问答已授权" : "仅后台"}
+                  </span>
                 </div>
               ))
             ) : (

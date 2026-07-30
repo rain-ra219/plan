@@ -385,11 +385,18 @@ def init_db() -> None:
                 name TEXT NOT NULL,
                 transport TEXT NOT NULL DEFAULT 'http',
                 endpoint_url TEXT NOT NULL,
+                auth_type TEXT NOT NULL DEFAULT 'none',
+                auth_token TEXT NOT NULL DEFAULT '',
                 enabled INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL DEFAULT 'unknown',
                 last_error TEXT,
                 last_connected_at TEXT,
                 tools_json TEXT NOT NULL DEFAULT '[]',
+                protocol_version TEXT NOT NULL DEFAULT '',
+                protocol_mode TEXT NOT NULL DEFAULT '',
+                server_info_json TEXT NOT NULL DEFAULT '{}',
+                capabilities_json TEXT NOT NULL DEFAULT '{}',
+                instructions TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -400,6 +407,8 @@ def init_db() -> None:
                 tool_name TEXT NOT NULL,
                 capability TEXT NOT NULL,
                 enabled INTEGER NOT NULL DEFAULT 1,
+                chat_enabled INTEGER NOT NULL DEFAULT 0,
+                read_only INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 UNIQUE(server_id, tool_name, capability),
@@ -454,6 +463,21 @@ def migrate_db(conn: sqlite3.Connection) -> None:
         {
             "last_connected_at": "TEXT",
             "tools_json": "TEXT NOT NULL DEFAULT '[]'",
+            "auth_type": "TEXT NOT NULL DEFAULT 'none'",
+            "auth_token": "TEXT NOT NULL DEFAULT ''",
+            "protocol_version": "TEXT NOT NULL DEFAULT ''",
+            "protocol_mode": "TEXT NOT NULL DEFAULT ''",
+            "server_info_json": "TEXT NOT NULL DEFAULT '{}'",
+            "capabilities_json": "TEXT NOT NULL DEFAULT '{}'",
+            "instructions": "TEXT NOT NULL DEFAULT ''",
+        },
+    )
+    ensure_columns(
+        conn,
+        "mcp_tool_mappings",
+        {
+            "chat_enabled": "INTEGER NOT NULL DEFAULT 0",
+            "read_only": "INTEGER NOT NULL DEFAULT 1",
         },
     )
     ensure_columns(
@@ -1242,12 +1266,17 @@ def mcp_server_dict(row: sqlite3.Row) -> dict[str, Any]:
     result = row_to_dict(row)
     result["enabled"] = bool(result["enabled"])
     result["tools"] = from_json(result.pop("tools_json"), [])
+    result["server_info"] = from_json(result.pop("server_info_json"), {})
+    result["capabilities"] = from_json(result.pop("capabilities_json"), {})
+    result["has_auth_token"] = bool(result.pop("auth_token", ""))
     return result
 
 
 def mcp_mapping_dict(row: sqlite3.Row) -> dict[str, Any]:
     result = row_to_dict(row)
     result["enabled"] = bool(result["enabled"])
+    result["chat_enabled"] = bool(result["chat_enabled"])
+    result["read_only"] = bool(result["read_only"])
     return result
 
 

@@ -5,9 +5,7 @@ import {
   AlertTriangle,
   BookOpen,
   ChevronDown,
-  ClipboardList,
   Database,
-  History,
   Image as ImageIcon,
   LayoutDashboard,
   Loader2,
@@ -30,19 +28,17 @@ import { ChatView } from "../views/ChatView";
 import { ConfigView } from "../views/ConfigView";
 import { DashboardView } from "../views/DashboardView";
 import { IntakeListenerView } from "../views/IntakeListenerView";
-import { LogsView } from "../views/LogsView";
 import { KnowledgeView } from "../views/KnowledgeView";
 import { MainImageView } from "../views/MainImageView";
 import { McpView } from "../views/McpView";
 import { ModulesView } from "../views/ModulesView";
-import { RunsView } from "../views/RunsView";
+import { RunsView, WorkflowCatalogView } from "../views/RunsView";
 import { UploadView } from "../views/UploadView";
-import { UploadHistoryView } from "../views/UploadHistoryView";
 import { UserManagementView } from "../views/UserManagementView";
 import { XhsWeeklyReportView } from "../views/XhsWeeklyReportView";
 import { api } from "../lib/api";
 
-type ViewId = "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "history" | "runs" | "logs" | "data" | "users";
+type ViewId = "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 type Module = {
   id: string;
@@ -83,6 +79,13 @@ type McpServer = {
   name: string;
   transport: string;
   endpoint_url: string;
+  auth_type: string;
+  has_auth_token: boolean;
+  protocol_version: string;
+  protocol_mode: string;
+  server_info: Record<string, unknown>;
+  capabilities: Record<string, unknown>;
+  instructions?: string;
   enabled: boolean;
   status: string;
   last_error?: string | null;
@@ -102,6 +105,8 @@ type McpMapping = {
   tool_name: string;
   capability: string;
   enabled: boolean;
+  chat_enabled: boolean;
+  read_only: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -398,8 +403,8 @@ const navigationGroups: NavigationGroup[] = [
     icon: Workflow,
     items: [
       { id: "intake", label: "飞书自动化", icon: Activity },
-      { id: "history", label: "导入历史", icon: History },
-      { id: "runs", label: "工作流运行", icon: Workflow }
+      { id: "workflows", label: "工作流目录", icon: Workflow },
+      { id: "runs", label: "运行记录", icon: Workflow }
     ]
   },
   {
@@ -418,8 +423,7 @@ const navigationGroups: NavigationGroup[] = [
     items: [
       { id: "modules", label: "功能模块", icon: Plug },
       { id: "mcp", label: "MCP 管理", icon: Server },
-      { id: "configs", label: "配置中心", icon: Settings },
-      { id: "logs", label: "任务日志", icon: ClipboardList }
+      { id: "configs", label: "配置中心", icon: Settings }
     ]
   },
   {
@@ -733,17 +737,22 @@ export default function ConsolePage() {
                 bases={feishuBases}
                 tables={feishuTables}
                 listeners={intakeListeners}
-                runs={intakeRuns}
-                queue={taskQueue}
                 setNotice={setNotice}
                 setBusy={setBusy}
                 busy={busy}
                 refreshAll={refreshAll}
               />
             )}
-            {view === "history" && <UploadHistoryView items={uploadHistory} />}
-            {view === "runs" && <RunsView workflows={workflows} runs={runs} logs={logs} />}
-            {view === "logs" && <LogsView logs={logs} />}
+            {view === "workflows" && <WorkflowCatalogView workflows={workflows} />}
+            {view === "runs" && (
+              <RunsView
+                runs={runs}
+                logs={logs}
+                uploadHistory={uploadHistory}
+                intakeRuns={intakeRuns}
+                queue={taskQueue}
+              />
+            )}
             {view === "data" && <DataView leads={leads} customers={customers} />}
           </div>
         </div>

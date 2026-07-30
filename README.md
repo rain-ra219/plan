@@ -125,7 +125,7 @@ mindmap
 
 ## MCP 能力管理
 
-当前项目已经具备 MCP 管理后台 MVP：
+当前项目已经具备 MCP 管理、协议协商和员工问答工具调用闭环：
 
 ```text
 MCP Server -> MCP Client -> 平台 capability -> 调用日志
@@ -133,18 +133,37 @@ MCP Server -> MCP Client -> 平台 capability -> 调用日志
 
 已支持：
 
-- 添加 HTTP MCP Server endpoint
+- 添加 HTTP MCP Server endpoint，可选 Bearer Token
 - 启用 / 停用 / 删除 MCP Server
-- 通过 `initialize` + `tools/list` 发现 MCP 工具
+- 优先使用 MCP `2026-07-28` 的 `server/discover` 无状态协议，并自动回退兼容 `2025-06-18` 的 `initialize`
+- 保存服务版本、协议模式、能力、身份信息和使用说明
+- 通过 `tools/list` 发现 MCP 工具
 - 将 MCP tool 映射为平台 capability
 - 通过 `tools/call` 手动调用 MCP 工具
+- 管理员可将映射标记为“只读”并授权员工问答自动调用
+- 员工提问时由模型判断是否需要一个实时工具，工具结果会与 RAG 资料共同生成带来源回答
+- `structuredContent` 和 `input_required` 结果会被保留；缺少参数时回答端会提示用户补充
 - 记录 MCP 调用输入、输出、耗时、状态和错误
 
 当前限制：
 
 - Lite 版暂只支持 HTTP JSON-RPC MCP endpoint
 - 暂不托管 stdio MCP Server 本地进程
-- MCP 工具还没有自动编排进现有线索工作流，需要后续把 capability 映射接入工作流引擎
+- 员工问答自动调用目前每轮最多选择一个管理员授权的只读工具
+- 写操作不会自动进入员工问答；退款、改价、删除等高风险能力需要后续增加人工审批
+- MCP capability 尚未自动编排进线索、图片和小红书等固定工作流
+
+问答中的 MCP + RAG 链路：
+
+```text
+员工问题
+  -> 后端校验知识库权限
+  -> 模型从管理员授权的只读 MCP 工具中判断是否需要调用
+  -> MCP 查询 ERP / 飞书 / 其他实时业务数据
+  -> RAG 检索制度与知识文档
+  -> 模型综合工具结果与文档证据
+  -> 返回答案、引用来源并记录 MCP 调用日志
+```
 
 ## 商品主图生成
 

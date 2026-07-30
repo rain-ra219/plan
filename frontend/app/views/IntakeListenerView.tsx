@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-import { formatTime, shortId, shortToken, statusLabel, workflowTitle } from "../lib/format";
+import { formatTime, shortToken, workflowTitle } from "../lib/format";
 
 type FeishuBase = {
   id: string;
@@ -68,60 +68,10 @@ type IntakeListener = {
   app_token?: string;
 };
 
-type IntakeRun = {
-  id: string;
-  listener_id: string;
-  listener_name?: string;
-  trigger_type: string;
-  status: string;
-  scanned_count: number;
-  processed_count: number;
-  success_count: number;
-  partial_count: number;
-  failed_count: number;
-  skipped_count: number;
-  error_message?: string;
-  started_at: string;
-  ended_at?: string;
-  duration_ms?: number;
-  records: Array<{
-    remote_record_id: string;
-    filename?: string;
-    submitted_by?: string;
-    note?: string;
-    workflow_run_id?: string;
-    status: string;
-    error_message?: string;
-    created_at: string;
-  }>;
-};
-
-type QueueTask = {
-  id: string;
-  source: string;
-  workflow_id: string;
-  listener_id?: string | null;
-  intake_run_id?: string | null;
-  remote_record_id?: string | null;
-  workflow_run_id?: string | null;
-  status: string;
-  priority: number;
-  attempt_count: number;
-  max_attempts: number;
-  run_after?: string | null;
-  created_at: string;
-  updated_at: string;
-  started_at?: string | null;
-  ended_at?: string | null;
-  error_message?: string | null;
-};
-
 export function IntakeListenerView({
   bases,
   tables,
   listeners,
-  runs,
-  queue,
   setNotice,
   setBusy,
   busy,
@@ -130,8 +80,6 @@ export function IntakeListenerView({
   bases: FeishuBase[];
   tables: FeishuTableConfig[];
   listeners: IntakeListener[];
-  runs: IntakeRun[];
-  queue: QueueTask[];
   setNotice: (value: string) => void;
   setBusy: (value: string) => void;
   busy: string;
@@ -748,110 +696,6 @@ export function IntakeListenerView({
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>任务队列</h2>
-          <span>{queue.length}</span>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>任务ID</th>
-                <th>来源</th>
-                <th>工作流</th>
-                <th>状态</th>
-                <th>尝试</th>
-                <th>飞书记录</th>
-                <th>创建时间</th>
-                <th>下次重试</th>
-                <th>开始 / 结束</th>
-                <th>错误</th>
-              </tr>
-            </thead>
-            <tbody>
-              {queue.length ? (
-                queue.map((task) => (
-                  <tr key={task.id}>
-                    <td>{shortId(task.id)}</td>
-                    <td>{task.source}</td>
-                    <td>{workflowTitle(task.workflow_id)}</td>
-                    <td>
-                      <StatusBadge status={task.status} />
-                    </td>
-                    <td>{task.attempt_count} / {task.max_attempts}</td>
-                    <td>{shortId(task.remote_record_id || "-")}</td>
-                    <td>{formatTime(task.created_at)}</td>
-                    <td>{formatTime(task.run_after ?? undefined)}</td>
-                    <td>
-                      <span className="block">{formatTime(task.started_at ?? undefined)}</span>
-                      <span className="muted block">{formatTime(task.ended_at ?? undefined)}</span>
-                    </td>
-                    <td className="summary-cell">{task.error_message || "-"}</td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={10}>
-                    <EmptyLine text="暂无队列任务" />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>监听处理历史</h2>
-          <span>{runs.length}</span>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>扫描ID</th>
-                <th>监听器</th>
-                <th>触发</th>
-                <th>状态</th>
-                <th>开始时间</th>
-                <th>扫描</th>
-                <th>处理</th>
-                <th>成功/部分/失败</th>
-                <th>记录</th>
-                <th>错误</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={run.id}>
-                  <td>{shortId(run.id)}</td>
-                  <td>{run.listener_name || run.listener_id}</td>
-                  <td>{run.trigger_type === "auto" ? "自动" : "手动"}</td>
-                  <td>
-                    <StatusBadge status={run.status} />
-                  </td>
-                  <td>{formatTime(run.started_at)}</td>
-                  <td>{run.scanned_count}</td>
-                  <td>{run.processed_count}</td>
-                  <td>{run.success_count} / {run.partial_count} / {run.failed_count}</td>
-                  <td className="summary-cell">{formatIntakeRecords(run.records)}</td>
-                  <td className="summary-cell">{run.error_message || "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   );
-}
-
-function formatIntakeRecords(records: IntakeRun["records"]) {
-  if (!records.length) return "-";
-  return records
-    .slice(0, 3)
-    .map((record) => `${record.filename || record.remote_record_id} ${statusLabel(record.status)}`)
-    .join("；");
 }

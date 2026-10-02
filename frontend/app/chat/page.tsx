@@ -20,6 +20,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../lib/api";
+import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
 
 type AuthUser = { id: string; username: string; role: "admin" | "user"; avatar?: string };
@@ -31,7 +32,7 @@ type ChatSession = {
   created_at: string;
   updated_at: string;
 };
-type Source = { filename: string; page: number; text: string; rerank_score?: number };
+type Source = { filename: string; page: number; text: string; rerank_score?: number; source_type?: string; status?: string; input_fields?: ToolField[] };
 type ChatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -78,6 +79,7 @@ export default function PublicChatPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const requestVersion = useRef(0);
 
   const filteredSessions = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -114,6 +116,8 @@ export default function PublicChatPage() {
   }, [messages, pendingQuestion, sending]);
 
   const newChat = () => {
+    requestVersion.current++;
+    setSending(false);
     setSessionId("");
     setMessages([]);
     setContent("");
@@ -122,18 +126,24 @@ export default function PublicChatPage() {
   };
 
   const openSession = async (session: ChatSession) => {
+    const version = ++requestVersion.current;
+    setSending(false);
+    setPendingQuestion("");
+    setMessages([]);
     try {
       setSessionId(session.id);
-      setMessages(await api<ChatMessage[]>(`/api/chat/sessions/${session.id}/messages`));
+      const result = await api<ChatMessage[]>(`/api/chat/sessions/${session.id}/messages`);
+      if (version === requestVersion.current) setMessages(result);
       setSidebarOpen(false);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "对话记录加载失败");
     }
   };
 
-  const send = async (value = content) => {
+  const send = async (value = content, toolInputs?: Record<string, unknown>, cancelTool = false) => {
     const question = value.trim();
     if (!question || sending || !access?.hasKnowledgeBaseAccess || !access.modelConfigured) return;
+    const version = ++requestVersion.current;
     setSending(true);
     setPendingQuestion(question);
     setContent("");
@@ -141,17 +151,21 @@ export default function PublicChatPage() {
     try {
       const result = await api<ChatResponse>("/api/chat/messages", {
         method: "POST",
-        body: JSON.stringify({ content: question, sessionId })
+        body: JSON.stringify({ content: question, sessionId, toolInputs, cancelTool })
       });
+      if (version !== requestVersion.current) return;
       setSessionId(result.session.id);
       setMessages((current) => [...current, result.user_message, result.assistant_message]);
       await loadSessions();
     } catch (error) {
+      if (version !== requestVersion.current) return;
       setNotice(error instanceof Error ? error.message : "回答生成失败");
       setContent(question);
     } finally {
-      setPendingQuestion("");
-      setSending(false);
+      if (version === requestVersion.current) {
+        setPendingQuestion("");
+        setSending(false);
+      }
     }
   };
 
@@ -275,14 +289,15 @@ export default function PublicChatPage() {
                   <div className="message-identity">{message.role === "assistant" ? <Sparkles size={16} /> : <UserRound size={16} />}</div>
                   <div className="message-content">
                     <div className="message-label">{message.role === "assistant" ? "Plan AI" : user?.username || "我"}</div>
-                    <p>{message.content}</p>
+                    <ChatContent content={message.content} messageId={message.id} />
+                    {message === messages[messages.length - 1] ? message.sources?.filter((source) => source.status === "input_required" && source.input_fields).map((source, index) => <ToolInputForm key={index} fields={source.input_fields!} disabled={sending} onSubmit={(values) => void send("已补充查询参数", values)} onCancel={() => void send("取消工具查询", undefined, true)} />) : null}
                     {message.role === "assistant" ? <button className="copy-answer" onClick={() => copyAnswer(message)}><Copy size={14} />复制</button> : null}
                     {message.sources?.length ? (
                       <div className="public-sources">
                         <strong><BookOpen size={14} />引用来源 · {message.sources.length}</strong>
                         {message.sources.map((source, index) => (
-                          <details key={`${message.id}-${index}`}>
-                            <summary><span>[{index + 1}] {source.filename}</span><small>第 {source.page} 页</small></summary>
+                          <details key={`${message.id}-${index}`} id={`source-${message.id}-${index + 1}`}>
+                            <summary><span>[{index + 1}] {source.filename}</span><small>{source.source_type === "mcp" ? "业务工具" : source.filename.toLowerCase().endsWith(".pdf") ? `第 ${source.page} 页` : "文本片段"}</small></summary>
                             <p>{source.text}</p>
                           </details>
                         ))}
@@ -305,6 +320,7 @@ export default function PublicChatPage() {
         <footer className="public-composer-wrap">
           <div className="public-composer">
             <textarea
+              maxLength={8000}
               value={content}
               onChange={(event) => setContent(event.target.value)}
               onKeyDown={(event) => {

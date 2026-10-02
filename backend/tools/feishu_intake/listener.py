@@ -1132,7 +1132,9 @@ def process_next_queue_task() -> bool:
         if not task:
             return False
         conn.commit()
-        process_queue_task(conn, task)
+        from app.task_queue import task_lease
+        with task_lease(task):
+            process_queue_task(conn, task)
         return True
 
 
@@ -1172,6 +1174,7 @@ def process_queue_task(conn: Any, task: dict[str, Any]) -> None:
         retry_task(
             conn,
             task["id"],
+            lease_owner=task["lease_owner"],
             error_message=error_message,
             delay_seconds=retry_delay_seconds(int(task.get("attempt_count") or 1)),
             output=output,
@@ -1180,6 +1183,7 @@ def process_queue_task(conn: Any, task: dict[str, Any]) -> None:
         complete_task(
             conn,
             task["id"],
+            lease_owner=task["lease_owner"],
             status=final_status,
             output=output,
             workflow_run_id=workflow_run_id,

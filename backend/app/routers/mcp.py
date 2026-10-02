@@ -40,6 +40,7 @@ class McpMappingRequest(BaseModel):
     enabled: bool = True
     chat_enabled: bool = False
     read_only: bool = True
+    allowed_roles: list[str] = Field(default_factory=lambda: ["admin"])
 
 @router.get("/api/mcp/servers")
 def list_mcp_servers() -> list[dict[str, Any]]:
@@ -178,14 +179,14 @@ def call_mcp_server_tool(server_id: str, payload: McpToolCallRequest) -> dict[st
                 protocol_mode=row["protocol_mode"],
                 auth_token=row["auth_token"],
             )
-            status = "input_required" if result.get("resultType") == "input_required" else "success"
-            error = None
+            status = "failed" if result.get("isError") else "input_required" if result.get("resultType") == "input_required" else "success"
+            error = "工具返回业务错误" if status == "failed" else None
         except McpClientError as exc:
             result = {}
             status = "failed"
             error = str(exc)
             conn.execute(
-                "UPDATE mcp_servers SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?",
+                "UPDATE mcp_servers SET last_error = ?, updated_at = ? WHERE id = ?",
                 (error, now_iso(), server_id),
             )
         ended_at = now_iso()
@@ -223,6 +224,8 @@ def list_mcp_mappings() -> list[dict[str, Any]]:
 
 @router.post("/api/mcp/mappings")
 def upsert_mcp_mapping(payload: McpMappingRequest) -> dict[str, Any]:
+    if not set(payload.allowed_roles).issubset({"admin", "user"}):
+        raise HTTPException(status_code=400, detail="工具角色仅支持 admin / user")
     current = now_iso()
     with get_conn() as conn:
         server = conn.execute("SELECT id FROM mcp_servers WHERE id = ?", (payload.server_id,)).fetchone()
@@ -231,11 +234,12 @@ def upsert_mcp_mapping(payload: McpMappingRequest) -> dict[str, Any]:
         conn.execute(
             """
             INSERT INTO mcp_tool_mappings (
-                server_id, tool_name, capability, enabled, chat_enabled, read_only, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                server_id, tool_name, capability, enabled, chat_enabled, read_only, created_at, updated_at, allowed_roles_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(server_id, tool_name, capability)
             DO UPDATE SET enabled = excluded.enabled, chat_enabled = excluded.chat_enabled,
-                          read_only = excluded.read_only, updated_at = excluded.updated_at
+                          read_only = excluded.read_only, updated_at = excluded.updated_at,
+                          allowed_roles_json = excluded.allowed_roles_json
             """,
             (
                 payload.server_id,
@@ -246,6 +250,7 @@ def upsert_mcp_mapping(payload: McpMappingRequest) -> dict[str, Any]:
                 int(payload.read_only),
                 current,
                 current,
+                to_json(sorted(set(payload.allowed_roles))),
             ),
         )
         row = conn.execute(

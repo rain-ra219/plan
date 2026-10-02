@@ -481,74 +481,36 @@ export default function ConsolePage() {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
 
-  const refreshAll = async () => {
+  const refreshAll = async (targetView: ViewId = view) => {
     setLoading(true);
-    try {
-      const [
-        dashboardData,
-        moduleData,
-        capabilityData,
-        toolData,
-        mcpServerData,
-        mcpMappingData,
-        mcpLogData,
-        productTaskData,
-        workflowData,
-        runData,
-        logData,
-        historyData,
-        feishuBaseData,
-        feishuTableData,
-        intakeListenerData,
-        intakeRunData,
-        taskQueueData,
-        leadData,
-        customerData
-      ] = await Promise.all([
-        api<Dashboard>("/api/dashboard"),
-        api<Module[]>("/api/modules"),
-        api<Capability[]>("/api/capabilities"),
-        api<ToolManifest[]>("/api/tools"),
-        api<McpServer[]>("/api/mcp/servers"),
-        api<McpMapping[]>("/api/mcp/mappings"),
-        api<McpCallLog[]>("/api/mcp/call-logs"),
-        api<ProductTask[]>("/api/product-tasks"),
-        api<WorkflowDefinition[]>("/api/workflows"),
-        api<WorkflowRun[]>("/api/workflow-runs"),
-        api<TaskLog[]>("/api/task-logs"),
-        api<UploadHistory[]>("/api/upload-history"),
-        api<FeishuBase[]>("/api/feishu/bases"),
-        api<FeishuTableConfig[]>("/api/feishu/tables"),
-        api<IntakeListener[]>("/api/intake/listeners"),
-        api<IntakeRun[]>("/api/intake/runs"),
-        api<QueueTask[]>("/api/task-queue"),
-        api<Lead[]>("/api/leads"),
-        api<Customer[]>("/api/customers")
-      ]);
-      setDashboard(dashboardData);
-      setModules(moduleData);
-      setCapabilities(capabilityData);
-      setTools(toolData);
-      setMcpServers(mcpServerData);
-      setMcpMappings(mcpMappingData);
-      setMcpLogs(mcpLogData);
-      setProductTasks(productTaskData);
-      setWorkflows(workflowData);
-      setRuns(runData);
-      setLogs(logData);
-      setUploadHistory(historyData);
-      setFeishuBases(feishuBaseData);
-      setFeishuTables(feishuTableData);
-      setIntakeListeners(intakeListenerData);
-      setIntakeRuns(intakeRunData);
-      setTaskQueue(taskQueueData);
-      setLeads(leadData);
-      setCustomers(customerData);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "加载失败");
-    } finally {
-      setLoading(false);
-    }
+    const failures: string[] = [];
+    const load = async <T,>(path: string, set: (data: T) => void) => {
+      try { set(await api<T>(path)); }
+      catch (error) { failures.push(`${path}: ${error instanceof Error ? error.message : "加载失败"}`); }
+    };
+    const jobs: Promise<void>[] = [];
+    if (["dashboard"].includes(targetView)) jobs.push(load<Dashboard>("/api/dashboard", setDashboard));
+    if (["modules", "configs"].includes(targetView)) jobs.push(load<Module[]>("/api/modules", setModules));
+    if (["modules"].includes(targetView)) jobs.push(load<Capability[]>("/api/capabilities", setCapabilities));
+    if (["modules"].includes(targetView)) jobs.push(load<ToolManifest[]>("/api/tools", setTools));
+    if (["mcp"].includes(targetView)) jobs.push(load<McpServer[]>("/api/mcp/servers", setMcpServers));
+    if (["mcp"].includes(targetView)) jobs.push(load<McpMapping[]>("/api/mcp/mappings", setMcpMappings));
+    if (["mcp"].includes(targetView)) jobs.push(load<McpCallLog[]>("/api/mcp/call-logs", setMcpLogs));
+    if (["mainImage"].includes(targetView)) jobs.push(load<ProductTask[]>("/api/product-tasks", setProductTasks));
+    if (["workflows"].includes(targetView)) jobs.push(load<WorkflowDefinition[]>("/api/workflows", setWorkflows));
+    if (["runs", "xhsReport"].includes(targetView)) jobs.push(load<WorkflowRun[]>("/api/workflow-runs", setRuns));
+    if (["runs", "xhsReport"].includes(targetView)) jobs.push(load<TaskLog[]>("/api/task-logs", setLogs));
+    if (["runs"].includes(targetView)) jobs.push(load<UploadHistory[]>("/api/upload-history", setUploadHistory));
+    if (["intake"].includes(targetView)) jobs.push(load<FeishuBase[]>("/api/feishu/bases", setFeishuBases));
+    if (["intake"].includes(targetView)) jobs.push(load<FeishuTableConfig[]>("/api/feishu/tables", setFeishuTables));
+    if (["intake"].includes(targetView)) jobs.push(load<IntakeListener[]>("/api/intake/listeners", setIntakeListeners));
+    if (["runs"].includes(targetView)) jobs.push(load<IntakeRun[]>("/api/intake/runs", setIntakeRuns));
+    if (["runs"].includes(targetView)) jobs.push(load<QueueTask[]>("/api/task-queue", setTaskQueue));
+    if (["data"].includes(targetView)) jobs.push(load<Lead[]>("/api/leads", setLeads));
+    if (["data"].includes(targetView)) jobs.push(load<Customer[]>("/api/customers", setCustomers));
+    await Promise.allSettled(jobs);
+    if (failures.length) setNotice(failures.join("；"));
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -564,11 +526,7 @@ export default function ConsolePage() {
         setAuthUser(user);
         setView(requestedView);
         setExpandedGroup(activeGroup?.id ?? null);
-        if (requestedView === "users") {
-          setLoading(false);
-        } else {
-          await refreshAll();
-        }
+        setLoading(false);
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "登录状态加载失败");
         setLoading(false);
@@ -576,6 +534,10 @@ export default function ConsolePage() {
     };
     void initialize();
   }, []);
+
+  useEffect(() => {
+    if (authUser) void refreshAll(view);
+  }, [view, authUser?.id]);
 
   const currentTitle = navigation.find((item) => item.id === view)?.label ?? "仪表盘";
 

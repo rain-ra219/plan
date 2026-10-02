@@ -75,6 +75,11 @@ def verify_password(password: str, encoded: str) -> bool:
 
 
 def ensure_auth_schema(conn: sqlite3.Connection) -> None:
+    # Request-time checks must not run executescript: it implicitly commits a
+    # caller's transaction. All DDL is completed by init_db on startup.
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+    if "session_version" in columns:
+        return
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS users (
@@ -96,6 +101,19 @@ def ensure_auth_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    conn.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS revoke_user_sessions
+        AFTER UPDATE OF password_hash, role, enabled ON users
+        WHEN OLD.password_hash != NEW.password_hash OR OLD.role != NEW.role OR OLD.enabled != NEW.enabled
+        BEGIN
+            UPDATE users SET session_version = OLD.session_version + 1 WHERE id = NEW.id;
+        END
+    """)
+    bootstrap_admin(conn)
+
+
+def bootstrap_admin(conn: sqlite3.Connection) -> None:
     password_hash = os.getenv("APP_LOGIN_PASSWORD_HASH", "").strip()
     now = _now_iso()
     conn.execute(
@@ -132,6 +150,7 @@ def authenticate_user(conn: sqlite3.Connection, username: str, password: str) ->
         "username": str(row["username"]),
         "role": str(row["role"]),
         "avatar": str(row["avatar"] or ""),
+        "sessionVersion": int(row["session_version"]),
     }
 
 
@@ -141,10 +160,12 @@ def get_session_user(conn: sqlite3.Connection, token: str) -> dict[str, Any] | N
         return None
     ensure_auth_schema(conn)
     row = conn.execute(
-        "SELECT id, username, role, enabled, avatar FROM users WHERE id = ?",
+        "SELECT id, username, role, enabled, avatar, session_version FROM users WHERE id = ?",
         (identity["id"],),
     ).fetchone()
     if not row or not bool(row["enabled"]):
+        return None
+    if identity["sessionVersion"] != row["session_version"]:
         return None
     return {
         "id": str(row["id"]),
@@ -154,7 +175,7 @@ def get_session_user(conn: sqlite3.Connection, token: str) -> dict[str, Any] | N
     }
 
 
-def create_session_token(user_id: str, username: str, role: str, *, now: int | None = None) -> str:
+def create_session_token(user_id: str, username: str, role: str, *, now: int | None = None, session_version: int = 0) -> str:
     if role not in VALID_ROLES:
         raise ValueError("invalid role")
     current = int(time.time()) if now is None else now
@@ -162,6 +183,7 @@ def create_session_token(user_id: str, username: str, role: str, *, now: int | N
         "id": user_id,
         "username": username,
         "role": role,
+        "sessionVersion": session_version,
         "expiresAt": current + SESSION_TTL_SECONDS,
     }
     encoded_payload = _encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
@@ -227,7 +249,7 @@ def require_config_access(request: Request) -> None:
         raise HTTPException(status_code=423, detail="配置中心已锁定，请输入二级密码")
 
 
-def session_identity(token: str, *, now: int | None = None) -> dict[str, str] | None:
+def session_identity(token: str, *, now: int | None = None) -> dict[str, Any] | None:
     if not token or not session_secret():
         return None
     try:
@@ -248,7 +270,7 @@ def session_identity(token: str, *, now: int | None = None) -> dict[str, str] | 
             return None
         if int(payload.get("expiresAt", 0)) <= current:
             return None
-        return {"id": user_id, "username": username, "role": role}
+        return {"id": user_id, "username": username, "role": role, "sessionVersion": int(payload.get("sessionVersion", 0))}
     except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
         return None
 

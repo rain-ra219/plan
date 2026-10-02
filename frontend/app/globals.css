@@ -4383,3 +4383,13 @@ tbody tr:hover td {
     grid-template-columns: 1fr;
   }
 }
+
+/* Shared, safe rich answers and structured tool clarification. */
+.answer-markdown { overflow-wrap: anywhere; white-space: normal; line-height: 1.7; }
+.answer-markdown > :first-child { margin-top: 0; }
+.answer-markdown > :last-child { margin-bottom: 0; }
+.answer-markdown pre { white-space: pre-wrap; background: #f3f5f8; padding: 12px; border-radius: 8px; overflow-x: auto; }
+.answer-markdown table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
+.answer-markdown th, .answer-markdown td { padding: 7px 10px; border: 1px solid #dbe1e8; }
+.answer-markdown a { color: #3456cc; text-decoration: underline; }
+.tool-input-form { padding: 16px; margin: 12px 0; border: 1px solid #c9d7f5; border-radius: 12px; display: grid; gap: 12px; }

@@ -76,7 +76,7 @@ def test_session_round_trip_and_expiry(monkeypatch):
     monkeypatch.setenv("APP_SESSION_SECRET", "test-session-secret")
     token = create_session_token("user_1", "reader", "user", now=100)
 
-    assert session_identity(token, now=101) == {"id": "user_1", "username": "reader", "role": "user"}
+    assert session_identity(token, now=101) == {"id": "user_1", "username": "reader", "role": "user", "sessionVersion": 0}
     assert session_identity(token, now=100 + 12 * 60 * 60 + 1) is None
     assert session_identity(f"{token}changed", now=101) is None
 

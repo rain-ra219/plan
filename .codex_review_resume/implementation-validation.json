@@ -1,0 +1,56 @@
+{
+  "scratch": "C:\\Users\\sslg\\AppData\\Local\\Temp\\plan-clean-check-dot5nh98",
+  "checks": [
+    {
+      "command": [
+        "-m",
+        "pytest",
+        "-q",
+        "--basetemp",
+        "C:\\Users\\sslg\\AppData\\Local\\Temp\\plan-clean-check-dot5nh98\\pytest-temp"
+      ],
+      "exit_code": 0,
+      "stdout": "..................................................s..................... [ 65%]\n......................................                                   [100%]\n============================== warnings summary ===============================\nF:\\plan\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  F:\\plan\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n109 passed, 1 skipped, 1 warning in 23.13s\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "-m",
+        "ruff",
+        "check",
+        "backend",
+        "tests",
+        "scripts",
+        "--select",
+        "F"
+      ],
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "-m",
+        "compileall",
+        "-q",
+        "backend",
+        "erp_mcp"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "-X",
+        "utf8",
+        "scripts/evaluate_rag.py",
+        "--split",
+        "test"
+      ],
+      "exit_code": 0,
+      "stdout": "{\n  \"cases\": 40,\n  \"predictions\": 40,\n  \"retrieval_scored_cases\": 22,\n  \"recall_at_5\": 1.0,\n  \"mrr_at_5\": 0.977273,\n  \"permission_violations\": 0,\n  \"tool_exact_match\": null,\n  \"refusal_decision_accuracy\": null,\n  \"citation_id_validity\": null,\n  \"citation_support_rate\": null,\n  \"answer_factual_accuracy\": null,\n  \"latency_p50_ms\": 0.074,\n  \"latency_p95_ms\": 0.103,\n  \"notes\": \"引用编号有效不等于事实受到来源支持；事实/引用支持需要人工审核。缺失预测不计入质量分母，必须同时报告覆盖数。\",\n  \"mode\": \"offline_lexical_baseline\",\n  \"split\": \"test\",\n  \"dataset_sha256\": \"b1e074c080a946edb32dd3953aaad964bce4b68b31a5cdff4a938993bd78fb0f\",\n  \"corpus_sha256\": \"35f87c63acaa62940a7fab57e67bf8bf44cbcf4fd24dc4a79574b386614a084a\",\n  \"model\": \"not_called\"\n}\n",
+      "stderr": ""
+    }
+  ]
+}

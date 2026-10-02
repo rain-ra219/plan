@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..database import from_json, get_conn, row_to_dict, workflow_dict
-from ..workflow_registry import WorkflowRegistryError, run_workflow
+from ..workflow_registry import WorkflowRegistryError
+from ..manual_jobs import submit_job
 
 LEAD_IMPORT_WORKFLOW_ID = "lead-import-to-feishu"
 
@@ -28,22 +29,16 @@ def list_workflows() -> list[dict[str, Any]]:
         return [workflow_dict(row) for row in rows]
 
 
-@router.post("/api/workflows/lead-import/run")
+@router.post("/api/workflows/lead-import/run", status_code=202)
 def run_lead_import_endpoint(payload: CsvWorkflowRequest) -> dict[str, Any]:
     with get_conn() as conn:
         workflow = conn.execute("SELECT enabled FROM workflows WHERE id = ?", (LEAD_IMPORT_WORKFLOW_ID,)).fetchone()
         if not workflow or not workflow["enabled"]:
             raise HTTPException(status_code=409, detail="工作流未启用")
         try:
-            return run_workflow(
-                conn,
-                LEAD_IMPORT_WORKFLOW_ID,
-                payload.filename,
-                payload.content,
-                submitted_by=payload.submitted_by,
-                note=payload.note,
-                submission_channel=payload.submission_channel,
-            )
+            return submit_job(conn, LEAD_IMPORT_WORKFLOW_ID, [payload.filename, payload.content], {
+                "submitted_by": payload.submitted_by, "note": payload.note, "submission_channel": payload.submission_channel,
+            })
         except WorkflowRegistryError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:

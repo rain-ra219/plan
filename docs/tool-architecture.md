@@ -1,116 +1,28 @@
-# Tool Architecture
+# 当前工具与工作流架构
 
-This project should stay clean as more automations are added. The rule is:
+平台核心位于 `backend/app`，负责 HTTP、登录与角色、知识授权、配置、队列、运行记录和 trace。业务实现位于 `backend/tools`，按 manifest 注册 Python 入口。
 
-```text
-backend/app   = platform core
-backend/tools = replaceable tools and workflows
-```
+## 运行边界
 
-## Platform Core Responsibilities
+- manifest 注册是 Python 进程内模块组织，不提供沙箱、独立进程或第三方代码隔离。
+- workflow 是固定业务流程，不是可视化 DAG 或自主规划器。
+- capability 支持路由和替换部分提供方，但现有 CSV/飞书等链路仍有直接依赖，不能承诺删除任意工具不影响平台。
+- HTTP 管理端长任务、飞书监听和知识入库进入同一持久队列表，并按 total 与 group 配额领取。
 
-The core system owns stable platform concerns:
+## RAG
 
-- HTTP API
-- authentication and permissions later
-- configuration storage
-- capability routing
-- task scheduling
-- workflow run records
-- task logs
-- health and error status
-- graceful degradation
+文档与原始片段保存在 SQLite/文件存储，向量在 Qdrant。每次构建新代次点，确认写入后切换 SQLite active 指针。查询先应用知识库及有效版本过滤，再统一 Rerank。模型标识/端点指纹和维度用于兼容性检查。
 
-Core code should not contain deep business logic for one specific tool.
+问答会话保存知识依赖和用户归属。权限缩小时相关会话不再提供历史或作为模型上下文；生成结束提交前重验权限。提示词使用有限历史和资料预算，trace 不记录私有思维链。
 
-## Tool Responsibilities
+## MCP
 
-A tool owns one replaceable capability provider, listener, or workflow.
+通过 HTTP 发现服务器工具，在映射中登记只读、聊天开关和角色。路由使用 server_id + tool_name，参数交给 JSON Schema 校验。缺参数时使用持久 pending 状态和结构化表单，支持基础类型、10 分钟有效期及次数上限。
 
-Examples:
+工具错误、传输错误、补参和成功分开记录。已实现 legacy 初始化通知与 Session ID、SSE 和 request ID 匹配；其他传输、资源订阅等能力未在当前范围提供。真实 ERP 数据范围仍需服务端身份和 ACL。
 
-- `lead_import`: CSV lead cleaning and customer merge workflow
-- `feishu_sync`: Feishu Bitable table provider
-- `feishu_intake`: Feishu CSV submission listener
-- `image_generate`: image generation provider
-- `product_page_generate`: product page generation workflow
+## 恢复与交付
 
-Each tool should live under:
+租约 owner、到期时间和心跳避免永久占用队列；旧 worker 的本地结果提交受限制。外部写入无法仅靠本地数据库保证 exactly-once，模糊结果应核对，不自动重放付费生成。平台保留原有本地业务结果与 partial_success 语义。
 
-```text
-backend/tools/<tool_id>/
-  manifest.json
-  README.md
-  service.py
-  workflow.py
-  schemas.py
-```
-
-Only keep files that are needed. For example, a listener can use `listener.py`;
-an external integration can use `client.py`.
-
-## Dependency Rule
-
-Tools should depend on capabilities, not concrete modules.
-
-Prefer:
-
-```text
-lead_import -> table.write
-table.write -> feishu_sync
-```
-
-Avoid:
-
-```text
-lead_import imports feishu_sync internals directly
-```
-
-This lets the platform replace Feishu with Airtable, Notion, CRM, or a local
-database provider without rewriting the lead workflow.
-
-## Deletion Rule
-
-Deleting one tool should not break the platform or unrelated tools.
-
-Before removing a tool, check:
-
-- what it `provides`
-- what other tools `use`
-- which configs belong to it
-- which database tables are historical audit data and should not be deleted
-
-The platform should treat a missing tool as a disabled capability, not as a
-startup crash.
-
-## Concurrency Rule
-
-Installed tools do not cost much by themselves. Runtime pressure comes from
-active jobs:
-
-- how many users submit tasks at the same time
-- how many long-running AI calls are active
-- whether image/file processing runs locally
-- whether external APIs are slow or rate-limited
-
-The migration path is:
-
-```text
-Lite: FastAPI + SQLite + database task tables
-Next: background worker thread for light listeners
-Scale: Redis + Celery/RQ workers
-Heavy tools: independent worker containers
-```
-
-## Current Migration Stage
-
-The project is currently at Lite-stage tool modularization:
-
-1. Runtime implementation code lives in `backend/tools/*`.
-2. Each real tool has a `manifest.json` and `README.md`.
-3. `backend/app` keeps platform code and compatibility wrappers for old imports.
-4. Tool manifests are exposed through `GET /api/tools`.
-5. Future tools should start in `backend/tools/<tool_id>/` instead of `backend/app`.
-
-This keeps the working Feishu workflow stable while moving business logic into
-long-term tool homes.
+依赖与环境按 requirements/lockfile 管理，CI 包含测试、Ruff、编译、前端类型和构建。真实服务接入还需按目标环境验证。

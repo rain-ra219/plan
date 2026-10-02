@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import os
+import logging
+import threading
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from typing import Any
 
-from .database import BEIJING_TZ, now_iso, task_queue_dict, to_json
+from .database import BEIJING_TZ, from_json, get_conn, now_iso, task_queue_dict, to_json
 
 
 PENDING = "pending"
@@ -27,8 +31,84 @@ DEFAULT_WORKFLOW_GROUPS = {
     "product-main-detail": "image",
     "lead-import-to-feishu": "csv",
     "xhs-link-analysis": "xhs",
+    "xhs-weekly-report": "xhs",
     "knowledge-document-ingest": "knowledge",
 }
+_current_lease: ContextVar[tuple[str, str] | None] = ContextVar("queue_lease", default=None)
+
+
+class LeaseLostError(RuntimeError):
+    pass
+
+
+def lease_seconds() -> int:
+    return env_int("TASK_QUEUE_LEASE_SECONDS", 600, minimum=30, maximum=7200)
+
+
+def recover_expired_tasks(conn: Any) -> int:
+    current = now_iso()
+    legacy_cutoff = (datetime.now(BEIJING_TZ) - timedelta(seconds=lease_seconds())).isoformat(timespec="seconds")
+    rows = conn.execute("""
+        SELECT * FROM task_queue WHERE status = 'running' AND
+        ((lease_expires_at IS NOT NULL AND lease_expires_at <= ?) OR
+         (lease_expires_at IS NULL AND (locked_at IS NULL OR locked_at <= ?)))
+    """, (current, legacy_cutoff)).fetchall()
+    for row in rows:
+        # Replaying an interrupted external write/generation may duplicate a
+        # charge or business record. Only idempotent indexing is auto-replayed.
+        retry = row["source"] == "knowledge" and row["attempt_count"] < row["max_attempts"]
+        status = PENDING if retry else FAILED
+        message = "执行租约过期，重新排队" if retry else "执行租约过期；外部执行结果需人工核对后再重试"
+        conn.execute("""
+            UPDATE task_queue SET status=?, lease_owner=NULL, lease_expires_at=NULL,
+                locked_at=NULL, run_after=NULL, updated_at=?, error_message=?, ended_at=?
+            WHERE id=? AND status='running'
+        """, (status, current, message, None if retry else current, row["id"]))
+        if row["source"] == "knowledge":
+            document_id = from_json(row["payload_json"], {}).get("document_id", "")
+            conn.execute("""UPDATE knowledge_documents SET status = CASE
+                WHEN ? THEN 'queued' WHEN chunk_count > 0 THEN 'ready' ELSE 'failed' END,
+                error_message=?, updated_at=? WHERE id=?""", (retry, message, current, document_id))
+    return len(rows)
+
+
+def heartbeat_task(conn: Any, task_id: str, owner: str) -> bool:
+    return conn.execute("""UPDATE task_queue SET locked_at=?, lease_expires_at=?
+        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""",
+        (now_iso(), retry_after(lease_seconds()), task_id, owner, now_iso())).rowcount == 1
+
+
+def assert_current_lease(conn: Any) -> None:
+    lease = _current_lease.get()
+    if lease and not conn.execute("""SELECT 1 FROM task_queue
+        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""",
+        (*lease, now_iso())).fetchone():
+        raise LeaseLostError("任务租约已失效，拒绝提交旧 worker 的结果")
+
+
+@contextmanager
+def task_lease(task: dict[str, Any]):
+    stop = threading.Event()
+    owner = str(task["lease_owner"])
+    token = _current_lease.set((task["id"], owner))
+
+    def renew():
+        while not stop.wait(min(30, lease_seconds() / 3)):
+            try:
+                with get_conn() as heartbeat_conn:
+                    if not heartbeat_task(heartbeat_conn, task["id"], owner):
+                        return
+            except Exception:
+                logging.getLogger(__name__).exception("Queue heartbeat failed for %s", task["id"])
+
+    thread = threading.Thread(target=renew, name=f"lease-{task['id']}", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=1)
+        _current_lease.reset(token)
 
 
 def enqueue_task(
@@ -76,25 +156,24 @@ def enqueue_task(
 
 
 def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    recover_expired_tasks(conn)
     current = now_iso()
-    params: list[Any] = [current, current, current]
+    params: list[Any] = [current, current, current, uuid.uuid4().hex, retry_after(lease_seconds())]
     total_limit = queue_total_concurrency()
     group_limits = queue_group_limits()
     workflow_groups = queue_workflow_groups()
 
     source_filter = ""
-    source_running_filter = ""
     if source:
         source_filter = "AND q.source = ?"
-        source_running_filter = "AND r.source = ?"
 
     params.append(current)
     if source:
         params.append(source)
 
-    params.extend(group_limit_params(group_limits, workflow_groups, source=source))
-    if source:
-        params.append(source)
+    params.extend(group_limit_params(group_limits, workflow_groups))
     params.append(total_limit)
 
     row = conn.execute(
@@ -104,19 +183,18 @@ def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
             attempt_count = attempt_count + 1,
             locked_at = ?,
             started_at = COALESCE(started_at, ?),
-            updated_at = ?
+            updated_at = ?, lease_owner = ?, lease_expires_at = ?
         WHERE id = (
             SELECT q.id
             FROM task_queue q
             WHERE q.status = 'pending'
               AND (q.run_after IS NULL OR q.run_after <= ?)
               {source_filter}
-              AND {group_limit_sql(group_limits, workflow_groups, source=source)}
+              AND {group_limit_sql(group_limits, workflow_groups)}
               AND (
                   SELECT COUNT(*)
                   FROM task_queue r
                   WHERE r.status = 'running'
-                  {source_running_filter}
               ) < ?
             ORDER BY q.priority ASC, q.created_at ASC
             LIMIT 1
@@ -136,7 +214,9 @@ def complete_task(
     output: dict[str, Any] | None = None,
     workflow_run_id: str = "",
     error_message: str = "",
+    lease_owner: str = "",
 ) -> dict[str, Any]:
+    assert_task_owner(conn, task_id, lease_owner)
     if status not in TERMINAL_STATUSES:
         raise ValueError(f"invalid queue task status: {status}")
     current = now_iso()
@@ -172,7 +252,9 @@ def retry_task(
     error_message: str,
     delay_seconds: int,
     output: dict[str, Any] | None = None,
+    lease_owner: str = "",
 ) -> dict[str, Any]:
+    assert_task_owner(conn, task_id, lease_owner)
     current = now_iso()
     conn.execute(
         """
@@ -182,6 +264,7 @@ def retry_task(
             error_message = ?,
             run_after = ?,
             locked_at = NULL,
+            lease_owner = NULL, lease_expires_at = NULL,
             updated_at = ?
         WHERE id = ?
         """,
@@ -195,6 +278,16 @@ def retry_task(
     )
     row = conn.execute("SELECT * FROM task_queue WHERE id = ?", (task_id,)).fetchone()
     return task_queue_dict(row)
+
+
+def assert_task_owner(conn: Any, task_id: str, owner: str) -> None:
+    # BEGIN IMMEDIATE fences the check and update in the same transaction.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if owner and not conn.execute("""SELECT 1 FROM task_queue
+        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""",
+        (task_id, owner, now_iso())).fetchone():
+        raise LeaseLostError("任务租约已被收回")
 
 
 def list_task_queue(conn: Any, limit: int = 100) -> list[dict[str, Any]]:

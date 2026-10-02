@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import os
+import time
+import uuid
+from contextlib import contextmanager
+
+
+class ChatLimitError(ValueError):
+    pass
+
+
+@contextmanager
+def chat_slot(conn, user_id: str):
+    """SQLite admission applies across API processes. Crash leases expire."""
+    now = time.time()
+    token = uuid.uuid4().hex
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    conn.execute("DELETE FROM chat_request_slots WHERE expires_at <= ?", (now,))
+    active = conn.execute("SELECT COUNT(*) FROM chat_request_slots WHERE user_id=?", (user_id,)).fetchone()[0]
+    if active >= max(1, int(os.getenv("CHAT_USER_CONCURRENCY", "1"))):
+        raise ChatLimitError("已有回答正在生成，请稍后再试")
+    count = conn.execute("SELECT COUNT(*) FROM chat_request_usage WHERE user_id=? AND created_at > ?", (user_id, now - 86400)).fetchone()[0]
+    if count >= max(1, int(os.getenv("CHAT_DAILY_REQUEST_LIMIT", "200"))):
+        raise ChatLimitError("已达到最近 24 小时的问答请求额度")
+    conn.execute("INSERT INTO chat_request_slots VALUES (?, ?, ?)", (token, user_id, now + 600))
+    conn.execute("INSERT INTO chat_request_usage VALUES (?, ?, ?)", (token, user_id, now))
+    conn.execute("DELETE FROM chat_request_usage WHERE created_at < ?", (now - 86400 * 2,))
+    conn.commit()
+    try:
+        yield
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("DELETE FROM chat_request_slots WHERE id=?", (token,))
+        conn.commit()

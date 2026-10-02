@@ -38,6 +38,8 @@ def require_admin(request: Request) -> None:
 
 
 def ensure_user_knowledge_access_schema(conn: sqlite3.Connection) -> None:
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_knowledge_base_access'").fetchone():
+        return
     from tools.knowledge_base.schema import ensure_schema as ensure_knowledge_schema
 
     ensure_auth_schema(conn)

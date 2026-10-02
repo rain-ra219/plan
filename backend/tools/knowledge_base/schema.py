@@ -4,6 +4,8 @@ from typing import Any
 
 
 def ensure_schema(conn: Any) -> None:
+    if "embedding_signature" in {row[1] for row in conn.execute("PRAGMA table_info(knowledge_documents)")}:
+        return
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS knowledge_bases (
@@ -58,6 +60,11 @@ def ensure_schema(conn: Any) -> None:
     ensure_column(conn, "knowledge_documents", "chunk_size", "INTEGER NOT NULL DEFAULT 800")
     ensure_column(conn, "knowledge_documents", "chunk_overlap", "INTEGER NOT NULL DEFAULT 120")
     ensure_column(conn, "knowledge_documents", "index_version", "INTEGER NOT NULL DEFAULT 1")
+    # Version 0 is the legacy, unversioned Qdrant payload. It stays readable
+    # until a successful reindex activates an explicitly versioned payload.
+    ensure_column(conn, "knowledge_documents", "active_index_version", "INTEGER NOT NULL DEFAULT 0")
+    ensure_column(conn, "knowledge_documents", "embedding_signature", "TEXT NOT NULL DEFAULT ''")
+    ensure_column(conn, "knowledge_bases", "embedding_signature", "TEXT NOT NULL DEFAULT ''")
 
 
 def ensure_column(conn: Any, table: str, column: str, definition: str) -> None:

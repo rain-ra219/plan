@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from urllib.parse import quote
+import hashlib
+import time
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -50,8 +52,9 @@ def legacy_login_redirect() -> RedirectResponse:
 
 
 @router.post("/api/auth/login")
-def login(payload: LoginPayload) -> JSONResponse:
+def login(payload: LoginPayload, request: Request) -> JSONResponse:
     with get_conn() as conn:
+        check_login_rate(conn, request.client.host if request.client else "unknown", payload.username)
         if not authentication_ready(conn):
             raise HTTPException(status_code=503, detail="管理员账号尚未初始化")
         identity = authenticate_user(conn, payload.username, payload.password)
@@ -64,7 +67,7 @@ def login(payload: LoginPayload) -> JSONResponse:
     response = JSONResponse({"ok": True, "next": next_path, "user": identity})
     response.set_cookie(
         COOKIE_NAME,
-        create_session_token(identity["id"], identity["username"], identity["role"]),
+        create_session_token(identity["id"], identity["username"], identity["role"], session_version=identity["sessionVersion"]),
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
         secure=cookie_secure(),
@@ -72,6 +75,21 @@ def login(payload: LoginPayload) -> JSONResponse:
         path="/",
     )
     return response
+
+
+def check_login_rate(conn, client_ip: str, username: str) -> None:
+    current = time.time()
+    scopes = [(f"ip:{client_ip}", 100), (f"account:{client_ip}:{username.strip().lower()}", 10)]
+    conn.execute("BEGIN IMMEDIATE")
+    conn.execute("DELETE FROM login_attempts WHERE created_at < ?", (current - 600,))
+    for raw, limit in scopes:
+        scope = hashlib.sha256(raw.encode()).hexdigest()
+        count = conn.execute("SELECT COUNT(*) FROM login_attempts WHERE scope=?", (scope,)).fetchone()[0]
+        if count >= limit:
+            conn.commit()
+            raise HTTPException(status_code=429, detail="登录尝试过于频繁，请 10 分钟后重试", headers={"Retry-After": "600"})
+        conn.execute("INSERT INTO login_attempts VALUES (?, ?)", (scope, current))
+    conn.commit()
 
 
 @router.get("/api/auth/check")

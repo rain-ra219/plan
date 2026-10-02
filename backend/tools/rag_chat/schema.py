@@ -7,6 +7,8 @@ from tools.knowledge_base.schema import ensure_schema as ensure_knowledge_schema
 
 
 def ensure_schema(conn: Any) -> None:
+    if "trace_id" in {row[1] for row in conn.execute("PRAGMA table_info(chat_messages)")}:
+        return
     ensure_auth_schema(conn)
     ensure_knowledge_schema(conn)
     conn.executescript(
@@ -55,4 +57,13 @@ def ensure_schema(conn: Any) -> None:
     for name in ("model_profile_id", "model_profile_name", "model_name"):
         if name not in columns:
             conn.execute(f"ALTER TABLE chat_messages ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+    for name, definition in {"knowledge_scope_json": "TEXT NOT NULL DEFAULT '[]'", "pending_tool_json": "TEXT NOT NULL DEFAULT '{}'"}.items():
+        if name not in session_columns:
+            conn.execute(f"ALTER TABLE chat_sessions ADD COLUMN {name} {definition}")
+    conn.execute("ALTER TABLE chat_messages ADD COLUMN trace_id TEXT NOT NULL DEFAULT ''")
+    conn.execute("""CREATE TABLE IF NOT EXISTS chat_traces (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL,
+        summary_json TEXT NOT NULL, created_at TEXT NOT NULL
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_traces_user_created ON chat_traces(user_id, created_at)")
 

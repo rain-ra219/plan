@@ -4,11 +4,12 @@ import uuid
 from typing import Any
 
 from app.database import from_json, get_model_profile_config, get_model_profile_config_by_id, now_iso, row_to_dict, to_json
+from app.telemetry import record, stage, traced_chat
 from tools.knowledge_base.service import get_knowledge_base, search_knowledge, search_knowledge_bases
 from tools.model_provider.service import generate_text
 
 from .mcp_tools import collect_mcp_sources, list_chat_tools
-from .prompts import SYSTEM_PROMPT, build_prompt
+from .prompts import PROMPT_VERSION, SYSTEM_PROMPT, bounded_sources, build_prompt, citation_check, retrieval_query
 from .schema import ensure_schema
 
 
@@ -39,19 +40,20 @@ def list_sessions(
         """,
         parameters,
     ).fetchall()
-    return [session_dict(row) for row in rows]
+    return [session_dict(row) for row in rows if session_scope_allowed(conn, row_to_dict(row), user_id)]
 
 
 def get_messages(conn: Any, session_id: str, user_id: str) -> list[dict[str, Any]]:
     ensure_schema(conn)
     ensure_session(conn, session_id, user_id)
     rows = conn.execute(
-        "SELECT * FROM chat_messages WHERE session_id = ? AND user_id = ? ORDER BY created_at ASC",
+        "SELECT m.*, t.summary_json FROM chat_messages m LEFT JOIN chat_traces t ON t.id=m.trace_id WHERE m.session_id = ? AND m.user_id = ? ORDER BY m.created_at ASC, m.rowid ASC",
         (session_id, user_id),
     ).fetchall()
     return [message_dict(row) for row in rows]
 
 
+@traced_chat
 def ask_knowledge_base(
     conn: Any,
     knowledge_base_id: str,
@@ -61,17 +63,21 @@ def ask_knowledge_base(
     session_id: str = "",
     model_profile_id: str = "",
     knowledge_base_ids: list[str] | None = None,
+    tool_inputs: dict[str, Any] | None = None,
+    cancel_tool: bool = False,
 ) -> dict[str, Any]:
     ensure_schema(conn)
     get_knowledge_base(conn, knowledge_base_id)
     clean_question = question.strip()
     if not clean_question:
         raise ValueError("问题不能为空")
+    if len(clean_question) > 8000:
+        raise ValueError("问题不能超过 8000 个字符")
     session = ensure_or_create_session(conn, user_id, knowledge_base_id, clean_question, session_id)
     history = [
         {"role": item["role"], "content": item["content"]}
         for item in conn.execute(
-            "SELECT role, content FROM chat_messages WHERE session_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 8",
+            "SELECT role, content FROM chat_messages WHERE session_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 8",
             (session["id"], user_id),
         ).fetchall()[::-1]
     ]
@@ -80,12 +86,25 @@ def ask_knowledge_base(
         raise ValueError("对话知识库不在用户权限范围内")
     for allowed_knowledge_base_id in search_scope:
         get_knowledge_base(conn, allowed_knowledge_base_id)
-    sources = (
-        search_knowledge(conn, knowledge_base_id, clean_question, retrieve_limit=20, top_n=5)
-        if len(search_scope) == 1
-        else search_knowledge_bases(conn, search_scope, clean_question, retrieve_limit=20, top_n=5)
-    )
-    mcp_tools = list_chat_tools(conn)
+    old_scope = session_scope(conn, session)
+    session["knowledge_scope_json"] = to_json(sorted(old_scope | set(search_scope)))
+    if not session_scope_allowed(conn, session, user_id):
+        raise PermissionError("知识库权限已变更，请新建对话")
+    conn.execute("UPDATE chat_sessions SET knowledge_scope_json = ? WHERE id = ?", (session["knowledge_scope_json"], session["id"]))
+    # Never hold a SQLite write transaction across model/network calls.
+    conn.commit()
+    query = retrieval_query(clean_question, history)
+    record("prompt_version", PROMPT_VERSION)
+    record("query_rewritten", query != clean_question)
+    record("knowledge_base_ids", search_scope)
+    with stage("retrieval"):
+        sources = (
+            search_knowledge(conn, knowledge_base_id, query, retrieve_limit=20, top_n=5)
+            if len(search_scope) == 1
+            else search_knowledge_bases(conn, search_scope, query, retrieve_limit=20, top_n=5)
+        )
+    record("evidence", [{key: item[key] for key in ("document_id", "chunk_index", "index_version", "vector_score", "rerank_score") if key in item} for item in sources])
+    mcp_tools = list_chat_tools(conn, user_id=user_id)
     used_model = {"profileId": "", "profileName": "", "model": ""}
     if not sources and not mcp_tools:
         answer = "知识库中没有找到足够相关的资料，请先上传并完成文档处理。"
@@ -98,26 +117,38 @@ def ask_knowledge_base(
         if not model_config.get("apiKey") or not model_config.get("model"):
             raise ValueError("请先配置并启用 text 或 default 回答模型")
         used_model = model_config
-        sources = [
+        with stage("tool_routing_and_call"):
+            tool_sources = collect_mcp_sources(conn, clean_question, history, model_config, mcp_tools, generate_text,
+                                               session_id=session["id"], tool_inputs=tool_inputs, cancel_tool=cancel_tool)
+        conn.commit()
+        sources = bounded_sources([
             *sources,
-            *collect_mcp_sources(
-                conn,
-                clean_question,
-                history,
-                model_config,
-                mcp_tools,
-                generate_text,
-            ),
-        ]
-        if not sources:
+            *tool_sources,
+        ])
+        if cancel_tool:
+            answer = "已取消本次工具查询。"
+        elif any(item.get("status") == "input_required" for item in tool_sources):
+            answer = "查询还需要补充信息，请填写下方表单后继续。"
+        elif any(item.get("status") == "failed" for item in tool_sources):
+            answer = "本次业务工具查询失败，未取得可用的业务结果，因此无法据此作出结论。请稍后重试；下方文档资料仍可单独查看。"
+        elif not sources:
             answer = "知识库和已授权业务工具中都没有找到足够信息。"
         else:
-            answer = generate_text(
-                build_prompt(clean_question, history, sources),
-                config=model_config,
-                system=SYSTEM_PROMPT,
-            )
+            prompt = build_prompt(clean_question, history, sources)
+            record("prompt_bytes", len(prompt.encode("utf-8")))
+            with stage("answer"):
+                answer = generate_text(prompt, config=model_config, system=SYSTEM_PROMPT)
+            check = citation_check(answer, len(sources))
+            record("citation_check", check)
+            if check["invalid"]:
+                answer = "本轮回答的引用编号校验未通过，无法可靠展示结论。请重新提问或查看下方原始资料。"
 
+    # Permissions may have changed while a slow provider was responding.
+    conn.execute("BEGIN IMMEDIATE")
+    ensure_session(conn, session["id"], user_id)
+    allowed_tools = {(item["server_id"], item["name"]) for item in list_chat_tools(conn, user_id=user_id)}
+    if any(item.get("source_type") == "mcp" and (item.get("server_id"), item.get("tool_name")) not in allowed_tools for item in sources):
+        raise PermissionError("回答生成期间工具权限发生变化，请重新查询")
     current = now_iso()
     user_message_id = f"msg_{uuid.uuid4().hex[:12]}"
     assistant_message_id = f"msg_{uuid.uuid4().hex[:12]}"
@@ -199,11 +230,40 @@ def ensure_session(conn: Any, session_id: str, user_id: str) -> dict[str, Any]:
     ).fetchone()
     if not row:
         raise ValueError("对话不存在")
+    if not session_scope_allowed(conn, row_to_dict(row), user_id):
+        raise PermissionError("知识库权限已变更，该历史对话不可继续访问，请新建对话")
     return row_to_dict(row)
+
+
+def session_scope(conn: Any, session: dict[str, Any]) -> set[str]:
+    scope = set(from_json(session.get("knowledge_scope_json", "[]"), []))
+    scope.add(session["knowledge_base_id"])
+    # Backfill dependencies for sessions created before scope tracking existed.
+    for row in conn.execute("SELECT sources_json FROM chat_messages WHERE session_id = ?", (session["id"],)):
+        scope.update(str(s["knowledge_base_id"]) for s in from_json(row["sources_json"], []) if s.get("knowledge_base_id"))
+    return scope
+
+
+def session_scope_allowed(conn: Any, session: dict[str, Any], user_id: str) -> bool:
+    user = conn.execute("SELECT role, enabled FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not user or not user["enabled"]:
+        return False
+    if user["role"] == "admin":
+        return True
+    from app.routers.users import user_knowledge_base_ids
+    if not session_scope(conn, session).issubset(set(user_knowledge_base_ids(conn, user_id))):
+        return False
+    allowed_tools = {(tool["server_id"], tool["name"]) for tool in list_chat_tools(conn, user_id=user_id)}
+    for row in conn.execute("SELECT sources_json FROM chat_messages WHERE session_id=?", (session["id"],)):
+        for source in from_json(row["sources_json"], []):
+            if source.get("source_type") == "mcp" and (source.get("server_id"), source.get("tool_name")) not in allowed_tools:
+                return False
+    return True
 
 
 def session_dict(row: Any) -> dict[str, Any]:
     result = row_to_dict(row)
+    result.pop("pending_tool_json", None)
     if "message_count" in result:
         result["message_count"] = int(result["message_count"] or 0)
     return result
@@ -212,4 +272,6 @@ def session_dict(row: Any) -> dict[str, Any]:
 def message_dict(row: Any) -> dict[str, Any]:
     result = row_to_dict(row)
     result["sources"] = from_json(result.pop("sources_json", "[]"), [])
+    if "summary_json" in result:
+        result["trace"] = from_json(result.pop("summary_json"), {})
     return result

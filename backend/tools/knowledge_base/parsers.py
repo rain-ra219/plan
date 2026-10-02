@@ -43,18 +43,19 @@ def parse_pdf(path: Path) -> list[dict[str, Any]]:
 def parse_docx(path: Path) -> list[dict[str, Any]]:
     try:
         from docx import Document
+        from docx.table import Table
     except ImportError as exc:
         raise DocumentParseError("缺少 Word 解析依赖 python-docx") from exc
 
     try:
         document = Document(str(path))
-        paragraphs = [normalize_text(item.text) for item in document.paragraphs]
-        table_rows = [
-            " | ".join(cell_text for cell in row.cells if (cell_text := normalize_text(cell.text)))
-            for table in document.tables
-            for row in table.rows
-        ]
-        text = "\n".join(item for item in [*paragraphs, *table_rows] if item)
+        blocks = []
+        for block in document.iter_inner_content():
+            if isinstance(block, Table):
+                blocks.extend(" | ".join(normalize_text(cell.text) for cell in row.cells) for row in block.rows)
+            else:
+                blocks.append(normalize_text(block.text))
+        text = "\n".join(item for item in blocks if item)
     except Exception as exc:
         raise DocumentParseError(f"Word解析失败：{exc}") from exc
     if not text:

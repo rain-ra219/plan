@@ -1,3 +1,5 @@
+name: plan
+
 services:
   erp-mcp:
     restart: unless-stopped
@@ -51,6 +53,13 @@ services:
       APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
       QDRANT_BASE_URL: ${QDRANT_BASE_URL:-http://qdrant:6333}
       KNOWLEDGE_QUEUE_WORKERS: ${KNOWLEDGE_QUEUE_WORKERS:-1}
+      TASK_QUEUE_TOTAL_CONCURRENCY: ${TASK_QUEUE_TOTAL_CONCURRENCY:-5}
+      TASK_QUEUE_LEASE_SECONDS: ${TASK_QUEUE_LEASE_SECONDS:-600}
+      CHAT_DAILY_REQUEST_LIMIT: ${CHAT_DAILY_REQUEST_LIMIT:-200}
+      CHAT_USER_CONCURRENCY: ${CHAT_USER_CONCURRENCY:-1}
+      RAG_MIN_RERANK_SCORE: ${RAG_MIN_RERANK_SCORE:-}
+      MODEL_PROVIDER_KEY: ${MODEL_PROVIDER_KEY:-}
+      MCP_PROVIDER_TOKEN: ${MCP_PROVIDER_TOKEN:-}
     volumes:
       - backend_data:/app/data
       - backend_storage:/app/storage
@@ -84,7 +93,9 @@ services:
         HTTPS_PROXY: ${HTTPS_PROXY:-}
         NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,backend,frontend}
     ports:
-      - "3000:3000"
+      # 本机开发用默认值 3000；服务器上在 .env 里设 FRONTEND_BIND=127.0.0.1:8080
+      # 以对齐 Cloudflare Tunnel 已配好的 Public Hostname 路由
+      - "${FRONTEND_BIND:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy

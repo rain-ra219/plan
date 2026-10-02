@@ -38,6 +38,7 @@ type McpMapping = {
   enabled: boolean;
   chat_enabled: boolean;
   read_only: boolean;
+  allowed_roles?: string[];
   created_at: string;
   updated_at: string;
 };
@@ -82,6 +83,7 @@ export function McpView({
   const [capability, setCapability] = useState("");
   const [chatEnabled, setChatEnabled] = useState(false);
   const [readOnly, setReadOnly] = useState(true);
+  const [allowEmployees, setAllowEmployees] = useState(false);
   const [argumentsText, setArgumentsText] = useState("{}");
   const selectedServer = servers.find((server) => server.id === selectedServerId) ?? servers[0];
   const selectedTools = selectedServer?.tools ?? [];
@@ -182,7 +184,8 @@ export function McpView({
           capability,
           enabled: true,
           chat_enabled: chatEnabled,
-          read_only: readOnly
+          read_only: readOnly,
+          allowed_roles: allowEmployees ? ["admin", "user"] : ["admin"]
         })
       });
       await refreshAll();
@@ -346,10 +349,11 @@ export function McpView({
                   disabled={!readOnly}
                   onChange={(event) => setChatEnabled(event.target.checked)}
                 />
-                允许员工问答自动调用
+                允许问答自动调用
               </label>
             </div>
-            <p className="muted">只有管理员明确授权且标记为只读的工具，才会进入员工问答的自动选择范围。</p>
+            <label className="field"><span><input type="checkbox" checked={allowEmployees} onChange={(event) => setAllowEmployees(event.target.checked)} />同时授权普通员工</span></label>
+            <p className="muted">默认仅管理员可调用。员工授权覆盖此工具可读取的业务数据；连接真实 ERP 时需由 ERP 另行限制客户范围。</p>
             <div className="action-row">
               <button className="button secondary" onClick={saveMapping} disabled={busy === "mcp-map" || !selectedServer || !selectedTool}>
                 {busy === "mcp-map" ? <Loader2 className="spin" size={16} /> : <Settings size={16} />}
@@ -374,7 +378,7 @@ export function McpView({
                 <div className="list-row" key={mapping.id}>
                   <span>{mapping.capability}</span>
                   <span className="muted">
-                    {mapping.tool_name} · {mapping.read_only ? "只读" : "写操作"} · {mapping.chat_enabled ? "问答已授权" : "仅后台"}
+                    {mapping.tool_name} · {mapping.read_only ? "只读" : "写操作"} · {mapping.chat_enabled ? "问答已授权" : "仅后台"} · {mapping.allowed_roles?.includes("user") ? "含员工" : "仅管理员"}
                   </span>
                 </div>
               ))

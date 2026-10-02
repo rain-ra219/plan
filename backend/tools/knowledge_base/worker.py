@@ -7,7 +7,7 @@ import time
 from typing import Any
 
 from app.database import get_conn, now_iso
-from app.task_queue import claim_next_task, complete_task, retry_delay_seconds, retry_task
+from app.task_queue import LeaseLostError, claim_next_task, complete_task, retry_delay_seconds, retry_task, task_lease
 from app.workflow_registry import run_workflow
 
 
@@ -44,7 +44,8 @@ def process_next_task() -> bool:
         if not task:
             return False
         conn.commit()
-        process_task(conn, task)
+        with task_lease(task):
+            process_task(conn, task)
         return True
 
 
@@ -52,7 +53,10 @@ def process_task(conn: Any, task: dict[str, Any]) -> None:
     document_id = str((task.get("payload") or {}).get("document_id") or "")
     try:
         output = run_workflow(conn, task["workflow_id"], document_id)
-        complete_task(conn, task["id"], status="success", output=output)
+        complete_task(conn, task["id"], status="success", output=output, lease_owner=task["lease_owner"])
+    except LeaseLostError:
+        conn.rollback()
+        raise
     except Exception as exc:
         error_message = str(exc)
         if int(task.get("attempt_count") or 0) < int(task.get("max_attempts") or 1) and retryable(error_message):
@@ -63,11 +67,12 @@ def process_task(conn: Any, task: dict[str, Any]) -> None:
             retry_task(
                 conn,
                 task["id"],
+                lease_owner=task["lease_owner"],
                 error_message=error_message,
                 delay_seconds=retry_delay_seconds(int(task.get("attempt_count") or 1)),
             )
         else:
-            complete_task(conn, task["id"], status="failed", error_message=error_message)
+            complete_task(conn, task["id"], status="failed", error_message=error_message, lease_owner=task["lease_owner"])
     conn.commit()
 
 

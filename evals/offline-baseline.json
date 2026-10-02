@@ -1,0 +1,22 @@
+{
+  "cases": 40,
+  "predictions": 40,
+  "retrieval_scored_cases": 22,
+  "recall_at_5": 1.0,
+  "mrr_at_5": 0.977273,
+  "permission_violations": 0,
+  "tool_exact_match": null,
+  "refusal_decision_accuracy": null,
+  "citation_id_validity": null,
+  "citation_support_rate": null,
+  "answer_factual_accuracy": null,
+  "latency_p50_ms": 0.077,
+  "latency_p95_ms": 0.125,
+  "failures": [],
+  "notes": "引用编号有效不等于事实受到来源支持；事实/引用支持需要人工审核。缺失预测不计入质量分母，必须同时报告覆盖数。",
+  "mode": "offline_lexical_baseline",
+  "split": "test",
+  "dataset_sha256": "b1e074c080a946edb32dd3953aaad964bce4b68b31a5cdff4a938993bd78fb0f",
+  "corpus_sha256": "35f87c63acaa62940a7fab57e67bf8bf44cbcf4fd24dc4a79574b386614a084a",
+  "model": "not_called"
+}

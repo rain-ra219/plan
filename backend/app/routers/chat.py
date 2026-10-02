@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..auth import ROLE_USER
+from ..chat_limits import ChatLimitError
 from ..database import get_conn
 from .users import public_chat_settings_dict, resolve_public_chat_settings, user_knowledge_base_ids
 from tools.rag_chat.service import (
@@ -21,10 +22,12 @@ router = APIRouter()
 
 
 class ChatRequest(BaseModel):
-    content: str
+    content: str = Field(min_length=1, max_length=8000)
     sessionId: str = ""
     knowledgeBaseId: str = ""
     modelProfileId: str = ""
+    toolInputs: dict[str, Any] | None = None
+    cancelTool: bool = False
 
 
 class RenameSessionRequest(BaseModel):
@@ -100,6 +103,13 @@ def get_chat_access(request: Request) -> dict[str, Any]:
         }
 
 
+@router.get("/api/chat/models")
+def get_chat_models(request: Request) -> list[dict[str, Any]]:
+    request_user_id(request)
+    with get_conn() as conn:
+        return public_chat_settings_dict(conn)["models"]
+
+
 @router.get("/api/chat/sessions")
 def get_chat_sessions(request: Request) -> list[dict[str, Any]]:
     with get_conn() as conn:
@@ -114,6 +124,8 @@ def get_chat_messages(session_id: str, request: Request) -> list[dict[str, Any]]
             knowledge_base_ids, _ = chat_access_scope(conn, request, require_ready=False)
             ensure_session_access(conn, session_id, knowledge_base_ids)
             return get_messages(conn, session_id, request_user_id(request))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -150,9 +162,15 @@ def post_chat_message(payload: ChatRequest, request: Request) -> dict[str, Any]:
                 session_id=payload.sessionId,
                 model_profile_id=model_profile_id,
                 knowledge_base_ids=knowledge_base_ids,
+                tool_inputs=payload.toolInputs,
+                cancel_tool=payload.cancelTool,
             )
     except HTTPException:
         raise
+    except ChatLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -164,6 +182,8 @@ def update_chat_session(session_id: str, payload: RenameSessionRequest, request:
     try:
         with get_conn() as conn:
             return rename_session(conn, session_id, request_user_id(request), payload.title)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -174,5 +194,7 @@ def remove_chat_session(session_id: str, request: Request) -> dict[str, str]:
         with get_conn() as conn:
             delete_session(conn, session_id, request_user_id(request))
         return {"status": "deleted", "id": session_id}
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

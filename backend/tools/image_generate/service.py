@@ -240,7 +240,8 @@ def chat_completion_endpoint(base_url: str) -> str:
 
 
 def authorization_header(api_key: str, base_url: str, auth_mode: str) -> str:
-    key = api_key.strip()
+    from app.secrets import resolve_secret
+    key = resolve_secret(api_key)
     if key.lower().startswith("bearer "):
         return key
     if auth_mode == "bearer":
@@ -402,18 +403,40 @@ def save_asset_bytes(content: bytes, filename_prefix: str, extension: str) -> Pa
 
 
 def download_image(url: str, api_key: str = "", base_url: str = "", auth_mode: str = "") -> bytes:
+    from urllib.parse import urlsplit
+
+    def origin(value: str) -> tuple[str, str, int | None]:
+        parts = urlsplit(value)
+        if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+            raise ImageGenerateError("图片下载地址必须是无内嵌凭据的 HTTP(S) URL")
+        return parts.scheme.lower(), parts.hostname.lower(), parts.port or (443 if parts.scheme == "https" else 80)
+
+    target_origin = origin(url)
+
+    class SafeRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, response_headers, newurl):
+            origin(newurl)
+            redirected = super().redirect_request(req, fp, code, msg, response_headers, newurl)
+            if redirected is not None and origin(req.full_url) != origin(newurl):
+                redirected.remove_header("Authorization")
+                redirected.remove_header("Referer")
+            return redirected
+
     headers = {
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     }
-    if api_key:
-        headers["Authorization"] = authorization_header(api_key, base_url or url, auth_mode)
-    if base_url:
+    if api_key and base_url and target_origin == origin(base_url):
+        headers["Authorization"] = authorization_header(api_key, base_url, auth_mode)
+    if base_url and target_origin == origin(base_url):
         headers["Referer"] = base_url
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
-            return response.read()
+        with urllib.request.build_opener(SafeRedirect()).open(request, timeout=120) as response:
+            content = response.read(30 * 1024 * 1024 + 1)
+            if len(content) > 30 * 1024 * 1024:
+                raise ImageGenerateError("生成图片超过 30MB 下载限制")
+            return content
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         raise ImageGenerateError(f"Generated image download failed: HTTP {exc.code} {detail[:300]}") from exc

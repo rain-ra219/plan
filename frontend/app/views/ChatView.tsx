@@ -1,6 +1,7 @@
 import { BookOpen, Loader2, MessageSquarePlus, Send, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
 
 type KnowledgeBase = { id: string; name: string; ready_count: number };
@@ -22,6 +23,7 @@ type Source = {
   source_type?: "rag" | "mcp";
   tool_name?: string;
   status?: string;
+  input_fields?: ToolField[];
 };
 type ChatMessage = {
   id: string;
@@ -47,6 +49,7 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const requestVersion = useRef(0);
 
   const selectedBase = useMemo(() => bases.find((item) => item.id === knowledgeBaseId), [bases, knowledgeBaseId]);
   const selectedModel = useMemo(() => models.find((item) => item.id === modelProfileId), [models, modelProfileId]);
@@ -58,10 +61,10 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
   const loadNavigation = async () => {
     const [knowledgeBases, modelProfiles, chatSessions] = await Promise.all([
       api<KnowledgeBase[]>("/api/knowledge-bases"),
-      api<ModelProfile[]>("/api/model-profiles"),
+      api<ModelProfile[]>("/api/chat/models"),
       api<ChatSession[]>("/api/chat/sessions")
     ]);
-    const availableModels = modelProfiles.filter((item) => item.enabled && item.providerMode === "chat" && item.model);
+    const availableModels = modelProfiles.filter((item) => item.model);
     setBases(knowledgeBases);
     setModels(availableModels);
     setSessions(chatSessions);
@@ -84,39 +87,48 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
   }, [messages]);
 
   const openSession = async (session: ChatSession) => {
+    const version = ++requestVersion.current;
+    setSending(false);
+    setMessages([]);
     try {
       setSessionId(session.id);
       setKnowledgeBaseId(session.knowledge_base_id);
-      setMessages(await api<ChatMessage[]>(`/api/chat/sessions/${session.id}/messages`));
+      const result = await api<ChatMessage[]>(`/api/chat/sessions/${session.id}/messages`);
+      if (version === requestVersion.current) setMessages(result);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "对话记录加载失败");
     }
   };
 
   const newChat = () => {
+    requestVersion.current++;
+    setSending(false);
     setSessionId("");
     setMessages([]);
     setContent("");
   };
 
-  const send = async () => {
+  const send = async (toolInputs?: Record<string, unknown>, cancelTool = false) => {
     if (!knowledgeBaseId) return setNotice("请先在知识库页面创建知识库");
     if (!modelProfileId) return setNotice("请先在配置中心启用一个 Chat 回答模型");
-    if (!content.trim() || sending) return;
+    if ((!content.trim() && !toolInputs && !cancelTool) || sending) return;
+    const version = ++requestVersion.current;
     setSending(true);
     try {
       const result = await api<ChatResponse>("/api/chat/messages", {
         method: "POST",
-        body: JSON.stringify({ knowledgeBaseId, modelProfileId, sessionId, content })
+        body: JSON.stringify({ knowledgeBaseId, modelProfileId, sessionId, content: cancelTool ? "取消工具查询" : toolInputs ? "已补充查询参数" : content, toolInputs, cancelTool })
       });
+      if (version !== requestVersion.current) return;
       setSessionId(result.session.id);
       setMessages((current) => [...current, result.user_message, result.assistant_message]);
       setContent("");
       await loadNavigation();
     } catch (error) {
+      if (version !== requestVersion.current) return;
       setNotice(error instanceof Error ? error.message : "模型回复失败");
     } finally {
-      setSending(false);
+      if (version === requestVersion.current) setSending(false);
     }
   };
 
@@ -178,7 +190,8 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
             <article className={`chat-message ${message.role}`} key={message.id}>
               <div className="chat-avatar">{message.role === "user" ? "我" : "AI"}</div>
               <div className="chat-message-body">
-                <div className="chat-bubble">{message.content}</div>
+                <div className="chat-bubble"><ChatContent content={message.content} messageId={message.id} /></div>
+                {message === messages[messages.length - 1] ? message.sources?.filter((source) => source.status === "input_required" && source.input_fields).map((source, index) => <ToolInputForm key={index} fields={source.input_fields!} disabled={sending} onSubmit={(values) => void send(values)} onCancel={() => void send(undefined, true)} />) : null}
                 {message.role === "assistant" && message.model_profile_name ? (
                   <div className="chat-message-meta">由 {message.model_profile_name} · {message.model_name || "Chat 模型"} 回答</div>
                 ) : null}
@@ -186,10 +199,10 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
                   <div className="chat-sources">
                     <strong><BookOpen size={14} />引用来源</strong>
                     {message.sources.map((source, index) => (
-                      <details key={`${message.id}-${index}`}>
+                      <details key={`${message.id}-${index}`} id={`source-${message.id}-${index + 1}`}>
                         <summary>
                           [{index + 1}] {source.filename}
-                          {source.source_type === "mcp" ? " · 实时工具" : ` · 第${source.page}页`}
+                          {source.source_type === "mcp" ? " · 业务工具" : source.filename.toLowerCase().endsWith(".pdf") ? ` · 第${source.page}页` : " · 文本片段"}
                         </summary>
                         <p>{source.text}</p>
                       </details>
@@ -204,8 +217,8 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
         </div>
         <div className="chat-composer">
           <div className="chat-input-wrapper">
-            <textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="基于当前知识库提问（Shift + Enter 换行）……" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} />
-            <button className="chat-send-button" title="发送" onClick={send} disabled={sending || !content.trim() || !modelProfileId}>{sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}</button>
+            <textarea maxLength={8000} value={content} onChange={(event) => setContent(event.target.value)} placeholder="基于当前知识库提问（Shift + Enter 换行）……" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} />
+            <button className="chat-send-button" title="发送" onClick={() => void send()} disabled={sending || !content.trim() || !modelProfileId}>{sending ? <Loader2 className="spin" size={16} /> : <Send size={16} />}</button>
           </div>
         </div>
       </section>

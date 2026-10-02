@@ -5,6 +5,8 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
+from app.telemetry import record_usage
+from app.secrets import resolve_secret
 
 
 class ModelProviderError(RuntimeError):
@@ -43,7 +45,9 @@ def generate_text(
         "stream": False,
     }
     body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode)
-    text = extract_text(json.loads(body.decode("utf-8", errors="replace")))
+    result = json.loads(body.decode("utf-8", errors="replace"))
+    record_usage(model, result.get("usage"))
+    text = extract_text(result)
     if not text:
         raise ModelProviderError("模型 API 返回为空")
     return text.strip()
@@ -88,7 +92,7 @@ def chat_completion_endpoint(base_url: str) -> str:
 
 
 def authorization_header(api_key: str, auth_mode: str) -> str:
-    key = api_key.strip()
+    key = resolve_secret(api_key)
     if key.lower().startswith("bearer "):
         return key
     if auth_mode == "raw":

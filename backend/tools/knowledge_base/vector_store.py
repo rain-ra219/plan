@@ -18,8 +18,11 @@ def qdrant_base_url(config: dict[str, str] | None = None) -> str:
 
 
 def ensure_collection(base_url: str, collection: str, vector_size: int) -> None:
-    status, _ = request_json(base_url, "GET", f"/collections/{collection}", allow_not_found=True)
+    status, existing = request_json(base_url, "GET", f"/collections/{collection}", allow_not_found=True)
     if status == 200:
+        size = existing.get("result", {}).get("config", {}).get("params", {}).get("vectors", {}).get("size")
+        if size != vector_size:
+            raise VectorStoreError(f"向量维度不匹配：索引 {size}，当前模型 {vector_size}，请新建知识库后重建")
         return
     request_json(
         base_url,
@@ -41,7 +44,8 @@ def upsert_chunks(
         raise VectorStoreError("文本片段与向量数量不一致")
     points = []
     for chunk, vector in zip(chunks, vectors):
-        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document['id']}:{chunk['index']}"))
+        version = int(document.get("index_version", 0))
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document['id']}:v{version}:{chunk['index']}"))
         points.append(
             {
                 "id": point_id,
@@ -49,6 +53,7 @@ def upsert_chunks(
                 "payload": {
                     "knowledge_base_id": knowledge_base_id,
                     "document_id": document["id"],
+                    "index_version": version,
                     "filename": document["filename"],
                     "page": chunk["page"],
                     "chunk_index": chunk["index"],
@@ -72,7 +77,13 @@ def search_chunks(
     vector: list[float],
     *,
     limit: int = 20,
+    active_versions: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
+    if active_versions == {}:
+        return []
+    query_filter: dict[str, Any] = {"must": [{"key": "knowledge_base_id", "match": {"value": knowledge_base_id}}]}
+    if active_versions is not None:
+        query_filter["should"] = [document_version_filter(doc_id, version) for doc_id, version in active_versions.items()]
     _, result = request_json(
         base_url,
         "POST",
@@ -81,7 +92,7 @@ def search_chunks(
             "vector": vector,
             "limit": min(max(limit, 1), 50),
             "with_payload": True,
-            "filter": {"must": [{"key": "knowledge_base_id", "match": {"value": knowledge_base_id}}]},
+            "filter": query_filter,
         },
     )
     rows = result.get("result") if isinstance(result, dict) else None
@@ -100,6 +111,8 @@ def list_document_chunks(
     base_url: str,
     collection: str,
     document_id: str,
+    *,
+    version: int = 0,
 ) -> list[dict[str, Any]]:
     chunks: list[dict[str, Any]] = []
     offset: Any = None
@@ -107,7 +120,7 @@ def list_document_chunks(
 
     while True:
         payload: dict[str, Any] = {
-            "filter": {"must": [{"key": "document_id", "match": {"value": document_id}}]},
+            "filter": document_version_filter(document_id, version),
             "limit": 256,
             "with_payload": True,
             "with_vector": False,
@@ -152,12 +165,19 @@ def list_document_chunks(
     return sorted(chunks, key=lambda item: item["chunk_index"])
 
 
-def delete_document_points(base_url: str, collection: str, document_id: str) -> None:
+def document_version_filter(document_id: str, version: int) -> dict[str, Any]:
+    version_filter = ({"key": "index_version", "match": {"value": version}} if version else
+                      {"should": [{"is_empty": {"key": "index_version"}}, {"key": "index_version", "match": {"value": 0}}]})
+    return {"must": [{"key": "document_id", "match": {"value": document_id}}, version_filter]}
+
+
+def delete_document_points(base_url: str, collection: str, document_id: str, *, version: int | None = None) -> None:
     request_json(
         base_url,
         "POST",
         f"/collections/{collection}/points/delete?wait=true",
-        {"filter": {"must": [{"key": "document_id", "match": {"value": document_id}}]}},
+        {"filter": document_version_filter(document_id, version) if version is not None else
+         {"must": [{"key": "document_id", "match": {"value": document_id}}]}},
         allow_not_found=True,
     )
 

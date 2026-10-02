@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from app.secrets import resolve_secret
 
 
 FEISHU_BASE_URL = "https://open.feishu.cn/open-apis"
@@ -23,7 +24,7 @@ class FeishuApiError(RuntimeError):
 class FeishuClient:
     def __init__(self, app_id: str, app_secret: str, timeout: int = 20) -> None:
         self.app_id = app_id
-        self.app_secret = app_secret
+        self.app_secret = resolve_secret(app_secret)
         self.timeout = timeout
         self._tenant_access_token: str | None = None
 

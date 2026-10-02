@@ -474,7 +474,19 @@ def build_main_image_prompt(task: dict[str, Any], workflow_id: str = WORKFLOW_ID
     return str(task.get("prompt") or "").strip()
 
 
-def product_task_dict(conn: sqlite3.Connection, task_id: str) -> dict[str, Any]:
+# product_image / reference_image 里存的是 base64 data-URI 原图（单条实测可达 5MB），
+# 它们是「生成主图的输入素材」，不是列表展示所需的数据。而 list_product_tasks 走的是
+# SELECT *，会把这些原图整包塞进 JSON —— 29 条任务就能把响应撑到 16MB。
+# 前端列表只渲染 main_image_url（指向 /api/generated-assets/{id}/file），并不读这两个字段，
+# 所以列表接口必须剔除，否则体积随任务数线性增长（实测用户侧下载耗时 22 秒）。
+SOURCE_IMAGE_FIELDS = ("product_image", "reference_image")
+
+
+def product_task_dict(
+    conn: sqlite3.Connection,
+    task_id: str,
+    include_source_images: bool = True,
+) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM product_tasks WHERE id = ?", (task_id,)).fetchone()
     if not row:
         raise ValueError("商品任务不存在")
@@ -495,6 +507,9 @@ def product_task_dict(conn: sqlite3.Connection, task_id: str) -> dict[str, Any]:
     else:
         result["main_image_asset"] = None
         result["main_image_url"] = ""
+    if not include_source_images:
+        for field in SOURCE_IMAGE_FIELDS:
+            result.pop(field, None)
     return result
 
 
@@ -503,7 +518,7 @@ def list_product_tasks(conn: sqlite3.Connection, limit: int = 100) -> list[dict[
         "SELECT id FROM product_tasks ORDER BY updated_at DESC LIMIT ?",
         (min(max(limit, 1), 300),),
     ).fetchall()
-    return [product_task_dict(conn, row["id"]) for row in rows]
+    return [product_task_dict(conn, row["id"], include_source_images=False) for row in rows]
 
 
 def delete_product_task(conn: sqlite3.Connection, task_id: str) -> dict[str, Any]:

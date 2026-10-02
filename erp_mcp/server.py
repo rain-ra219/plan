@@ -161,7 +161,7 @@ def query_customer(arguments: dict[str, Any]) -> dict[str, Any]:
     customer = CUSTOMERS.get(customer_name)
     structured_content: dict[str, Any]
     if customer:
-        structured_content = {"found": True, "source": "demo_erp", "customer": customer}
+        structured_content = {"found": True, "source": "demo_erp", "asOfDate": "2026-07-30", "customer": customer}
     else:
         structured_content = {
             "found": False,

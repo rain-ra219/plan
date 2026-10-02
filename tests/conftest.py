@@ -14,8 +14,10 @@ if str(BACKEND_ROOT) not in sys.path:
 from app import database as db  # noqa: E402
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def temp_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    for key in ("ADMIN_TOKEN", "APP_SESSION_SECRET", "APP_LOGIN_PASSWORD_HASH"):
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("ALLOW_LOCAL_NO_AUTH", "true")
     data_dir = tmp_path / "data"
     storage_dir = tmp_path / "storage"

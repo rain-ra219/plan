@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..database import get_conn, now_iso
-from ..workflow_registry import WorkflowRegistryError, run_workflow
+from ..workflow_registry import WorkflowRegistryError
+from ..manual_jobs import submit_job
 from tools.xhs_weekly_report.workflow import NOTE_ANALYSIS_SYSTEM, REPORT_SYSTEM
 
 
@@ -71,22 +72,14 @@ def update_xhs_prompts(payload: XhsPromptsRequest) -> dict[str, str]:
         return values
 
 
-@router.post("/api/xhs-weekly-report/run")
+@router.post("/api/xhs-weekly-report/run", status_code=202)
 def run_xhs_weekly_report_endpoint(payload: XhsWeeklyReportRequest) -> dict[str, Any]:
     with get_conn() as conn:
         workflow = conn.execute("SELECT enabled FROM workflows WHERE id = ?", (XHS_WEEKLY_REPORT_WORKFLOW_ID,)).fetchone()
         if not workflow or not workflow["enabled"]:
             raise HTTPException(status_code=409, detail="工作流未启用")
         try:
-            return run_workflow(
-                conn,
-                XHS_WEEKLY_REPORT_WORKFLOW_ID,
-                keyword=payload.keyword,
-                max_notes=payload.max_notes,
-                sort_type=payload.sort_type,
-                time_filter=payload.time_filter,
-                note_type=payload.note_type,
-            )
+            return submit_job(conn, XHS_WEEKLY_REPORT_WORKFLOW_ID, [], payload.model_dump())
         except WorkflowRegistryError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:

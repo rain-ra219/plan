@@ -1,14 +1,26 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import math
 from typing import Any
 
 from app.database import model_profile_config
+from app.telemetry import record_usage
 from tools.model_provider.service import post_json
 
 
 class KnowledgeModelError(RuntimeError):
     pass
+
+
+def embedding_signature(conn: Any) -> str:
+    row = conn.execute("""SELECT base_url, model FROM model_profiles
+        WHERE enabled=1 AND lower(purpose)='embedding' ORDER BY is_default DESC, updated_at DESC LIMIT 1""").fetchone()
+    if not row:
+        return ""  # embed_texts raises the actionable missing-model error.
+    identity = f"{str(row['base_url']).rstrip('/')}|{row['model']}"
+    return hashlib.sha256(identity.encode()).hexdigest()
 
 
 def exact_model_profile(conn: Any, purpose: str) -> dict[str, str]:
@@ -44,6 +56,7 @@ def embed_texts(conn: Any, texts: list[str]) -> list[list[float]]:
             config.get("authMode", "bearer"),
         )
         result = json.loads(body.decode("utf-8", errors="replace"))
+        record_usage(config["model"], result.get("usage"))
         data = result.get("data") if isinstance(result, dict) else None
         if not isinstance(data, list) or len(data) != len(batch):
             raise KnowledgeModelError("Embedding API返回数量不一致")
@@ -52,7 +65,10 @@ def embed_texts(conn: Any, texts: list[str]) -> list[list[float]]:
             vector = item.get("embedding") if isinstance(item, dict) else None
             if not isinstance(vector, list) or not vector:
                 raise KnowledgeModelError("Embedding API未返回有效向量")
-            vectors.append([float(value) for value in vector])
+            normalized = [float(value) for value in vector]
+            if not all(math.isfinite(value) for value in normalized) or (vectors and len(normalized) != len(vectors[0])):
+                raise KnowledgeModelError("Embedding 向量包含非有限值或维度不一致")
+            vectors.append(normalized)
     return vectors
 
 
@@ -80,6 +96,7 @@ def rerank_documents(
         config.get("authMode", "bearer"),
     )
     result = json.loads(body.decode("utf-8", errors="replace"))
+    record_usage(config["model"], result.get("usage"))
     rows = result.get("results") if isinstance(result, dict) else None
     if not isinstance(rows, list):
         raise KnowledgeModelError("Rerank API未返回results")

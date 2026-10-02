@@ -136,7 +136,7 @@ def test_multi_knowledge_search_embeds_once_and_reranks_globally(temp_db, monkey
     monkeypatch.setattr(
         knowledge_service,
         "search_chunks",
-        lambda base_url, collection, knowledge_base_id, vector, limit: [
+        lambda base_url, collection, knowledge_base_id, vector, limit, **kwargs: [
             {"filename": f"{knowledge_base_id}.txt", "page": 1, "text": knowledge_base_id}
         ],
     )

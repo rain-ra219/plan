@@ -8,7 +8,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..database import get_conn
-from ..workflow_registry import WorkflowRegistryError, call_tool_entrypoint, ensure_workflow_available, run_workflow
+from ..workflow_registry import WorkflowRegistryError, call_tool_entrypoint, ensure_workflow_available
+from ..manual_jobs import submit_job
 
 PRODUCT_MAIN_IMAGE_TOOL_ID = "product-main-image"
 PRODUCT_MAIN_IMAGE_WORKFLOW_ID = "product-main-image"
@@ -37,7 +38,7 @@ def get_product_tasks(limit: int = 100) -> list[dict[str, Any]]:
         except WorkflowRegistryError:
             return []
 
-@router.post("/api/product-tasks/main-image")
+@router.post("/api/product-tasks/main-image", status_code=202)
 def create_and_run_main_image(payload: ProductMainImageRequest) -> dict[str, Any]:
     if not payload.product_name.strip():
         raise HTTPException(status_code=400, detail="请填写商品名称")
@@ -60,39 +61,23 @@ def create_and_run_main_image(payload: ProductMainImageRequest) -> dict[str, Any
             reference_image=payload.reference_image,
         )
         try:
-            result = run_workflow(
-                conn,
-                PRODUCT_MAIN_IMAGE_WORKFLOW_ID,
-                task["id"],
-                workflow_id=PRODUCT_MAIN_IMAGE_WORKFLOW_ID,
-            )
+            result = submit_job(conn, PRODUCT_MAIN_IMAGE_WORKFLOW_ID, [task["id"]], {"workflow_id": PRODUCT_MAIN_IMAGE_WORKFLOW_ID}, product_task_id=task["id"])
         except WorkflowRegistryError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {
-            "task": product_tool_entrypoint("getTask", conn, task["id"]),
-            "workflow": result,
-        }
+        return result
 
-@router.post("/api/product-tasks/{task_id}/generate-main-image")
+@router.post("/api/product-tasks/{task_id}/generate-main-image", status_code=202)
 def rerun_main_image(task_id: str) -> dict[str, Any]:
     with get_conn() as conn:
         try:
-            result = run_workflow(
-                conn,
-                PRODUCT_MAIN_IMAGE_WORKFLOW_ID,
-                task_id,
-                workflow_id=PRODUCT_MAIN_IMAGE_WORKFLOW_ID,
-            )
+            result = submit_job(conn, PRODUCT_MAIN_IMAGE_WORKFLOW_ID, [task_id], {"workflow_id": PRODUCT_MAIN_IMAGE_WORKFLOW_ID}, product_task_id=task_id)
         except WorkflowRegistryError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {
-            "task": product_tool_entrypoint("getTask", conn, task_id),
-            "workflow": result,
-        }
+        return result
 
 @router.delete("/api/product-tasks/{task_id}")
 def delete_main_image_task(task_id: str) -> dict[str, Any]:

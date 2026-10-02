@@ -21,3 +21,15 @@ frontend/.env*
 test_outputs/
 .private_backups/
 参考/
+
+# Local authoring caches and server inventory; publish only curated deliverables.
+.ppt-build/
+.workbuddy/
+.codex_review_resume/
+deploy/SERVER-NOTES.md
+deploy/REVIEW-*.md
+deploy/recon-server.sh
+deploy/bootstrap-server.sh
+deploy/cloudflared-plan.service
+deploy/ssh-hardening.conf
+*.pptx.inspect.ndjson

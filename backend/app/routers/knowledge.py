@@ -75,7 +75,9 @@ async def upload_document(
     chunk_overlap: int = Form(120),
 ) -> dict[str, Any]:
     try:
-        content = await file.read()
+        content = await file.read(30 * 1024 * 1024 + 1)
+        if len(content) > 30 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="单个文件不能超过 30MB")
         with get_conn() as conn:
             return save_document(
                 conn,

@@ -1,8 +1,42 @@
-# Plan AI · 企业知识与自动化工作台
+# Plan AI · 企业知识问答与业务查询助手（RAG + MCP）
 
-Plan AI 是一个面向企业内部知识服务与业务自动化的 AI 工作台。项目把 RAG 知识问答、用户与知识权限、模型配置、飞书自动化和可插拔工作流放在同一个管理后台中，并通过任务状态、运行记录与调用日志保证过程可追踪。
+面向员工查询制度、客户和订单的 AI 应用。知识库提供可引用的资料，MCP 只读工具提供业务数据，后端负责授权、输入校验、状态与故障处理。FastAPI + Next.js + SQLite + Qdrant。
 
-它不是单一的 AI 对话框，也不是若干脚本的简单集合，而是一套已经能够部署、配置、运行和演示的产品原型。
+核心演示问题：**“查询张三最近订单，并结合售后制度判断是否仍在退货期内。”** ERP 和离线回放使用明确标记的合成数据，未宣称真实企业业务收益。
+
+![合成演示：回答、表格与来源](docs/assets/synthetic-chat.png)
+
+截图来自临时数据库的固定回放，只证明界面与流程。真实模型回答质量需按下方评测说明单独测量。
+
+- [三分钟演示与首次启动](docs/demo-guide.md)
+- [30 秒 / 2 分钟介绍与技术追问](docs/interview-script.md)
+- [可用于简历的项目描述](docs/project-highlights.md)
+- [10 页 Agent / RAG 作品集](output/PlanAI_Agent_RAG_作品集_20261002.pptx)
+- [本轮优化、验证及升级边界](docs/optimization-delivery-2026-10-02.md)
+- [评测样本、词法基线与真实结果格式](evals/README.md)
+
+## 当前能力与边界
+
+已实现：多库授权检索、Embedding + Rerank、版本化索引切换、引用和安全 Markdown、单轮一个只读工具及跨轮补参、角色工具授权、持久队列与租约、trace 与供应商返回的 usage。收回知识库权限后相关历史会话也会被拦截。
+
+当前为单实例规模的工程作品。工具注册使用 Python 进程内入口，部分工作流仍直接依赖飞书；没有通用自主规划、多租户隔离或任意 DAG 编排。角色工具授权不等于真实 ERP 行级数据授权。回答一次性返回，尚未实现供应商流式取消。详细实现与限制见交付说明。
+
+## 最快验证方式
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_clean_checkout.py
+.\.venv\Scripts\python.exe -X utf8 scripts/evaluate_rag.py --split test
+cd frontend
+npm ci
+npm run typecheck
+npm run build
+```
+
+清洁验证只复制源码到临时目录，不复制 `.env`、运行数据库和上传文件。Qdrant 集成测试默认跳过；CI 已配置临时 Qdrant 服务，本地可显式设置 `RUN_QDRANT_TEST=1` 后连接专门测试服务。CI 配置不等于已获得云端执行结果。
+
+初次实际部署请先配置管理员，再启动服务，步骤见 [演示指南](docs/demo-guide.md)。不要在没有管理员配置时把开发服务暴露到公网。只看界面流程可使用 `scripts/serve_synthetic_demo.py`，全部资料临时生成，不需要模型 Key。
 
 ## 项目定位
 

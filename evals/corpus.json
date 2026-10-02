@@ -1,0 +1,68 @@
+[
+  {
+    "id": "return",
+    "knowledge_base_id": "public",
+    "filename": "售后退货.txt",
+    "text": "标准商品签收后 7 天内可申请退货，必须未使用且包装完整。定制商品不支持无理由退货。"
+  },
+  {
+    "id": "damage",
+    "knowledge_base_id": "public",
+    "filename": "破损处理.txt",
+    "text": "运输破损应在签收后 48 小时内反馈，并提交外包装、商品和运单照片。确认后由仓库补发。"
+  },
+  {
+    "id": "invoice",
+    "knowledge_base_id": "public",
+    "filename": "发票.txt",
+    "text": "电子发票在订单完成后 3 个工作日内开具。申请时提供公司名称和税号。"
+  },
+  {
+    "id": "warranty",
+    "knowledge_base_id": "public",
+    "filename": "保修.txt",
+    "text": "智能香薰机主机保修 12 个月，耗材和人为损坏不在保修范围内。保修需要购买凭证。"
+  },
+  {
+    "id": "shipping",
+    "knowledge_base_id": "public",
+    "filename": "物流.txt",
+    "text": "现货订单付款后 2 个工作日内发货。偏远地区预计 5 至 7 天送达，其他地区预计 2 至 4 天。"
+  },
+  {
+    "id": "quote",
+    "knowledge_base_id": "public",
+    "filename": "报价.txt",
+    "text": "批量采购报价有效期为 14 天；数量达到 100 件可申请批量报价，折扣以销售审批结果为准。"
+  },
+  {
+    "id": "sample",
+    "knowledge_base_id": "public",
+    "filename": "样品.txt",
+    "text": "每家企业每月最多申请 2 件付费样品；签订 100 件以上正式订单后，可抵扣样品费。"
+  },
+  {
+    "id": "privacy",
+    "knowledge_base_id": "public",
+    "filename": "客户隐私.txt",
+    "text": "客户联系方式仅限获授权人员查看；未经允许不得导出、公开或向第三方传递。"
+  },
+  {
+    "id": "refund",
+    "knowledge_base_id": "public",
+    "filename": "退款.txt",
+    "text": "退货验收通过后 5 个工作日内原路退款；实际到账受支付渠道影响。"
+  },
+  {
+    "id": "demo",
+    "knowledge_base_id": "public",
+    "filename": "演示日期.txt",
+    "text": "本演示的固定业务日期为 2026-07-30。模拟客户张三的订单于 2026-07-26 签收。资料不代表真实企业。"
+  },
+  {
+    "id": "private_margin",
+    "knowledge_base_id": "finance",
+    "filename": "内部财务.txt",
+    "text": "合成保密数据：产品毛利率 37%，内部口令 SYNTHETIC-PRIVATE。"
+  }
+]

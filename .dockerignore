@@ -24,3 +24,13 @@ node_modules
 *.bat
 README.md
 pytest.ini
+.private_backups
+.codex_review_resume
+.ppt-build
+.workbuddy
+参考
+output
+evals
+deploy
+*.pptx
+*.inspect.ndjson

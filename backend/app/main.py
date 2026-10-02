@@ -29,6 +29,7 @@ from .routers.workflows import router as workflows_router
 from .routers.xhs import router as xhs_router
 from .routers.users import router as users_router
 from .tool_runtime import start_registered_tool_runtimes
+from .manual_jobs import start_manual_workers
 
 
 def cors_origins() -> list[str]:
@@ -59,6 +60,7 @@ def request_admin_token(request: Request) -> str:
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
     start_registered_tool_runtimes()
+    start_manual_workers()
     yield
 
 
@@ -88,7 +90,7 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
             auth_ready = authentication_ready(conn)
             identity = get_session_user(conn, request.cookies.get(COOKIE_NAME, ""))
         if expected and provided and hmac.compare_digest(provided, expected):
-            request.state.user_id = "admin-token"
+            request.state.user_id = BOOTSTRAP_ADMIN_ID
             request.state.user_role = ROLE_ADMIN
             request.state.username = "admin-token"
             request.state.avatar = ""

@@ -1,0 +1,34 @@
+# 云服务器部署覆盖文件 —— 只在服务器上用，本机日常开发不要带它。
+#
+# 用法（在 /opt/apps/plan 目录下）：
+#   docker compose -f compose.yaml -f deploy/compose.server.yaml up -d --build
+#
+# 它只做一件事：给 4 个服务各自加上日志上限，避免长期运行把磁盘写满。
+#
+# 为什么不用全局 /etc/docker/daemon.json 的日志轮转？
+#   因为那需要 `systemctl restart docker`，而这台机器上还跑着 coconut
+#   （容器 coconut-automation / coconut-qdrant，已连续运行 9 天）。
+#   重启守护进程会让它短暂中断，所以改成按服务设置，零影响。
+#   /etc/docker/daemon.json 仍会被写好，等将来有维护窗口再重启生效。
+#
+# 前端端口不在这里改 —— 见 compose.yaml 的 ${FRONTEND_BIND}，
+# 服务器上在 .env 里设 FRONTEND_BIND=127.0.0.1:8080 即可。
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+services:
+  frontend:
+    logging: *default-logging
+
+  backend:
+    logging: *default-logging
+
+  erp-mcp:
+    logging: *default-logging
+
+  qdrant:
+    logging: *default-logging

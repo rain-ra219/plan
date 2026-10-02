@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 import uuid
 from typing import Any
+from .secrets import resolve_secret
 
 
 MCP_PROTOCOL_VERSION = "2026-07-28"
@@ -29,12 +30,13 @@ def discover_tools(endpoint_url: str, timeout: int = 10, auth_token: str = "") -
         protocol_version=connection["protocol_version"],
         protocol_mode=connection["protocol_mode"],
         auth_token=auth_token,
+        session=connection.get("_session"),
     )
     tools = result.get("tools", []) if isinstance(result, dict) else []
     if not isinstance(tools, list):
         raise McpClientError("MCP tools/list 返回格式不正确")
     return {
-        **connection,
+        **{key: value for key, value in connection.items() if key != "_session"},
         "tools": [tool for tool in tools if isinstance(tool, dict)],
         "ttl_ms": result.get("ttlMs") if isinstance(result, dict) else None,
         "cache_scope": result.get("cacheScope") if isinstance(result, dict) else None,
@@ -67,10 +69,12 @@ def discover_server(endpoint_url: str, timeout: int = 10, auth_token: str = "") 
         if not _can_fallback_to_legacy(exc):
             raise
 
-    result = initialize(endpoint_url, timeout=timeout, auth_token=auth_token)
+    session: dict[str, str] = {}
+    result = initialize(endpoint_url, timeout=timeout, auth_token=auth_token, session=session)
     return {
         "protocol_version": str(result.get("protocolVersion") or LEGACY_PROTOCOL_VERSION),
         "protocol_mode": "legacy",
+        "_session": session,
         "server_info": result.get("serverInfo", {}),
         "capabilities": result.get("capabilities", {}),
         "instructions": result.get("instructions", ""),
@@ -89,12 +93,15 @@ def call_tool(
     input_responses: dict[str, Any] | None = None,
     request_state: Any = None,
 ) -> dict[str, Any]:
+    session: dict[str, str] = {}
     if not protocol_version or protocol_mode not in {"modern", "legacy"}:
         connection = discover_server(endpoint_url, timeout=min(timeout, 10), auth_token=auth_token)
         protocol_version = connection["protocol_version"]
         protocol_mode = connection["protocol_mode"]
+        session = connection.get("_session", {})
     elif protocol_mode == "legacy":
-        initialize(endpoint_url, timeout=min(timeout, 10), auth_token=auth_token)
+        initialized = initialize(endpoint_url, timeout=min(timeout, 10), auth_token=auth_token, session=session)
+        protocol_version = initialized["protocolVersion"]
 
     params: dict[str, Any] = {"name": tool_name, "arguments": arguments}
     if input_responses:
@@ -109,11 +116,13 @@ def call_tool(
         protocol_version=protocol_version,
         protocol_mode=protocol_mode,
         auth_token=auth_token,
+        session=session,
     )
     return result if isinstance(result, dict) else {"resultType": "complete", "result": result}
 
 
-def initialize(endpoint_url: str, timeout: int = 10, auth_token: str = "") -> dict[str, Any]:
+def initialize(endpoint_url: str, timeout: int = 10, auth_token: str = "", *, session: dict[str, str] | None = None) -> dict[str, Any]:
+    session = session if session is not None else {}
     result = call_json_rpc(
         endpoint_url,
         "initialize",
@@ -127,8 +136,14 @@ def initialize(endpoint_url: str, timeout: int = 10, auth_token: str = "") -> di
         protocol_mode="legacy",
         auth_token=auth_token,
         include_protocol_header=False,
+        session=session,
     )
-    return result if isinstance(result, dict) else {}
+    if not isinstance(result, dict) or result.get("protocolVersion") != LEGACY_PROTOCOL_VERSION:
+        raise McpClientError("MCP 服务返回了客户端不支持的协商版本")
+    call_json_rpc(endpoint_url, "notifications/initialized", {}, timeout=timeout,
+                  protocol_version=result["protocolVersion"], auth_token=auth_token,
+                  session=session, notification=True)
+    return result
 
 
 def call_json_rpc(
@@ -141,6 +156,8 @@ def call_json_rpc(
     protocol_mode: str = "legacy",
     auth_token: str = "",
     include_protocol_header: bool = True,
+    session: dict[str, str] | None = None,
+    notification: bool = False,
 ) -> Any:
     request_params = dict(params)
     if protocol_mode == "modern":
@@ -155,19 +172,23 @@ def call_json_rpc(
         "method": method,
         "params": request_params,
     }
+    if notification:
+        payload.pop("id")
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
     }
     if include_protocol_header and protocol_version:
         headers["MCP-Protocol-Version"] = protocol_version
+    if session and session.get("id"):
+        headers["Mcp-Session-Id"] = session["id"]
     if protocol_mode == "modern":
         headers["Mcp-Method"] = method
         name = request_params.get("name") or request_params.get("uri")
         if name:
             headers["Mcp-Name"] = str(name)
     if auth_token.strip():
-        token = auth_token.strip()
+        token = resolve_secret(auth_token)
         headers["Authorization"] = token if token.lower().startswith("bearer ") else f"Bearer {token}"
 
     request = urllib.request.Request(
@@ -178,7 +199,12 @@ def call_json_rpc(
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode("utf-8")
+            response_headers = getattr(response, "headers", {})
+            if session is not None and response_headers.get("Mcp-Session-Id"):
+                session["id"] = response_headers["Mcp-Session-Id"]
+            if notification:
+                return {}
+            raw = read_rpc_response(response, str(payload["id"]))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
         rpc_code, message = _rpc_error(body)
@@ -192,13 +218,14 @@ def call_json_rpc(
     except TimeoutError as exc:
         raise McpClientError("MCP 请求超时") from exc
 
-    if not raw.strip():
-        return {}
-    data = parse_mcp_response(raw)
-    if isinstance(data, list):
-        data = data[-1] if data else {}
+    try:
+        data = parse_mcp_response(raw, expected_id=str(payload["id"]))
+    except (ValueError, UnicodeError) as exc:
+        raise McpClientError("MCP 响应不是有效 JSON/SSE") from exc
     if not isinstance(data, dict):
         raise McpClientError("MCP 返回不是 JSON-RPC 对象")
+    if data.get("id") != payload["id"] or data.get("jsonrpc") != "2.0":
+        raise McpClientError("MCP 响应 request ID 或 JSON-RPC 版本不匹配")
     if data.get("error"):
         error = data["error"]
         rpc_code = error.get("code") if isinstance(error, dict) else None
@@ -207,18 +234,49 @@ def call_json_rpc(
     return data.get("result", {})
 
 
-def parse_mcp_response(raw: str) -> Any:
+def read_rpc_response(response: Any, expected_id: str) -> str:
+    limit = 2 * 1024 * 1024
+    if "text/event-stream" not in getattr(response, "headers", {}).get("Content-Type", ""):
+        body = response.read(limit + 1)
+        if len(body) > limit:
+            raise McpClientError("MCP 响应超过 2MB 限制")
+        return body.decode("utf-8")
+    # Stop on the matching response, even when the SSE connection stays open.
+    frame: list[str] = []
+    total = 0
+    while True:
+        line = response.readline(limit + 1)
+        total += len(line)
+        if total > limit:
+            raise McpClientError("MCP 事件流超过 2MB 限制")
+        if line in {b"\n", b"\r\n", b""}:
+            raw = "".join(frame)
+            frame = []
+            data = parse_mcp_response(raw, expected_id=expected_id) if raw.strip() else {}
+            if isinstance(data, dict) and data.get("id") == expected_id:
+                return json.dumps(data)
+            if not line:
+                raise McpClientError("MCP 事件流在返回匹配的响应前结束")
+        else:
+            frame.append(line.decode("utf-8"))
+
+
+def parse_mcp_response(raw: str, expected_id: str | None = None) -> Any:
     text = raw.strip()
-    if text.startswith("data:"):
+    if not text:
+        return {}
+    if text.startswith(("{", "[")):
+        data = json.loads(text)
+        chunks = data if isinstance(data, list) else [data]
+    else:
         chunks = []
-        for line in text.splitlines():
-            line = line.strip()
-            if line.startswith("data:"):
-                value = line[5:].strip()
-                if value and value != "[DONE]":
-                    chunks.append(json.loads(value))
-        return chunks[-1] if chunks else {}
-    return json.loads(text)
+        for event in text.replace("\r\n", "\n").split("\n\n"):
+            value = "\n".join(line[5:].lstrip(" ") for line in event.splitlines() if line.startswith("data:"))
+            if value and value != "[DONE]":
+                chunks.append(json.loads(value))
+    if expected_id is not None:
+        return next((item for item in chunks if isinstance(item, dict) and item.get("id") == expected_id), {})
+    return chunks[-1] if chunks else {}
 
 
 def _can_fallback_to_legacy(exc: McpClientError) -> bool:

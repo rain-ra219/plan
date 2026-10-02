@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = BACKEND_ROOT / "data"
-STORAGE_DIR = BACKEND_ROOT / "storage"
+DATA_DIR = Path(os.getenv("PLAN_DATA_DIR", str(BACKEND_ROOT / "data")))
+STORAGE_DIR = Path(os.getenv("PLAN_STORAGE_DIR", str(BACKEND_ROOT / "storage")))
 UPLOAD_DIR = STORAGE_DIR / "uploads"
 DB_PATH = DATA_DIR / "platform.db"
 BEIJING_TZ = ZoneInfo("Asia/Shanghai")
@@ -433,12 +433,26 @@ def init_db() -> None:
         )
         migrate_db(conn)
         seed_defaults(conn)
-        from .auth import ensure_auth_schema
+        from .auth import bootstrap_admin, ensure_auth_schema
+        from .routers.users import ensure_user_knowledge_access_schema
+        from tools.rag_chat.schema import ensure_schema as ensure_chat_schema
 
         ensure_auth_schema(conn)
+        bootstrap_admin(conn)
+        ensure_chat_schema(conn)
+        ensure_user_knowledge_access_schema(conn)
 
 
 def migrate_db(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS login_attempts (scope TEXT NOT NULL, created_at REAL NOT NULL)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_login_attempts_scope_time ON login_attempts(scope, created_at)")
+    conn.execute("CREATE TABLE IF NOT EXISTS chat_request_slots (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at REAL NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS chat_request_usage (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at REAL NOT NULL)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_usage_user_time ON chat_request_usage(user_id, created_at)")
+    ensure_columns(conn, "task_queue", {
+        "lease_owner": "TEXT",
+        "lease_expires_at": "TEXT",
+    })
     ensure_columns(
         conn,
         "leads",
@@ -478,6 +492,7 @@ def migrate_db(conn: sqlite3.Connection) -> None:
         {
             "chat_enabled": "INTEGER NOT NULL DEFAULT 0",
             "read_only": "INTEGER NOT NULL DEFAULT 1",
+            "allowed_roles_json": "TEXT NOT NULL DEFAULT '[\"admin\"]'",
         },
     )
     ensure_columns(
@@ -1277,6 +1292,7 @@ def mcp_mapping_dict(row: sqlite3.Row) -> dict[str, Any]:
     result["enabled"] = bool(result["enabled"])
     result["chat_enabled"] = bool(result["chat_enabled"])
     result["read_only"] = bool(result["read_only"])
+    result["allowed_roles"] = from_json(result.pop("allowed_roles_json", "[]"), [])
     return result
 
 

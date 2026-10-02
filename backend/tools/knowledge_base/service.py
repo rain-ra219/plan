@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import logging
+import os
 import shutil
 import uuid
 from pathlib import Path
@@ -8,10 +10,10 @@ from typing import Any
 
 from app import database
 from app.database import now_iso, row_to_dict
-from app.task_queue import enqueue_task
+from app.task_queue import LeaseLostError, assert_current_lease, enqueue_task
 
 from .chunking import chunk_pages, normalize_chunk_settings
-from .model_clients import embed_texts, rerank_documents
+from .model_clients import embed_texts, embedding_signature, rerank_documents
 from .parsers import parse_document
 from .schema import ensure_schema
 from .vector_store import (
@@ -124,8 +126,9 @@ def get_document_chunks(conn: Any, document_id: str) -> list[dict[str, Any]]:
     if stored:
         return [row_to_dict(item) for item in stored]
 
+    version_options = {"version": int(row["active_index_version"])} if row["active_index_version"] else {}
     legacy_chunks = load_document_chunks(
-        qdrant_base_url(get_module_config(conn)), row["vector_collection"], document_id
+        qdrant_base_url(get_module_config(conn)), row["vector_collection"], document_id, **version_options
     )
     if legacy_chunks:
         replace_chunk_records(conn, row["knowledge_base_id"], document_id, legacy_chunks)
@@ -276,7 +279,12 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
     )
     conn.commit()
 
+    build_version = int(uuid.uuid4().hex[:15], 16)
     try:
+        signature = embedding_signature(conn)
+        base_signature = get_knowledge_base(conn, row["knowledge_base_id"])["embedding_signature"]
+        if base_signature and base_signature != signature:
+            raise ValueError("Embedding 模型已变更，请恢复原模型或新建知识库后重新入库")
         pages = parse_document(row["storage_path"])
         chunks = chunk_pages(
             pages,
@@ -291,21 +299,37 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
             raise ValueError("Embedding模型未返回向量")
         base_url = qdrant_base_url(get_module_config(conn))
         ensure_collection(base_url, row["vector_collection"], len(vectors[0]))
-        delete_document_points(base_url, row["vector_collection"], document_id)
-        upsert_chunks(base_url, row["vector_collection"], row["knowledge_base_id"], row_to_dict(row), chunks, vectors)
+        # Stage a fresh generation. Neither a partial batch nor a stale worker
+        # can overwrite the active points. Qdrant wait=true acknowledges writes.
+        document = {**row_to_dict(row), "index_version": build_version}
+        upsert_chunks(base_url, row["vector_collection"], row["knowledge_base_id"], document, chunks, vectors)
+        conn.execute("BEGIN IMMEDIATE")
+        assert_current_lease(conn)
+        latest = conn.execute("SELECT index_version FROM knowledge_documents WHERE id=?", (document_id,)).fetchone()
+        if not latest or latest["index_version"] != row["index_version"]:
+            raise LeaseLostError("文档索引任务已被新的版本替代")
         replace_chunk_records(conn, row["knowledge_base_id"], document_id, chunks)
         conn.execute(
             """
             UPDATE knowledge_documents
-            SET status = 'ready', chunk_count = ?, error_message = NULL, updated_at = ?
+            SET status = 'ready', chunk_count = ?, active_index_version = ?, embedding_signature = ?, error_message = NULL, updated_at = ?
             WHERE id = ?
             """,
-            (len(chunks), now_iso(), document_id),
+            (len(chunks), build_version, signature, now_iso(), document_id),
         )
-        conn.execute("UPDATE knowledge_bases SET updated_at = ? WHERE id = ?", (now_iso(), row["knowledge_base_id"]))
+        conn.execute("UPDATE knowledge_bases SET embedding_signature = ?, updated_at = ? WHERE id = ?", (signature, now_iso(), row["knowledge_base_id"]))
         conn.commit()
+        # Cleanup is best effort after the commit. Failure leaves unreachable
+        # old points, never an unavailable active index.
+        try:
+            delete_document_points(base_url, row["vector_collection"], document_id, version=int(row["active_index_version"]))
+        except Exception:
+            logging.getLogger(__name__).warning("Old vector cleanup pending for %s", document_id)
         return {"document_id": document_id, "status": "ready", "pages": len(pages), "chunks": len(chunks)}
     except Exception as exc:
+        conn.rollback()
+        if isinstance(exc, LeaseLostError):
+            raise
         fallback_status = "ready" if int(row["chunk_count"] or 0) > 0 else "failed"
         conn.execute(
             """
@@ -331,11 +355,12 @@ def search_knowledge(
     if not clean_query:
         return []
     ready_documents = conn.execute(
-        "SELECT COUNT(*) AS count FROM knowledge_documents WHERE knowledge_base_id = ? AND status = 'ready'",
+        "SELECT COUNT(*) AS count FROM knowledge_documents WHERE knowledge_base_id = ? AND (status = 'ready' OR chunk_count > 0)",
         (knowledge_base_id,),
     ).fetchone()
     if not ready_documents or not ready_documents["count"]:
         return []
+    check_embedding_compatibility(conn, knowledge_base_id)
     vectors = embed_texts(conn, [clean_query])
     matches = search_chunks(
         qdrant_base_url(get_module_config(conn)),
@@ -343,8 +368,9 @@ def search_knowledge(
         knowledge_base_id,
         vectors[0],
         limit=retrieve_limit,
+        active_versions=active_document_versions(conn, knowledge_base_id),
     )
-    return rerank_documents(conn, clean_query, matches, top_n=top_n)
+    return filter_relevant(rerank_documents(conn, clean_query, matches, top_n=top_n))
 
 
 def search_knowledge_bases(
@@ -364,7 +390,7 @@ def search_knowledge_bases(
     rows = conn.execute(
         f"""
         SELECT kb.id, kb.name, kb.vector_collection,
-               COUNT(CASE WHEN d.status = 'ready' THEN 1 END) AS ready_count
+               COUNT(CASE WHEN d.status = 'ready' OR d.chunk_count > 0 THEN 1 END) AS ready_count
         FROM knowledge_bases kb
         LEFT JOIN knowledge_documents d ON d.knowledge_base_id = kb.id
         WHERE kb.id IN ({placeholders})
@@ -377,6 +403,8 @@ def search_knowledge_bases(
     searchable = [row for row in rows if int(row["ready_count"] or 0) > 0]
     if not searchable:
         return []
+    for row in searchable:
+        check_embedding_compatibility(conn, row["id"])
 
     vector = embed_texts(conn, [clean_query])[0]
     base_url = qdrant_base_url(get_module_config(conn))
@@ -388,12 +416,39 @@ def search_knowledge_bases(
             row["id"],
             vector,
             limit=retrieve_limit,
+            active_versions=active_document_versions(conn, row["id"]),
         )
         matches.extend(
             {**match, "knowledge_base_name": row["name"]}
             for match in rows_for_base
         )
-    return rerank_documents(conn, clean_query, matches, top_n=top_n)
+    return filter_relevant(rerank_documents(conn, clean_query, matches, top_n=top_n))
+
+
+def check_embedding_compatibility(conn: Any, knowledge_base_id: str) -> None:
+    signature = embedding_signature(conn)
+    if signature and conn.execute("""SELECT 1 FROM knowledge_documents WHERE knowledge_base_id=?
+        AND (status='ready' OR chunk_count>0) AND embedding_signature != ? LIMIT 1""",
+        (knowledge_base_id, signature)).fetchone():
+        raise ValueError("知识库索引与当前 Embedding 模型不一致，旧索引请重新索引，切换模型请创建新知识库")
+
+
+def filter_relevant(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    value = os.getenv("RAG_MIN_RERANK_SCORE", "").strip()
+    if not value:
+        return matches
+    try:
+        threshold = float(value)
+    except ValueError as exc:
+        raise ValueError("RAG_MIN_RERANK_SCORE 必须是经开发集校准的数值") from exc
+    return [match for match in matches if float(match.get("rerank_score", float('-inf'))) >= threshold]
+
+
+def active_document_versions(conn: Any, knowledge_base_id: str) -> dict[str, int]:
+    return {row["id"]: int(row["active_index_version"]) for row in conn.execute(
+        "SELECT id, active_index_version FROM knowledge_documents WHERE knowledge_base_id=? AND (status='ready' OR chunk_count>0)",
+        (knowledge_base_id,),
+    )}
 
 
 def get_module_config(conn: Any) -> dict[str, str]:

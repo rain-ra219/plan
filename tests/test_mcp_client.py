@@ -17,7 +17,7 @@ class FakeResponse:
     def __exit__(self, *_args):
         return False
 
-    def read(self) -> bytes:
+    def read(self, *args) -> bytes:
         return json.dumps(self.payload).encode("utf-8")
 
 
@@ -89,6 +89,8 @@ def test_discovery_falls_back_to_legacy_initialize(monkeypatch):
     def fake_urlopen(request, timeout):
         payload = request_payload(request)
         methods.append(payload["method"])
+        if payload["method"] == "notifications/initialized":
+            return FakeResponse({})
         if payload["method"] == "server/discover":
             body = io.BytesIO(json.dumps({"error": {"code": -32601, "message": "Method not found"}}).encode("utf-8"))
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, body)
@@ -119,7 +121,7 @@ def test_discovery_falls_back_to_legacy_initialize(monkeypatch):
     assert result["protocol_mode"] == "legacy"
     assert result["protocol_version"] == mcp_client.LEGACY_PROTOCOL_VERSION
     assert result["server_info"]["name"] == "Legacy MCP"
-    assert methods == ["server/discover", "initialize", "tools/list"]
+    assert methods == ["server/discover", "initialize", "notifications/initialized", "tools/list"]
 
 
 def test_modern_tool_call_preserves_input_required_result(monkeypatch):

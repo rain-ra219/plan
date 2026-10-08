@@ -1,0 +1,83 @@
+[
+  {
+    "id": "source",
+    "knowledge_base_id": "public_retail",
+    "filename": "source.txt",
+    "text": "来源与许可\n数据来自 UCI Online Retail，作者 Daqing Chen。许可 CC BY 4.0，原始 DOI 为 10.24432/C5BW33。它是英国一家非实体店零售商公开的历史交易数据；本项目没有与该商家合作，也没有该企业员工试用结果。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "time",
+    "knowledge_base_id": "public_retail",
+    "filename": "time.txt",
+    "text": "数据时效\n本次原始记录最早为 2010-12-01T08:26:00，最晚为 2011-12-09T12:50:00。源文件没有声明时区。数据是历史快照，不能回答当前库存、今日销售、现在订单状态。2011 年 12 月只有截至 9 日的记录，不能当作完整自然月。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "schema",
+    "knowledge_base_id": "public_retail",
+    "filename": "schema.txt",
+    "text": "字段与原始行\n每行是交易商品明细，不是一份完整订单。原文件有 InvoiceNo、StockCode、Description、Quantity、InvoiceDate、UnitPrice、CustomerID、Country 八列。InvoiceDate 是交易记录时间，不是签收时间。工具返回 source_row，对应原始 Excel 行号，第2行开始为数据；可据此逐项复核。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "money",
+    "knowledge_base_id": "public_retail",
+    "filename": "money.txt",
+    "text": "金额口径\nUnitPrice 的货币单位是英镑 GBP。记录金额按每行 Quantity 乘 UnitPrice 再带符号求和，使用十进制定点数避免二进制浮点累计误差。所有重复行、取消记录和异常价格保留。这个结果不等于经审计的营收、利润、实收款或已退款金额；数据未提供完整会计对账依据。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "customers",
+    "knowledge_base_id": "public_retail",
+    "filename": "customers.txt",
+    "text": "客户缺失\n本次完整导入 541909 行、25900 个不同交易单号，已知客户编号有 4372 个，国家字段有 38 个不同值。135080 行缺少 CustomerID。缺失客户保持空值，不能归为同一个客户，也不能推断成新客户。已知客户汇总不会覆盖这些缺失客户行；客户编号不是姓名或联系方式。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "quality",
+    "knowledge_base_id": "public_retail",
+    "filename": "quality.txt",
+    "text": "异常与重复\n逐行实测：5268 行与前面记录的八个规范化字段完全重复，1454 行缺少描述，10624 行数量为负，2515 行单价为零，2 行单价为负。重复按所有八字段完全相同计算，保留原行，不擅自认定为错误交易。以上是对固定原文件的本地分析，不是供应方新增标签。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "cancellation",
+    "knowledge_base_id": "public_retail",
+    "filename": "cancellation.txt",
+    "text": "取消与退款的区别\nUCI 字段说明中 InvoiceNo 以 C/c 开头表示取消。本次实测 9288 行具有该标记。负数量总行数是 10624，两者不是同一统计口径。取消标记或负数量都不足以证明已经完成退款，也没有可靠的原单关联字段用于把每条取消精确匹配回原交易。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "limits",
+    "knowledge_base_id": "public_retail",
+    "filename": "limits.txt",
+    "text": "不具备的业务事实\n数据没有签收日期、运输状态、退款完成时间、退货政策、库存、客户真实姓名、联系方式或负责员工。因此不能判断某笔交易是否仍在退货期内，也不能输出该商家的真实退货制度。此类问题应说明信息不足，列明需要补充的数据，不套用项目原来的合成售后制度。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  },
+  {
+    "id": "tools",
+    "knowledge_base_id": "public_retail",
+    "filename": "tools.txt",
+    "text": "查询与分页\nget_invoice 按交易单号核查，默认展示前20行，最多50行；summary覆盖该单号全部行，next_offset不为空表示还有下一页。get_customer_summary按公开客户编号统计。summarize_period按起日包含、止日不包含统计。get_dataset_info说明来源与边界。所有查询为只读，不能更新订单；本地核查页的查询由规则执行，没有调用语言模型。",
+    "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+    "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "content_origin": "project-authored explanation of public records and measured profile"
+  }
+]

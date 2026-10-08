@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -102,6 +103,31 @@ def test_stale_worker_cannot_complete_recovered_task(temp_db):
         assert task_queue.heartbeat_task(conn, new["id"], new["lease_owner"])
 
 
+@pytest.mark.parametrize("total_limit, group_limit, expected", [(2, 3, 2), (6, 2, 2)])
+def test_simultaneous_claims_respect_total_and_cross_source_group_limit(temp_db, monkeypatch, total_limit, group_limit, expected):
+    monkeypatch.setenv("TASK_QUEUE_TOTAL_CONCURRENCY", str(total_limit))
+    monkeypatch.setenv("TASK_QUEUE_KNOWLEDGE_CONCURRENCY", str(group_limit))
+    with temp_db.get_conn() as conn:
+        for index in range(12):
+            task_queue.enqueue_task(conn, source="knowledge" if index % 2 else "manual",
+                                    source_key=f"race-{index}", workflow_id="knowledge-document-ingest", payload={})
+    gate = threading.Barrier(6)
+
+    def claim(index):
+        with temp_db.get_conn() as conn:
+            gate.wait(timeout=10)
+            return task_queue.claim_next_task(conn, source="knowledge" if index % 2 else "manual")
+
+    with ThreadPoolExecutor(max_workers=6) as workers:
+        claimed = [task for task in workers.map(claim, range(6)) if task]
+    assert len(claimed) == expected
+    assert len({task["id"] for task in claimed}) == expected
+    assert len({task["lease_owner"] for task in claimed}) == expected
+    with temp_db.get_conn() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM task_queue WHERE status='running'").fetchone()[0] == expected
+        assert conn.execute("SELECT COUNT(*) FROM task_queue WHERE status='pending'").fetchone()[0] == 12 - expected
+
+
 def test_ambiguous_external_job_is_not_replayed(temp_db):
     with temp_db.get_conn() as conn:
         task_queue.enqueue_task(conn, source="feishu_intake", source_key="external", workflow_id="product-main-image", payload={}, max_attempts=3)
@@ -147,6 +173,16 @@ def test_index_filter_and_dimension_validation(monkeypatch):
     monkeypatch.setattr(vector_store, "request_json", lambda *a, **kw: (200, {"result": {"config": {"params": {"vectors": {"size": 3}}}}}))
     with pytest.raises(vector_store.VectorStoreError, match="维度"):
         vector_store.ensure_collection("local", "kb", 4)
+
+
+def test_continuous_index_changes_fail_explicitly_after_bounded_retries(monkeypatch):
+    versions = iter([1, 2, 2, 3, 3, 4])
+    calls = []
+    monkeypatch.setattr(knowledge, "active_document_versions", lambda *a: {"doc": next(versions)})
+    monkeypatch.setattr(knowledge, "search_chunks", lambda *a, **kw: calls.append(kw) or [])
+    with pytest.raises(vector_store.VectorStoreError, match="连续更新"):
+        knowledge.search_active_chunks(None, "unused", "kb", "kb", [1.], limit=5)
+    assert len(calls) == 3
 
 
 def test_docx_keeps_table_position(tmp_path):
@@ -235,6 +271,7 @@ def test_trace_storage_failure_preserves_saved_answer_and_original_error(temp_db
 
 
 def test_failed_tool_does_not_generate_business_answer_from_unrelated_docs(temp_db, monkeypatch):
+    monkeypatch.setattr(chat, "route_question", lambda *a: {"route": "hybrid", "toolName": "lookup", "serverId": "erp", "arguments": {}})
     tool = {"server_id": "erp", "name": "lookup"}
     monkeypatch.setattr(chat, "search_knowledge", lambda *a, **kw: [{"filename": "policy.txt", "page": 1, "text": "generic policy"}])
     monkeypatch.setattr(chat, "list_chat_tools", lambda *a, **kw: [tool])
@@ -256,9 +293,10 @@ def test_tool_missing_argument_resumes_same_call(temp_db, monkeypatch):
         session = chat.ensure_or_create_session(conn, "user_admin", kb["id"], "q", "")
         now = now_iso()
         conn.execute("INSERT INTO mcp_servers (id,name,transport,endpoint_url,enabled,status,created_at,updated_at) VALUES ('erp','ERP','http','http://unused',1,'healthy',?,?)", (now, now))
-        first = mcp_tools.collect_mcp_sources(conn, "查订单", [], {}, [tool], lambda *a, **kw: '{"toolName":"get_order","arguments":{}}', session_id=session["id"])
+        decision = {"route": "tool", "toolName": "get_order", "serverId": "erp", "arguments": {}}
+        first = mcp_tools.collect_mcp_sources(conn, [tool], decision=decision, question="查订单", session_id=session["id"])
         assert first[0]["status"] == "input_required" and calls == []
-        second = mcp_tools.collect_mcp_sources(conn, "已填参数", [], {}, [tool], lambda *a, **kw: pytest.fail("must not reroute"), session_id=session["id"], tool_inputs={"customer": "张三"})
+        second = mcp_tools.collect_mcp_sources(conn, [tool], decision=decision, session_id=session["id"], tool_inputs={"customer": "张三"})
         assert second[0]["status"] == "success" and calls[0][2] == {"customer": "张三"}
         assert conn.execute("SELECT pending_tool_json FROM chat_sessions WHERE id=?", (session["id"],)).fetchone()[0] == "{}"
 

@@ -13,6 +13,11 @@
 - [可用于简历的项目描述](docs/project-highlights.md)
 - [10 页 Agent / RAG 作品集](output/PlanAI_Agent_RAG_作品集_20261002.pptx)
 - [本轮优化、验证及升级边界](docs/optimization-delivery-2026-10-02.md)
+- [企业适用性研究与 Docker 故障验证（2026-10-08）](docs/enterprise-readiness-2026-10-08.md)
+- [公开真实交易数据：可运行实验与验证证据](docs/public-data-validation-2026-10-08.md)
+- [本地主平台查询公开交易：入口、演示问题与启动方法](docs/local-public-retail-guide.md)
+- [先路由再查询：RAG / MCP 分支、补参恢复与本地实测](docs/route-first-validation-2026-10-08.md)
+- [云端 MCP 数据迁移：持久目录、私有网络与更新方法](docs/cloud-public-retail-guide.md)
 - [评测样本、词法基线与真实结果格式](evals/README.md)
 
 ## 当前能力与边界
@@ -34,7 +39,7 @@ npm run typecheck
 npm run build
 ```
 
-清洁验证只复制源码到临时目录，不复制 `.env`、运行数据库和上传文件。Qdrant 集成测试默认跳过；CI 已配置临时 Qdrant 服务，本地可显式设置 `RUN_QDRANT_TEST=1` 后连接专门测试服务。CI 配置不等于已获得云端执行结果。
+清洁验证只复制源码到临时目录，不复制 `.env`、运行数据库和上传文件。Qdrant 集成测试默认跳过；使用独立测试服务时，传入 `scripts/verify_clean_checkout.py --qdrant-url http://127.0.0.1:<port>` 即可一并验证，也可通过 `--output` 指定 JSON 报告。直接运行 pytest 时使用 `RUN_QDRANT_TEST=1` 与 `QDRANT_TEST_URL`。CI 已配置临时 Qdrant 服务；执行证据与测试边界见上方日期化报告。
 
 初次实际部署请先配置管理员，再启动服务，步骤见 [演示指南](docs/demo-guide.md)。不要在没有管理员配置时把开发服务暴露到公网。只看界面流程可使用 `scripts/serve_synthetic_demo.py`，全部资料临时生成，不需要模型 Key。
 

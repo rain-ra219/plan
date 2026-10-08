@@ -8,7 +8,7 @@ from app.telemetry import record, stage, traced_chat
 from tools.knowledge_base.service import get_knowledge_base, search_knowledge, search_knowledge_bases
 from tools.model_provider.service import generate_text
 
-from .mcp_tools import collect_mcp_sources, list_chat_tools
+from .mcp_tools import ROUTER_VERSION, collect_mcp_sources, list_chat_tools, pending_tool, route_question
 from .prompts import PROMPT_VERSION, SYSTEM_PROMPT, bounded_sources, build_prompt, citation_check, retrieval_query
 from .schema import ensure_schema
 
@@ -93,55 +93,102 @@ def ask_knowledge_base(
     conn.execute("UPDATE chat_sessions SET knowledge_scope_json = ? WHERE id = ?", (session["knowledge_scope_json"], session["id"]))
     # Never hold a SQLite write transaction across model/network calls.
     conn.commit()
-    query = retrieval_query(clean_question, history)
     record("prompt_version", PROMPT_VERSION)
-    record("query_rewritten", query != clean_question)
+    record("router_version", ROUTER_VERSION)
     record("knowledge_base_ids", search_scope)
-    with stage("retrieval"):
-        sources = (
-            search_knowledge(conn, knowledge_base_id, query, retrieve_limit=20, top_n=5)
-            if len(search_scope) == 1
-            else search_knowledge_bases(conn, search_scope, query, retrieve_limit=20, top_n=5)
-        )
-    record("evidence", [{key: item[key] for key in ("document_id", "chunk_index", "index_version", "vector_score", "rerank_score") if key in item} for item in sources])
     mcp_tools = list_chat_tools(conn, user_id=user_id)
+    pending = pending_tool(conn, session["id"])
+    effective_question = pending.get("question") or clean_question
+    model_config = (
+        get_model_profile_config_by_id(conn, model_profile_id)
+        if model_profile_id.strip()
+        else get_model_profile_config(conn, "text")
+    )
+    model_ready = bool(model_config.get("apiKey") and model_config.get("model"))
     used_model = {"profileId": "", "profileName": "", "model": ""}
-    if not sources and not mcp_tools:
-        answer = "知识库中没有找到足够相关的资料，请先上传并完成文档处理。"
+    if cancel_tool:
+        plan = {"route": "cancel"}
+    elif pending:
+        plan = {"route": pending.get("route", "tool"), "toolName": pending["name"],
+                "serverId": pending["server_id"], "arguments": pending["arguments"]}
+    elif tool_inputs is not None:
+        raise ValueError("没有等待补充参数的工具请求")
+    elif model_ready:
+        with stage("routing"):
+            plan = route_question(clean_question, history, model_config, mcp_tools, generate_text)
+        used_model = model_config
+    elif not mcp_tools:
+        # Keep an unconfigured empty knowledge base useful without a model call.
+        plan = {"route": "knowledge"}
     else:
-        model_config = (
-            get_model_profile_config_by_id(conn, model_profile_id)
-            if model_profile_id.strip()
-            else get_model_profile_config(conn, "text")
-        )
-        if not model_config.get("apiKey") or not model_config.get("model"):
+        raise ValueError("请先配置并启用 text 或 default 回答模型")
+    route = plan["route"]
+    record("routing", {"route": route, "resumed": bool(pending),
+                       "tool_name": plan.get("toolName", ""), "server_id": plan.get("serverId", "")})
+
+    tool_sources = []
+    if route in {"tool", "hybrid", "cancel"}:
+        # Recheck the allowlist after the potentially slow model planning call.
+        mcp_tools = list_chat_tools(conn, user_id=user_id)
+        with stage("tool_call"):
+            tool_sources = collect_mcp_sources(
+                conn, mcp_tools, decision=plan, question=effective_question,
+                session_id=session["id"], tool_inputs=tool_inputs, cancel_tool=cancel_tool,
+            )
+        conn.commit()
+    awaiting_input = any(item.get("status") == "input_required" for item in tool_sources)
+    knowledge_sources = []
+    retrieval_failed = False
+    record("retrieval_status", "skipped")
+    if route in {"knowledge", "hybrid"} and not awaiting_input:
+        query = retrieval_query(effective_question, history)
+        record("query_rewritten", query != effective_question)
+        try:
+            with stage("retrieval"):
+                knowledge_sources = (
+                    search_knowledge(conn, knowledge_base_id, query, retrieve_limit=20, top_n=5)
+                    if len(search_scope) == 1
+                    else search_knowledge_bases(conn, search_scope, query, retrieve_limit=20, top_n=5)
+                )
+            record("retrieval_status", "success" if knowledge_sources else "empty")
+        except Exception as exc:
+            # A document service failure must not discard an independently obtained tool result.
+            retrieval_failed = True
+            record("retrieval_status", "failed")
+            record("retrieval_error_type", type(exc).__name__)
+    record("evidence", [{key: item[key] for key in ("document_id", "chunk_index", "index_version", "vector_score", "rerank_score") if key in item} for item in knowledge_sources])
+    sources = bounded_sources([*knowledge_sources, *tool_sources])
+    if route == "cancel":
+        answer = "已取消本次工具查询。"
+    elif route == "direct":
+        answer = "你好！我可以帮你查询知识库资料和已授权的业务数据，请告诉我具体问题。"
+    elif route == "clarify":
+        answer = "请说明需要查询的具体事项，并提供已知的编号或日期范围。我只能依据知识库资料和已授权工具返回的数据回答。"
+    elif route == "unavailable":
+        answer = "本次未能可靠判断查询路径，尚未执行知识检索或业务查询。请重新提问或稍后再试。"
+    elif awaiting_input:
+        answer = "查询还需要补充信息，请填写下方表单后继续。"
+    elif any(item.get("status") == "failed" for item in tool_sources):
+        answer = "本次业务工具查询失败，未取得可用的业务结果，因此无法据此作出结论。请稍后重试；下方文档资料仍可单独查看。"
+    elif retrieval_failed and not tool_sources:
+        answer = "本次知识库检索暂不可用，尚未取得可核实的文档依据。请稍后重试或联系管理员检查索引与模型配置。"
+    elif not sources:
+        answer = "知识库中没有找到足够相关的资料，无法据此回答；请补充资料或换一种问法。"
+    else:
+        if not model_ready:
             raise ValueError("请先配置并启用 text 或 default 回答模型")
         used_model = model_config
-        with stage("tool_routing_and_call"):
-            tool_sources = collect_mcp_sources(conn, clean_question, history, model_config, mcp_tools, generate_text,
-                                               session_id=session["id"], tool_inputs=tool_inputs, cancel_tool=cancel_tool)
-        conn.commit()
-        sources = bounded_sources([
-            *sources,
-            *tool_sources,
-        ])
-        if cancel_tool:
-            answer = "已取消本次工具查询。"
-        elif any(item.get("status") == "input_required" for item in tool_sources):
-            answer = "查询还需要补充信息，请填写下方表单后继续。"
-        elif any(item.get("status") == "failed" for item in tool_sources):
-            answer = "本次业务工具查询失败，未取得可用的业务结果，因此无法据此作出结论。请稍后重试；下方文档资料仍可单独查看。"
-        elif not sources:
-            answer = "知识库和已授权业务工具中都没有找到足够信息。"
-        else:
-            prompt = build_prompt(clean_question, history, sources)
-            record("prompt_bytes", len(prompt.encode("utf-8")))
-            with stage("answer"):
-                answer = generate_text(prompt, config=model_config, system=SYSTEM_PROMPT)
-            check = citation_check(answer, len(sources))
-            record("citation_check", check)
-            if check["invalid"]:
-                answer = "本轮回答的引用编号校验未通过，无法可靠展示结论。请重新提问或查看下方原始资料。"
+        missing_knowledge = route == "hybrid" and not knowledge_sources
+        prompt = build_prompt(effective_question, history, sources, knowledge_unavailable=missing_knowledge)
+        record("prompt_bytes", len(prompt.encode("utf-8")))
+        with stage("answer"):
+            answer = generate_text(prompt, config=model_config, system=SYSTEM_PROMPT)
+        if missing_knowledge:
+            answer = "未取得所需的知识库依据，以下仅提供工具可核实的数据，涉及文档规则的判断暂无法完成。\n\n" + answer
+        check = citation_check(answer, len(sources))
+        record("citation_check", check)
+        if check["invalid"]:
+            answer = "本轮回答的引用编号校验未通过，无法可靠展示结论。请重新提问或查看下方原始资料。"
 
     # Permissions may have changed while a slow provider was responding.
     conn.execute("BEGIN IMMEDIATE")

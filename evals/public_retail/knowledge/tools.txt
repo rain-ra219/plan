@@ -1,0 +1,8 @@
+查询与分页
+
+get_invoice 按交易单号核查，默认展示前20行，最多50行；summary覆盖该单号全部行，next_offset不为空表示还有下一页。get_customer_summary按公开客户编号统计。summarize_period按起日包含、止日不包含统计。get_dataset_info说明来源与边界。所有查询为只读，不能更新订单；本地核查页的查询由规则执行，没有调用语言模型。
+来源：https://archive.ics.uci.edu/dataset/352/online+retail
+署名：Chen, D. (2015). Online Retail [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33
+许可：https://creativecommons.org/licenses/by/4.0/
+原文件SHA-256：43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d
+说明：本项目依据公开数据和本地统计编写的中文解释，并非商家原始制度。

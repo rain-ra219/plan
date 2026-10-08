@@ -27,6 +27,7 @@ def add_text_model(conn, profile_id="model_text_test", name="测试回答模型"
 
 
 def test_chat_persists_messages_and_sources(temp_db, monkeypatch):
+    monkeypatch.setattr(service, "route_question", lambda *a: {"route": "knowledge"})
     prompts = []
     monkeypatch.setattr(
         service,
@@ -72,6 +73,7 @@ def test_chat_without_sources_returns_grounded_message(temp_db, monkeypatch):
 
 
 def test_chat_uses_selected_model_profile(temp_db, monkeypatch):
+    monkeypatch.setattr(service, "route_question", lambda *a: {"route": "knowledge"})
     captured = {}
     monkeypatch.setattr(
         service,
@@ -179,7 +181,7 @@ def test_chat_combines_authorized_read_only_mcp_result_with_rag(temp_db, monkeyp
     prompts = []
     responses = iter(
         [
-            '{"toolName":"get_order","arguments":{"customer":"张三"}}',
+            '{"route":"hybrid","serverId":"mcp_erp","toolName":"get_order","arguments":{"customer":"张三"}}',
             "张三最近订单签收5天，仍在7天售后期限内。[1][2]",
         ]
     )

@@ -2849,6 +2849,8 @@ tbody tr:hover td {
 
 .public-chat-main {
   display: grid;
+  /* Keep optional notices from shifting messages and the composer into other rows. */
+  grid-template-areas: "header" "notice" "messages" "composer";
   grid-template-rows: 64px auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
@@ -2856,6 +2858,7 @@ tbody tr:hover td {
 }
 
 .public-chat-topbar {
+  grid-area: header;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2909,6 +2912,7 @@ tbody tr:hover td {
 }
 
 .public-notice {
+  grid-area: notice;
   display: flex;
   min-height: 38px;
   align-items: center;
@@ -2930,6 +2934,7 @@ tbody tr:hover td {
 }
 
 .public-chat-content {
+  grid-area: messages;
   min-height: 0;
   overflow-y: auto;
 }
@@ -3146,6 +3151,7 @@ tbody tr:hover td {
 }
 
 .public-composer-wrap {
+  grid-area: composer;
   padding: 10px max(24px, calc((100% - 840px) / 2)) 16px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 28%);
 }

@@ -1,0 +1,368 @@
+{
+  "url": "http://127.0.0.1:3000/chat",
+  "before": {
+    "elements": [
+      {
+        "bottom": 884,
+        "clientHeight": 884,
+        "display": "grid",
+        "gridRow": "auto",
+        "gridRows": "64px 820px 0px 0px",
+        "height": 884,
+        "scrollHeight": 972,
+        "selector": ".public-chat-main",
+        "top": 0
+      },
+      {
+        "bottom": 64,
+        "clientHeight": 63,
+        "display": "flex",
+        "gridRow": "auto",
+        "gridRows": "none",
+        "height": 64,
+        "scrollHeight": 63,
+        "selector": ".public-chat-topbar",
+        "top": 0
+      },
+      {
+        "present": false,
+        "selector": ".public-notice"
+      },
+      {
+        "bottom": 884,
+        "clientHeight": 820,
+        "display": "block",
+        "gridRow": "auto",
+        "gridRows": "none",
+        "height": 820,
+        "scrollHeight": 1159,
+        "selector": ".public-chat-content",
+        "top": 64
+      },
+      {
+        "bottom": 910,
+        "clientHeight": 26,
+        "display": "block",
+        "gridRow": "auto",
+        "gridRows": "none",
+        "height": 26,
+        "scrollHeight": 88,
+        "selector": ".public-composer-wrap",
+        "top": 884
+      },
+      {
+        "bottom": 940,
+        "clientHeight": 34,
+        "display": "block",
+        "gridRow": "auto",
+        "gridRows": "none",
+        "height": 34.140625,
+        "scrollHeight": 34,
+        "selector": ".public-composer textarea",
+        "top": 905.859375
+      }
+    ],
+    "viewport": {
+      "height": 884,
+      "width": 1254
+    }
+  },
+  "checks": [
+    {
+      "label": "empty_conversation",
+      "elements": [
+        {
+          "bottom": 884,
+          "clientHeight": 884,
+          "disabled": false,
+          "display": "grid",
+          "gridRow": "auto",
+          "gridRows": "64px 0px 716px 104px",
+          "height": 884,
+          "scrollHeight": 884,
+          "selector": ".public-chat-main",
+          "top": 0
+        },
+        {
+          "bottom": 64,
+          "clientHeight": 63,
+          "disabled": false,
+          "display": "flex",
+          "gridRow": "header",
+          "gridRows": "none",
+          "height": 64,
+          "scrollHeight": 63,
+          "selector": ".public-chat-topbar",
+          "top": 0
+        },
+        {
+          "present": false,
+          "selector": ".public-notice"
+        },
+        {
+          "bottom": 780,
+          "clientHeight": 716,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "messages",
+          "gridRows": "none",
+          "height": 716,
+          "scrollHeight": 716,
+          "selector": ".public-chat-content",
+          "top": 64
+        },
+        {
+          "bottom": 884,
+          "clientHeight": 104,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "composer",
+          "gridRows": "none",
+          "height": 104,
+          "scrollHeight": 104,
+          "selector": ".public-composer-wrap",
+          "top": 780
+        },
+        {
+          "bottom": 836,
+          "clientHeight": 34,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "auto",
+          "gridRows": "none",
+          "height": 34.140625,
+          "scrollHeight": 34,
+          "selector": ".public-composer textarea",
+          "top": 801.859375
+        }
+      ],
+      "viewport": {
+        "height": 884,
+        "width": 1254
+      },
+      "passed": true
+    },
+    {
+      "label": "long_answer_no_notice",
+      "elements": [
+        {
+          "bottom": 884,
+          "clientHeight": 884,
+          "disabled": false,
+          "display": "grid",
+          "gridRow": "auto",
+          "gridRows": "64px 0px 716px 104px",
+          "height": 884,
+          "scrollHeight": 884,
+          "selector": ".public-chat-main",
+          "top": 0
+        },
+        {
+          "bottom": 64,
+          "clientHeight": 63,
+          "disabled": false,
+          "display": "flex",
+          "gridRow": "header",
+          "gridRows": "none",
+          "height": 64,
+          "scrollHeight": 63,
+          "selector": ".public-chat-topbar",
+          "top": 0
+        },
+        {
+          "present": false,
+          "selector": ".public-notice"
+        },
+        {
+          "bottom": 780,
+          "clientHeight": 716,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "messages",
+          "gridRows": "none",
+          "height": 716,
+          "scrollHeight": 1159,
+          "selector": ".public-chat-content",
+          "top": 64
+        },
+        {
+          "bottom": 884,
+          "clientHeight": 104,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "composer",
+          "gridRows": "none",
+          "height": 104,
+          "scrollHeight": 104,
+          "selector": ".public-composer-wrap",
+          "top": 780
+        },
+        {
+          "bottom": 836,
+          "clientHeight": 34,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "auto",
+          "gridRows": "none",
+          "height": 34.140625,
+          "scrollHeight": 34,
+          "selector": ".public-composer textarea",
+          "top": 801.859375
+        }
+      ],
+      "viewport": {
+        "height": 884,
+        "width": 1254
+      },
+      "passed": true
+    },
+    {
+      "label": "answer_pending",
+      "elements": [
+        {
+          "bottom": 884,
+          "clientHeight": 884,
+          "disabled": false,
+          "display": "grid",
+          "gridRow": "auto",
+          "gridRows": "64px 0px 716px 104px",
+          "height": 884,
+          "scrollHeight": 884,
+          "selector": ".public-chat-main",
+          "top": 0
+        },
+        {
+          "bottom": 64,
+          "clientHeight": 63,
+          "disabled": false,
+          "display": "flex",
+          "gridRow": "header",
+          "gridRows": "none",
+          "height": 64,
+          "scrollHeight": 63,
+          "selector": ".public-chat-topbar",
+          "top": 0
+        },
+        {
+          "present": false,
+          "selector": ".public-notice"
+        },
+        {
+          "bottom": 780,
+          "clientHeight": 716,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "messages",
+          "gridRows": "none",
+          "height": 716,
+          "scrollHeight": 1041,
+          "selector": ".public-chat-content",
+          "top": 64
+        },
+        {
+          "bottom": 884,
+          "clientHeight": 104,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "composer",
+          "gridRows": "none",
+          "height": 104,
+          "scrollHeight": 104,
+          "selector": ".public-composer-wrap",
+          "top": 780
+        },
+        {
+          "bottom": 836,
+          "clientHeight": 34,
+          "disabled": true,
+          "display": "block",
+          "gridRow": "auto",
+          "gridRows": "none",
+          "height": 34.140625,
+          "scrollHeight": 34,
+          "selector": ".public-composer textarea",
+          "top": 801.859375
+        }
+      ],
+      "viewport": {
+        "height": 884,
+        "width": 1254
+      },
+      "passed": true
+    },
+    {
+      "label": "answer_completed",
+      "elements": [
+        {
+          "bottom": 884,
+          "clientHeight": 884,
+          "disabled": false,
+          "display": "grid",
+          "gridRow": "auto",
+          "gridRows": "64px 0px 716px 104px",
+          "height": 884,
+          "scrollHeight": 884,
+          "selector": ".public-chat-main",
+          "top": 0
+        },
+        {
+          "bottom": 64,
+          "clientHeight": 63,
+          "disabled": false,
+          "display": "flex",
+          "gridRow": "header",
+          "gridRows": "none",
+          "height": 64,
+          "scrollHeight": 63,
+          "selector": ".public-chat-topbar",
+          "top": 0
+        },
+        {
+          "present": false,
+          "selector": ".public-notice"
+        },
+        {
+          "bottom": 780,
+          "clientHeight": 716,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "messages",
+          "gridRows": "none",
+          "height": 716,
+          "scrollHeight": 1159,
+          "selector": ".public-chat-content",
+          "top": 64
+        },
+        {
+          "bottom": 884,
+          "clientHeight": 104,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "composer",
+          "gridRows": "none",
+          "height": 104,
+          "scrollHeight": 104,
+          "selector": ".public-composer-wrap",
+          "top": 780
+        },
+        {
+          "bottom": 836,
+          "clientHeight": 34,
+          "disabled": false,
+          "display": "block",
+          "gridRow": "auto",
+          "gridRows": "none",
+          "height": 34.140625,
+          "scrollHeight": 34,
+          "selector": ".public-composer textarea",
+          "top": 801.859375
+        }
+      ],
+      "viewport": {
+        "height": 884,
+        "width": 1254
+      },
+      "passed": true
+    }
+  ]
+}

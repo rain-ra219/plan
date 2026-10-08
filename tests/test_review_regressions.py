@@ -1,7 +1,6 @@
 """Regression coverage for the October resume-project review. Synthetic data only."""
 from __future__ import annotations
 
-import json
 import sys
 import urllib.request
 from pathlib import Path
@@ -99,7 +98,7 @@ def test_mcp_is_error_is_not_logged_as_success(isolated, monkeypatch):
     with db.get_conn() as conn:
         now = db.now_iso()
         conn.execute("INSERT INTO mcp_servers (id, name, transport, endpoint_url, enabled, status, created_at, updated_at) VALUES ('review_erp', 'Review ERP', 'http', 'http://invalid.example/mcp', 1, 'healthy', ?, ?)", (now, now))
-        sources = mcp_tools.collect_mcp_sources(conn, "Order?", [], {}, [tool], lambda *a, **k: json.dumps({"toolName": "get_order", "arguments": {}}))
+        sources = mcp_tools.collect_mcp_sources(conn, [tool], decision={"route": "tool", "serverId": "review_erp", "toolName": "get_order", "arguments": {}}, question="Order?")
         log = conn.execute("SELECT status FROM mcp_call_logs ORDER BY id DESC LIMIT 1").fetchone()
         observed = {"log_status": log["status"], "source_status": sources[0]["status"] if sources else None}
     assert observed["log_status"] == "failed" and observed["source_status"] != "success", observed

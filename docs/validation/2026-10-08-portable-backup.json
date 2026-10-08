@@ -1,0 +1,33 @@
+{
+  "created_at": "2026-10-08T02:41:44.359669+00:00",
+  "scope": "synthetic isolated cold-volume restore",
+  "projects": [
+    "plan-dr-18dcb506ed-source",
+    "plan-dr-18dcb506ed-restored"
+  ],
+  "checks": {
+    "source_restarted_after_export": true,
+    "sqlite_integrity": true,
+    "active_version_and_chunks": true,
+    "knowledge_file": true,
+    "uploads": true,
+    "qdrant_payload": true,
+    "synthetic_environment": true
+  },
+  "passed": true,
+  "base_commit": "70f98313edad1a302076e6f02e3adda4a588690c",
+  "script_sha256": {
+    "verify_portable_backup.py": "6812beeaa764e68bb6e3020aac64e8b4afc78200a8d9bd4fac0d54c3c7d3ce56",
+    "export-portable-backup.ps1": "b6efd20e573406e4b48f7950d3210768921d41dd52d035a22589d46951d603ec",
+    "import-portable-backup.ps1": "0d12a3ff5667715b9d368ab029436ef0750e41149046174cb09947591a4cb930"
+  },
+  "images": {
+    "plan-backend:latest": "sha256:0e87646ef1c4be7c250730b82f7445f7b6c19018f98e6acf0cf786fffa19c8e7",
+    "qdrant/qdrant:v1.15.5": "sha256:0fb8897412abc81d1c0430a899b9a81eb8328aa634e7242d1bc804c1fe8fe863"
+  },
+  "export_seconds": 32.55,
+  "backup_sha256": "db0c7b9c5fdc778197ebafc1f6a0bf1ed376144d8f0d47b0ae925c3673b9c533",
+  "restore_and_verify_seconds": 41.574,
+  "cleanup_passed": true,
+  "scratch": "C:\\Users\\sslg\\AppData\\Local\\Temp\\plan-backup-check-ii4rt8e9"
+}

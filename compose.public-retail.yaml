@@ -1,0 +1,43 @@
+# Opt-in public-data integration. The source database must already exist.
+# Set PUBLIC_RETAIL_DB_PATH to a persistent absolute path on a cloud server.
+# docker compose -f compose.yaml -f compose.public-retail.yaml up -d --build --no-deps public-retail backend frontend
+services:
+  public-retail:
+    build:
+      context: .
+      dockerfile: public_retail/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    volumes:
+      - type: bind
+        source: ${PUBLIC_RETAIL_DB_PATH:-./test_outputs/public-retail/retail.sqlite3}
+        target: /data/retail.sqlite3
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [public_retail]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18011/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  backend:
+    environment:
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,backend,frontend},erp-mcp,qdrant,public-retail
+      no_proxy: ${NO_PROXY:-localhost,127.0.0.1,backend,frontend},erp-mcp,qdrant,public-retail
+    networks: [default, public_retail]
+    depends_on:
+      public-retail:
+        condition: service_healthy
+
+networks:
+  public_retail:
+    internal: true

@@ -276,8 +276,8 @@ export default function PublicChatPage() {
             <section className="chat-welcome">
               <div className="welcome-icon"><Sparkles size={23} /></div>
               <p className="eyebrow">KNOWLEDGE ASSISTANT</p>
-              <h1>今天想从知识库中了解什么？</h1>
-              <p className="welcome-subtitle">我会严格依据已有资料回答，并为关键结论标注引用来源。</p>
+              <h1>今天想查询什么？</h1>
+              <p className="welcome-subtitle">我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。</p>
               <div className="suggestion-grid">
                 {suggestions.map((item) => <button onClick={() => send(item)} disabled={!access?.hasKnowledgeBaseAccess || !access.modelConfigured} key={item}><span>{item}</span><Send size={14} /></button>)}
               </div>
@@ -309,7 +309,7 @@ export default function PublicChatPage() {
               {pendingQuestion ? (
                 <>
                   <article className="public-message user pending"><div className="message-identity"><UserRound size={16} /></div><div className="message-content"><div className="message-label">{user?.username || "我"}</div><p>{pendingQuestion}</p></div></article>
-                  <article className="public-message assistant pending"><div className="message-identity"><Sparkles size={16} /></div><div className="message-content"><div className="message-label">Plan AI</div><div className="thinking-line"><span /><span /><span />正在检索知识并组织回答</div></div></article>
+                  <article className="public-message assistant pending"><div className="message-identity"><Sparkles size={16} /></div><div className="message-content"><div className="message-label">Plan AI</div><div className="thinking-line"><span /><span /><span />正在分析问题并查询相关信息</div></div></article>
                 </>
               ) : null}
               <div ref={endRef} />

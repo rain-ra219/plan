@@ -36,10 +36,10 @@ jobs:
         run: python scripts/evaluate_rag.py --split test
 
       - name: Check backend for unused or undefined code
-        run: python -m ruff check backend tests scripts --select F
+        run: python -m ruff check backend tests scripts public_retail --select F
 
       - name: Compile backend
-        run: python -m compileall -q backend
+        run: python -m compileall -q backend public_retail
 
   frontend-checks:
     runs-on: ubuntu-latest

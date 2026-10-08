@@ -1,0 +1,38 @@
+{
+  "cases": 12,
+  "predictions": 12,
+  "retrieval_scored_cases": 12,
+  "recall_at_5": 0.958333,
+  "mrr_at_5": 0.958333,
+  "permission_violations": 0,
+  "tool_exact_match": null,
+  "refusal_decision_accuracy": null,
+  "citation_id_validity": null,
+  "citation_support_rate": null,
+  "answer_factual_accuracy": null,
+  "latency_p50_ms": 0.172,
+  "latency_p95_ms": 1.504,
+  "failures": [
+    {
+      "id": "public-rag-014",
+      "reason": "evidence_miss",
+      "expected": [
+        "cancellation",
+        "limits"
+      ],
+      "retrieved": [
+        "cancellation",
+        "money",
+        "schema",
+        "time",
+        "quality"
+      ]
+    }
+  ],
+  "notes": "引用编号有效不等于事实受到来源支持；事实/引用支持需要人工审核。缺失预测不计入质量分母，必须同时报告覆盖数。",
+  "mode": "offline_lexical_baseline",
+  "split": "test",
+  "dataset_sha256": "64951791633159c02e7e771d41c4eba24cb81a61e8ff49aeb7e1715a94b7348f",
+  "corpus_sha256": "ea251c81049c34943bfee93c58e1df8a21b65f34daadc324770bf4bb0231245a",
+  "model": "not_called"
+}

@@ -1,0 +1,11 @@
+{
+  "created_at": "2026-10-08T04:39:34.517Z",
+  "mode": "actual_next_rewrite_proxy_delayed_local_upstream",
+  "model": "not_called",
+  "next_version": "15.5.27",
+  "delay_ms": 31000,
+  "configured_timeout_ms": 180000,
+  "elapsed_ms": 31800,
+  "status": 200,
+  "passed": true
+}

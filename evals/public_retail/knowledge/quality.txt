@@ -1,0 +1,8 @@
+异常与重复
+
+逐行实测：5268 行与前面记录的八个规范化字段完全重复，1454 行缺少描述，10624 行数量为负，2515 行单价为零，2 行单价为负。重复按所有八字段完全相同计算，保留原行，不擅自认定为错误交易。以上是对固定原文件的本地分析，不是供应方新增标签。
+来源：https://archive.ics.uci.edu/dataset/352/online+retail
+署名：Chen, D. (2015). Online Retail [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33
+许可：https://creativecommons.org/licenses/by/4.0/
+原文件SHA-256：43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d
+说明：本项目依据公开数据和本地统计编写的中文解释，并非商家原始制度。

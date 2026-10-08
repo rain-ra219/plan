@@ -1,0 +1,43 @@
+{
+  "dataset": "UCI Online Retail",
+  "data_kind": "real_public_historical_transactions",
+  "source_url": "https://archive.ics.uci.edu/dataset/352/online+retail",
+  "download_url": "https://archive.ics.uci.edu/static/public/352/online%2Bretail.zip",
+  "attribution": "Chen, D. (2015). Online Retail [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "source_zip_sha256": "f5385cbb54bbebf7196389109c6b0621faab0c304e3702548165e71c84aede8b",
+  "source_xlsx_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+  "prepared_at": "2026-10-08T03:02:44.694428+00:00",
+  "source_rows": 541909,
+  "imported_rows": 541909,
+  "rejected_rows": [],
+  "profile": {
+    "row_count": 541909,
+    "invoice_count": 25900,
+    "customer_count": 4372,
+    "country_count": 38,
+    "first_record_at": "2010-12-01T08:26:00",
+    "last_record_at": "2011-12-09T12:50:00",
+    "missing_customer_rows": 135080,
+    "missing_description_rows": 1454,
+    "negative_quantity_rows": 10624,
+    "zero_price_rows": 2515,
+    "negative_price_rows": 2,
+    "cancellation_rows": 9288,
+    "duplicate_rows_retained": 5268
+  },
+  "transformations": [
+    "Original row numbers retained; first data row is Excel row 2",
+    "IDs normalized to strings; blank customer stays null",
+    "Prices stored as exact integer millionths of GBP; no float sums",
+    "No deduplication, cancellation deletion or missing-customer imputation"
+  ],
+  "limitations": [
+    "Historical snapshot, not live ERP",
+    "No delivery, refund completion, inventory or policy fields",
+    "Cancellation marker does not prove completed refund; negative quantity has other possible causes",
+    "Signed line value is not certified revenue, profit or paid amount",
+    "Questions are authored by this project, not collected from employees"
+  ]
+}

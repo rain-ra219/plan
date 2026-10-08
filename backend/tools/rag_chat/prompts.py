@@ -1,7 +1,7 @@
 import json
 import re
 
-PROMPT_VERSION = "grounded-v2"
+PROMPT_VERSION = "grounded-v3"
 
 SYSTEM_PROMPT = """你是企业业务助手。请严格根据提供的知识库资料和已授权业务工具结果回答。
 如果资料不足，明确说明没有足够信息，不要编造。
@@ -11,13 +11,19 @@ SYSTEM_PROMPT = """你是企业业务助手。请严格根据提供的知识库�
 业务工具要求补充信息时，只向用户询问缺失信息，不得假设参数。"""
 
 
-def build_prompt(question: str, history: list[dict[str, str]], sources: list[dict[str, object]]) -> str:
+def build_prompt(question: str, history: list[dict[str, str]], sources: list[dict[str, object]],
+                 *, knowledge_unavailable: bool = False) -> str:
     history_text = json.dumps(bounded_history(history), ensure_ascii=False)
     source_text = json.dumps([{**item, "citation": index} for index, item in enumerate(sources, 1)], ensure_ascii=False)
+    execution_note = (
+        "系统执行状态：本题需要的知识库依据未取得。只回答工具可核实的数据，明确说明不能完成依赖文档规则的判断，不可用通用知识补齐。\n"
+        if knowledge_unavailable else ""
+    )
     return (
         f"最近对话：\n{history_text or '无'}\n\n"
         f"参考资料：\n{source_text}\n\n"
         f"本次问题：{question}\n\n"
+        f"{execution_note}"
         "请回答本次问题，并在对应结论后标注资料编号。"
     )
 

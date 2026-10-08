@@ -1,0 +1,2 @@
+# Optional importer only; the application and read-only MCP server do not need it.
+openpyxl==3.1.5

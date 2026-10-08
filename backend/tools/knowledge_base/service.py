@@ -17,6 +17,7 @@ from .model_clients import embed_texts, embedding_signature, rerank_documents
 from .parsers import parse_document
 from .schema import ensure_schema
 from .vector_store import (
+    VectorStoreError,
     delete_collection,
     delete_document_points,
     ensure_collection,
@@ -362,13 +363,13 @@ def search_knowledge(
         return []
     check_embedding_compatibility(conn, knowledge_base_id)
     vectors = embed_texts(conn, [clean_query])
-    matches = search_chunks(
+    matches = search_active_chunks(
+        conn,
         qdrant_base_url(get_module_config(conn)),
         knowledge_base["vector_collection"],
         knowledge_base_id,
         vectors[0],
         limit=retrieve_limit,
-        active_versions=active_document_versions(conn, knowledge_base_id),
     )
     return filter_relevant(rerank_documents(conn, clean_query, matches, top_n=top_n))
 
@@ -410,19 +411,40 @@ def search_knowledge_bases(
     base_url = qdrant_base_url(get_module_config(conn))
     matches: list[dict[str, Any]] = []
     for row in searchable:
-        rows_for_base = search_chunks(
+        rows_for_base = search_active_chunks(
+            conn,
             base_url,
             row["vector_collection"],
             row["id"],
             vector,
             limit=retrieve_limit,
-            active_versions=active_document_versions(conn, row["id"]),
         )
         matches.extend(
             {**match, "knowledge_base_name": row["name"]}
             for match in rows_for_base
         )
     return filter_relevant(rerank_documents(conn, clean_query, matches, top_n=top_n))
+
+
+def search_active_chunks(
+    conn: Any,
+    base_url: str,
+    collection: str,
+    knowledge_base_id: str,
+    vector: list[float],
+    *,
+    limit: int,
+) -> list[dict[str, Any]]:
+    # A writer may publish a new generation and remove old points while this
+    # reader is waiting on Qdrant. Recheck even nonempty results: another
+    # document might still match while the replaced document disappears.
+    for _ in range(3):
+        versions = active_document_versions(conn, knowledge_base_id)
+        matches = search_chunks(base_url, collection, knowledge_base_id, vector,
+                                limit=limit, active_versions=versions)
+        if active_document_versions(conn, knowledge_base_id) == versions:
+            return matches
+    raise VectorStoreError("知识库索引正在连续更新，请稍后重试")
 
 
 def check_embedding_compatibility(conn: Any, knowledge_base_id: str) -> None:

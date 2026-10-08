@@ -1,0 +1,42 @@
+{
+  "created_at": "2026-10-08T07:04:14.154Z",
+  "code_commit": "857e0d67960f22e01e591c524f82d2c8b8737437",
+  "authentication": "Existing administrator session; user signed in manually",
+  "scope": "Two requests through the public website, followed by reload and reopening the persisted conversation",
+  "checks": [
+    {
+      "answer_present": true,
+      "grid_rows": "64px 0px 716px 104px",
+      "phase": "invoice_complete",
+      "textarea_bottom": 836,
+      "textarea_enabled": true,
+      "textarea_top": 801.859375,
+      "textarea_visible": true,
+      "url": "https://console.rainsolo.cn/chat",
+      "viewport_height": 884
+    },
+    {
+      "answer_present": true,
+      "grid_rows": "64px 0px 716px 104px",
+      "phase": "followup_complete",
+      "textarea_bottom": 836,
+      "textarea_enabled": true,
+      "textarea_top": 801.859375,
+      "textarea_visible": true,
+      "url": "https://console.rainsolo.cn/chat",
+      "viewport_height": 884
+    },
+    {
+      "answer_present": true,
+      "followup_present": true,
+      "grid_rows": "64px 0px 716px 104px",
+      "phase": "reload_and_reopen",
+      "textarea_bottom": 836,
+      "textarea_enabled": true,
+      "textarea_top": 801.859375,
+      "textarea_visible": true,
+      "url": "https://console.rainsolo.cn/chat",
+      "viewport_height": 884
+    }
+  ]
+}

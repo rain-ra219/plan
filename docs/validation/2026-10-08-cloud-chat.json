@@ -1,0 +1,558 @@
+{
+  "created_at": "2026-10-08T06:50:26.781121+00:00",
+  "code_commit": "857e0d67960f22e01e591c524f82d2c8b8737437",
+  "mode": "cloud application service with real configured models and private-network MCP; not browser-authenticated HTTP",
+  "limitations": "Five hand-picked smoke cases; no overall accuracy, latency, load, or enterprise adoption claims.",
+  "results": [
+    {
+      "case": "invoice",
+      "question": "查询公开历史发票 536365 的商品明细和总金额，并告诉我数据是否能够确认退款完成。",
+      "title": "云端验证 · 发票536365",
+      "session_id": "chat_f7dc70ba5f63",
+      "message_id": "msg_025ea4b98e48",
+      "answer": "### 发票 536365 商品明细 [1]\n\n| 商品代码 | 描述 | 数量 | 单价(GBP) | 行金额(GBP) |\n|---|---:|---:|---:|---:|\n| 85123A | WHITE HANGING HEART T-LIGHT HOLDER | 6 | 2.55 | 15.30 |\n| 71053 | WHITE METAL LANTERN | 6 | 3.39 | 20.34 |\n| 84406B | CREAM CUPID HEARTS COAT HANGER | 8 | 2.75 | 22.00 |\n| 84029G | KNITTED UNION FLAG HOT WATER BOTTLE | 6 | 3.39 | 20.34 |\n| 84029E | RED WOOLLY HOTTIE WHITE HEART. | 6 | 3.39 | 20.34 |\n| 22752 | SET 7 BABUSHKA NESTING BOXES | 2 | 7.65 | 15.30 |\n| 21730 | GLASS STAR FROSTED T-LIGHT HOLDER | 6 | 4.25 | 25.50 |\n\n### 总金额\n\n139.12 GBP [1]\n\n### 是否能确认退款完成\n\n无法确认。该发票记录中所有明细均为非取消行（`is_cancellation = 0`），且资料中明确 `refund_completion` 为不可用字段，没有退款完成信息 [1]。",
+      "model": "deepseek-v4-pro",
+      "checks": {
+        "route": true,
+        "tool": true,
+        "key_values": true,
+        "retrieval": true,
+        "citations": true
+      },
+      "passed": true,
+      "trace": {
+        "id": "trace_77908bd4fb3643b79a186f95f2c35a5c",
+        "started_at": "2026-10-08T14:50:26+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1099,
+              "completion_tokens": 554,
+              "total_tokens": 1653
+            }
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1371,
+              "completion_tokens": 1090,
+              "total_tokens": 2461
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 6925.98,
+          "tool_call": 11.18,
+          "answer": 14166.19
+        },
+        "routing": {
+          "route": "tool",
+          "resumed": false,
+          "tool_name": "get_invoice",
+          "server_id": "mcp_5dd7c06b1d"
+        },
+        "tool": {
+          "server_id": "mcp_5dd7c06b1d",
+          "name": "get_invoice",
+          "status": "success",
+          "duration_ms": 10
+        },
+        "retrieval_status": "skipped",
+        "evidence": [],
+        "prompt_bytes": 3613,
+        "citation_check": {
+          "cited": [
+            1
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 21109.98
+      },
+      "sources": [
+        {
+          "filename": "MCP · 公开历史交易 · UCI Online Retail · 核查历史交易单",
+          "source_type": "mcp",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "case": "customer",
+      "question": "查询公开历史客户 17850 的记录行数、不同交易单号数、取消标记行数和带符号金额。",
+      "title": "云端验证 · 客户17850",
+      "session_id": "chat_8846d1d12426",
+      "message_id": "msg_977dff42bb77",
+      "answer": "根据公开历史交易汇总资料[1]：\n\n- 记录行数：312\n- 不同交易单号数（invoice_count）：35\n- 取消标记行数：15\n- 带符号金额：5288.63 GBP\n\n资料说明：金额为逐行 Quantity × UnitPrice 的带符号求和，保留重复、取消、缺失客户和异常价格[1]。",
+      "model": "deepseek-v4-pro",
+      "checks": {
+        "route": true,
+        "tool": true,
+        "key_values": true,
+        "retrieval": true,
+        "citations": true
+      },
+      "passed": true,
+      "trace": {
+        "id": "trace_27358c95672b44e4b757621bb0d995e0",
+        "started_at": "2026-10-08T14:50:47+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1102,
+              "completion_tokens": 283,
+              "total_tokens": 1385
+            }
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 686,
+              "completion_tokens": 245,
+              "total_tokens": 931
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 4283.99,
+          "tool_call": 13.93,
+          "answer": 4001.19
+        },
+        "routing": {
+          "route": "tool",
+          "resumed": false,
+          "tool_name": "get_customer_summary",
+          "server_id": "mcp_5dd7c06b1d"
+        },
+        "tool": {
+          "server_id": "mcp_5dd7c06b1d",
+          "name": "get_customer_summary",
+          "status": "success",
+          "duration_ms": 13
+        },
+        "retrieval_status": "skipped",
+        "evidence": [],
+        "prompt_bytes": 1590,
+        "citation_check": {
+          "cited": [
+            1
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 8304.2
+      },
+      "sources": [
+        {
+          "filename": "MCP · 公开历史交易 · UCI Online Retail · 汇总公开客户编号的交易",
+          "source_type": "mcp",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "case": "period",
+      "question": "汇总公开历史交易2011年11月的记录行数、不同交易单号数、取消标记行数和带符号金额，注明币种和日期范围。",
+      "title": "云端验证 · 2011年11月",
+      "session_id": "chat_17f5a6985630",
+      "message_id": "msg_206bc96c916d",
+      "answer": "根据公开历史交易 UCI Online Retail 的汇总资料[1]：\n\n- 日期范围：2011-11-01 至 2011-12-01（含 2011 年 11 月，不含 12 月）[1]\n- 记录行数：84,711 行[1]\n- 不同交易单号数：3,462 个[1]\n- 取消标记行数：1,076 行[1]\n- 带符号金额：1,461,756.25 GBP[1]\n- 币种：GBP[1]",
+      "model": "deepseek-v4-pro",
+      "checks": {
+        "route": true,
+        "tool": true,
+        "key_values": true,
+        "retrieval": true,
+        "citations": true
+      },
+      "passed": true,
+      "trace": {
+        "id": "trace_d3bd9be37e57416b858ffca8dc11b45a",
+        "started_at": "2026-10-08T14:50:56+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1110,
+              "completion_tokens": 693,
+              "total_tokens": 1803
+            }
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 686,
+              "completion_tokens": 631,
+              "total_tokens": 1317
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 10046.9,
+          "tool_call": 113.75,
+          "answer": 8051.22
+        },
+        "routing": {
+          "route": "tool",
+          "resumed": false,
+          "tool_name": "summarize_period",
+          "server_id": "mcp_5dd7c06b1d"
+        },
+        "tool": {
+          "server_id": "mcp_5dd7c06b1d",
+          "name": "summarize_period",
+          "status": "success",
+          "duration_ms": 113
+        },
+        "retrieval_status": "skipped",
+        "evidence": [],
+        "prompt_bytes": 1585,
+        "citation_check": {
+          "cited": [
+            1
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 18216.1
+      },
+      "sources": [
+        {
+          "filename": "MCP · 公开历史交易 · UCI Online Retail · 汇总历史期间记录",
+          "source_type": "mcp",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "case": "knowledge",
+      "question": "根据公司的财务管理制度，上海出差的住宿费每天报销上限是多少？",
+      "title": "云端验证 · 报销制度",
+      "session_id": "chat_2ff30d714bc5",
+      "message_id": "msg_da42993ea9ab",
+      "answer": "根据公司的财务管理制度，上海属于一线城市，出差住宿费每天报销上限为 **500元**[1]。",
+      "model": "deepseek-v4-pro",
+      "checks": {
+        "route": true,
+        "tool": true,
+        "key_values": true,
+        "retrieval": true,
+        "citations": true
+      },
+      "passed": true,
+      "trace": {
+        "id": "trace_5273e12fd6e24b5daf8899455fe8aaef",
+        "started_at": "2026-10-08T14:51:14+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1091,
+              "completion_tokens": 339,
+              "total_tokens": 1430
+            }
+          },
+          {
+            "model": "BAAI/bge-m3",
+            "usage": {
+              "prompt_tokens": 20,
+              "completion_tokens": 0,
+              "total_tokens": 20
+            }
+          },
+          {
+            "model": "BAAI/bge-reranker-v2-m3",
+            "usage": {}
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 2567,
+              "completion_tokens": 139,
+              "total_tokens": 2706
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 6176.9,
+          "retrieval": 1192.56,
+          "answer": 3343.15
+        },
+        "routing": {
+          "route": "knowledge",
+          "resumed": false,
+          "tool_name": "",
+          "server_id": ""
+        },
+        "retrieval_status": "success",
+        "query_rewritten": false,
+        "evidence": [
+          {
+            "document_id": "doc_2e19d1f82011",
+            "chunk_index": 0,
+            "vector_score": 0.6485941,
+            "rerank_score": 0.9405279159545898
+          },
+          {
+            "document_id": "doc_2e19d1f82011",
+            "chunk_index": 1,
+            "vector_score": 0.59184504,
+            "rerank_score": 0.13429762423038483
+          },
+          {
+            "document_id": "doc_d6fae1a36b12",
+            "chunk_index": 1,
+            "vector_score": 0.4631631,
+            "rerank_score": 0.005196248181164265
+          },
+          {
+            "document_id": "doc_7fe6f896d99c",
+            "chunk_index": 0,
+            "vector_score": 0.46920288,
+            "rerank_score": 0.0041128951124846935
+          },
+          {
+            "document_id": "doc_7fe6f896d99c",
+            "chunk_index": 2,
+            "vector_score": 0.54143715,
+            "rerank_score": 0.002945956774055958
+          }
+        ],
+        "prompt_bytes": 9235,
+        "citation_check": {
+          "cited": [
+            1
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 10721.18
+      },
+      "sources": [
+        {
+          "filename": "财务管理制度.docx",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "财务管理制度.docx",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "2026年第一季度财务报表.pdf",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "员工手册.docx",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "员工手册.docx",
+          "source_type": "knowledge",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "case": "hybrid",
+      "question": "查询公开历史发票536365的总金额，并结合知识库说明取消标记为什么不能证明退款完成。",
+      "title": "云端验证 · 交易加规则",
+      "session_id": "chat_2640ca87118a",
+      "message_id": "msg_55073df98612",
+      "answer": "发票 536365 的总金额为 **139.12 英镑（GBP）**，按每行 `Quantity × UnitPrice` 带符号求和得到[6]。\n\n取消标记不能证明退款完成，原因是：`InvoiceNo` 以 C/c 开头或负数量只能说明存在“取消/冲销”记录，不代表退款已实际完成；数据中也没有退款完成时间、可靠的原单关联字段可用于把取消记录精确匹配回原交易，因此无法仅凭取消标记或负数量推断“已经退款”[1][2]。本单 7 行均非取消行，因此也不存在可据此判断退款完成的取消记录[6]。",
+      "model": "deepseek-v4-pro",
+      "checks": {
+        "route": true,
+        "tool": true,
+        "key_values": true,
+        "retrieval": true,
+        "citations": true
+      },
+      "passed": true,
+      "trace": {
+        "id": "trace_751ff1ed4b664687bc319961fb51ca7d",
+        "started_at": "2026-10-08T14:51:25+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1097,
+              "completion_tokens": 286,
+              "total_tokens": 1383
+            }
+          },
+          {
+            "model": "BAAI/bge-m3",
+            "usage": {
+              "prompt_tokens": 29,
+              "completion_tokens": 0,
+              "total_tokens": 29
+            }
+          },
+          {
+            "model": "BAAI/bge-reranker-v2-m3",
+            "usage": {}
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 3051,
+              "completion_tokens": 749,
+              "total_tokens": 3800
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 4609.05,
+          "tool_call": 7.34,
+          "retrieval": 1026.85,
+          "answer": 12798.48
+        },
+        "routing": {
+          "route": "hybrid",
+          "resumed": false,
+          "tool_name": "get_invoice",
+          "server_id": "mcp_5dd7c06b1d"
+        },
+        "tool": {
+          "server_id": "mcp_5dd7c06b1d",
+          "name": "get_invoice",
+          "status": "success",
+          "duration_ms": 6
+        },
+        "retrieval_status": "success",
+        "query_rewritten": false,
+        "evidence": [
+          {
+            "document_id": "doc_23f564f0a401",
+            "chunk_index": 0,
+            "index_version": 772966763958977741,
+            "vector_score": 0.69560784,
+            "rerank_score": 0.9694163799285889
+          },
+          {
+            "document_id": "doc_0b941fcd8996",
+            "chunk_index": 0,
+            "index_version": 475969111498417362,
+            "vector_score": 0.6235148,
+            "rerank_score": 0.17286519706249237
+          },
+          {
+            "document_id": "doc_d34136795be7",
+            "chunk_index": 0,
+            "index_version": 351651073086391522,
+            "vector_score": 0.5539479,
+            "rerank_score": 0.05824008956551552
+          },
+          {
+            "document_id": "doc_4d6ca173398c",
+            "chunk_index": 0,
+            "index_version": 659768284837463288,
+            "vector_score": 0.52508223,
+            "rerank_score": 0.01040559820830822
+          },
+          {
+            "document_id": "doc_6d823fc7b6a0",
+            "chunk_index": 0,
+            "index_version": 153850780164326528,
+            "vector_score": 0.5325612,
+            "rerank_score": 0.004176996182650328
+          }
+        ],
+        "prompt_bytes": 9290,
+        "citation_check": {
+          "cited": [
+            1,
+            2,
+            6
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 18447.5
+      },
+      "sources": [
+        {
+          "filename": "cancellation.txt",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "limits.txt",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "money.txt",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "tools.txt",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "schema.txt",
+          "source_type": "knowledge",
+          "status": "ready"
+        },
+        {
+          "filename": "MCP · 公开历史交易 · UCI Online Retail · 核查历史交易单",
+          "source_type": "mcp",
+          "status": "success"
+        }
+      ]
+    }
+  ]
+}

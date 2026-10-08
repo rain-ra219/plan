@@ -1,0 +1,312 @@
+{
+  "created_at": "2026-10-08T06:59:11.611873+00:00",
+  "release_commit": "857e0d67960f22e01e591c524f82d2c8b8737437",
+  "public_url": "https://console.rainsolo.cn/chat",
+  "database": {
+    "path": "/opt/apps/plan-data/public-retail/retail.sqlite3",
+    "sha256": "6af724b242e9a2d2b627d4303c0036fcbc05e54b845589ca42f03e791e5d84bd",
+    "bytes": 135327744,
+    "integrity_check": "ok",
+    "rows": 541909,
+    "invoices": 25900,
+    "known_customers": 4372
+  },
+  "existing_data_preservation": {
+    "users": {
+      "before": 3,
+      "after": 3,
+      "missing_existing_rows": 0
+    },
+    "knowledge_bases": {
+      "before": 3,
+      "after": 4,
+      "missing_existing_rows": 0
+    },
+    "knowledge_documents": {
+      "before": 9,
+      "after": 18,
+      "missing_existing_rows": 0
+    },
+    "chat_sessions": {
+      "before": 6,
+      "after": 12,
+      "missing_existing_rows": 0
+    },
+    "chat_messages": {
+      "before": 24,
+      "after": 38,
+      "missing_existing_rows": 0
+    }
+  },
+  "public_documents": [
+    {
+      "status": "ready",
+      "count": 9
+    }
+  ],
+  "mcp_tools": [
+    {
+      "tool_name": "get_customer_summary",
+      "allowed_roles_json": "[\"admin\"]",
+      "chat_enabled": 1,
+      "read_only": 1
+    },
+    {
+      "tool_name": "get_dataset_info",
+      "allowed_roles_json": "[\"admin\"]",
+      "chat_enabled": 1,
+      "read_only": 1
+    },
+    {
+      "tool_name": "get_invoice",
+      "allowed_roles_json": "[\"admin\"]",
+      "chat_enabled": 1,
+      "read_only": 1
+    },
+    {
+      "tool_name": "summarize_period",
+      "allowed_roles_json": "[\"admin\"]",
+      "chat_enabled": 1,
+      "read_only": 1
+    }
+  ],
+  "containers": [
+    {
+      "name": "/plan-public-retail-1",
+      "status": "running",
+      "health": "healthy",
+      "image": "sha256:883b1e09bce937860407cfb67a5c2f5b79a7ab3f172da137ff6d0ea747ef16b9",
+      "user": "65534:65534",
+      "root_readonly": true,
+      "port_bindings": {},
+      "mounts": [
+        {
+          "source": "/opt/apps/plan-data/public-retail/retail.sqlite3",
+          "target": "/data/retail.sqlite3",
+          "read_write": false
+        }
+      ]
+    },
+    {
+      "name": "/plan-backend-1",
+      "status": "running",
+      "health": "healthy",
+      "image": "sha256:e6d962e2b4ca3ba43dea7a734b8433cbb3908e57e41cf2bc6393f7d600048a40"
+    },
+    {
+      "name": "/plan-frontend-1",
+      "status": "running",
+      "health": null,
+      "image": "sha256:7a38f384465159af559c175b66bd3bbc1d0d56b5980155ffee4f0b475bfcfec9"
+    }
+  ],
+  "network_internal": true,
+  "host_http": [
+    {
+      "url": "http://127.0.0.1:8000/api/health",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8080/login",
+      "status": 200
+    }
+  ],
+  "backup_directory": "/opt/backups/plan-public-retail-20261008T063014Z",
+  "backup_files": [
+    {
+      "name": "code-and-env.tar.gz",
+      "bytes": 527615
+    },
+    {
+      "name": "demo_operations_knowledge.snapshot",
+      "bytes": 374272
+    },
+    {
+      "name": "demo_product_knowledge.snapshot",
+      "bytes": 161280
+    },
+    {
+      "name": "demo_service_knowledge.snapshot",
+      "bytes": 218624
+    },
+    {
+      "name": "manifest.json",
+      "bytes": 1378
+    },
+    {
+      "name": "plan_backend_storage.tar.gz",
+      "bytes": 280813
+    },
+    {
+      "name": "plan_backend_uploads.tar.gz",
+      "bytes": 7044
+    },
+    {
+      "name": "platform-at-switch.sqlite3",
+      "bytes": 23183360
+    },
+    {
+      "name": "platform-at-switch.sqlite3-shm",
+      "bytes": 32768
+    },
+    {
+      "name": "platform-at-switch.sqlite3-wal",
+      "bytes": 0
+    },
+    {
+      "name": "platform.sqlite3",
+      "bytes": 23183360
+    },
+    {
+      "name": "public-retail-setup.json",
+      "bytes": 1047
+    }
+  ],
+  "browser_session_title": "云端网页验收 · 发票与追问",
+  "browser_session_id": "chat_a6da737b7287",
+  "browser_messages": [
+    {
+      "message_id": "msg_b65c477ffd9f",
+      "answer": "根据资料[1]，公开历史发票 **536365** 的商品明细如下：\n\n| 商品编码 | 描述 | 数量 | 单价（GBP） | 行金额（GBP） |\n|---|---|---|---|---|\n| 85123A | WHITE HANGING HEART T-LIGHT HOLDER | 6 | 2.55 | 15.30 |\n| 71053 | WHITE METAL LANTERN | 6 | 3.39 | 20.34 |\n| 84406B | CREAM CUPID HEARTS COAT HANGER | 8 | 2.75 | 22.00 |\n| 84029G | KNITTED UNION FLAG HOT WATER BOTTLE | 6 | 3.39 | 20.34 |\n| 84029E | RED WOOLLY HOTTIE WHITE HEART. | 6 | 3.39 | 20.34 |\n| 22752 | SET 7 BABUSHKA NESTING BOXES | 2 | 7.65 | 15.30 |\n| 21730 | GLASS STAR FROSTED T-LIGHT HOLDER | 6 | 4.25 | 25.50 |\n\n总金额：**139.12 GBP**。[1]\n\n关于退款完成：**不能确认**。资料[1]显示该发票取消行数为 0，但这仅表示没有取消行；数据源不可用字段中包含 `refund_completion`，因此没有退款完成信息，无法确认退款是否已完成。[1]",
+      "model": "deepseek-v4-pro",
+      "trace": {
+        "id": "trace_7b41c042ab484c84a9696ad129c922ec",
+        "started_at": "2026-10-08T14:52:43+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1099,
+              "completion_tokens": 419,
+              "total_tokens": 1518
+            }
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1371,
+              "completion_tokens": 1124,
+              "total_tokens": 2495
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 6944.27,
+          "tool_call": 10.27,
+          "answer": 14690.62
+        },
+        "routing": {
+          "route": "tool",
+          "resumed": false,
+          "tool_name": "get_invoice",
+          "server_id": "mcp_5dd7c06b1d"
+        },
+        "tool": {
+          "server_id": "mcp_5dd7c06b1d",
+          "name": "get_invoice",
+          "status": "success",
+          "duration_ms": 9
+        },
+        "retrieval_status": "skipped",
+        "evidence": [],
+        "prompt_bytes": 3613,
+        "citation_check": {
+          "cited": [
+            1
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 21651.75
+      }
+    },
+    {
+      "message_id": "msg_7e415e903fa1",
+      "answer": "139.12 GBP[1]",
+      "model": "deepseek-v4-pro",
+      "trace": {
+        "id": "trace_412efd3a29534175b1c0747891c47f66",
+        "started_at": "2026-10-08T14:54:06+08:00",
+        "status": "success",
+        "prompt_version": "grounded-v3",
+        "router_version": "sources-v2",
+        "knowledge_base_ids": [
+          "kb_ecf86767faa0",
+          "demo_kb_operations",
+          "demo_kb_service",
+          "demo_kb_product"
+        ],
+        "model_calls": [
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1486,
+              "completion_tokens": 1136,
+              "total_tokens": 2622
+            }
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "usage": {
+              "prompt_tokens": 1759,
+              "completion_tokens": 113,
+              "total_tokens": 1872
+            }
+          }
+        ],
+        "stages_ms": {
+          "routing": 17020.59,
+          "tool_call": 10.3,
+          "answer": 2697.15
+        },
+        "routing": {
+          "route": "tool",
+          "resumed": false,
+          "tool_name": "get_invoice",
+          "server_id": "mcp_5dd7c06b1d"
+        },
+        "tool": {
+          "server_id": "mcp_5dd7c06b1d",
+          "name": "get_invoice",
+          "status": "success",
+          "duration_ms": 9
+        },
+        "retrieval_status": "skipped",
+        "evidence": [],
+        "prompt_bytes": 4637,
+        "citation_check": {
+          "cited": [
+            1
+          ],
+          "invalid": [],
+          "has_citations": true
+        },
+        "total_ms": 19734.76
+      }
+    }
+  ],
+  "checks": {
+    "database_hash_matches": true,
+    "database_integrity": true,
+    "database_counts": true,
+    "existing_rows_preserved": true,
+    "public_documents_ready": true,
+    "private_network": true,
+    "mcp_readonly_and_unpublished": true,
+    "services_running": true,
+    "backend_mcp_healthy": true,
+    "local_http_healthy": true,
+    "four_admin_readonly_tools": true,
+    "browser_two_answers_with_tool": true
+  },
+  "passed": true
+}

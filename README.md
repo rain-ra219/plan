@@ -18,6 +18,7 @@
 - [本地主平台查询公开交易：入口、演示问题与启动方法](docs/local-public-retail-guide.md)
 - [先路由再查询：RAG / MCP 分支、补参恢复与本地实测](docs/route-first-validation-2026-10-08.md)
 - [云端 MCP 数据迁移：持久目录、私有网络与更新方法](docs/cloud-public-retail-guide.md)
+- [云端发布验收：公网问答、数据迁移及146项发布测试](docs/cloud-release-2026-10-08.md)
 - [评测样本、词法基线与真实结果格式](evals/README.md)
 
 ## 当前能力与边界

@@ -64,6 +64,9 @@ def recover_expired_tasks(conn: Any) -> int:
                 locked_at=NULL, run_after=NULL, updated_at=?, error_message=?, ended_at=?
             WHERE id=? AND status='running'
         """, (status, current, message, None if retry else current, row["id"]))
+        if row['workflow_run_id']:
+            conn.execute("""UPDATE workflow_runs SET status='failed',ended_at=?,error_message=?
+                WHERE id=? AND status='running'""", (current, message, row['workflow_run_id']))
         if row["source"] == "knowledge":
             document_id = from_json(row["payload_json"], {}).get("document_id", "")
             conn.execute("""UPDATE knowledge_documents SET status = CASE
@@ -84,6 +87,14 @@ def assert_current_lease(conn: Any) -> None:
         WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""",
         (*lease, now_iso())).fetchone():
         raise LeaseLostError("任务租约已失效，拒绝提交旧 worker 的结果")
+
+
+def bind_current_workflow_run(conn: Any, run_id: str) -> None:
+    """Bind before external work so interrupted runs can be reconciled with the queue."""
+    lease = _current_lease.get()
+    if lease:
+        assert_task_owner(conn, *lease)
+        conn.execute('UPDATE task_queue SET workflow_run_id=? WHERE id=?', (run_id, lease[0]))
 
 
 @contextmanager
@@ -225,7 +236,7 @@ def complete_task(
         UPDATE task_queue
         SET status = ?,
             output_summary = ?,
-            workflow_run_id = ?,
+            workflow_run_id = COALESCE(?, workflow_run_id),
             error_message = ?,
             ended_at = ?,
             updated_at = ?
@@ -242,6 +253,9 @@ def complete_task(
         ),
     )
     row = conn.execute("SELECT * FROM task_queue WHERE id = ?", (task_id,)).fetchone()
+    if row['workflow_run_id']:
+        conn.execute("""UPDATE workflow_runs SET status=?,ended_at=?,error_message=?
+            WHERE id=? AND status='running'""", (status, current, error_message, row['workflow_run_id']))
     return task_queue_dict(row)
 
 

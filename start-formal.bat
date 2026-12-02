@@ -18,6 +18,8 @@ if errorlevel 1 (
 )
 
 echo.
+powershell -NoProfile -File "%~dp0scripts\start-qianfan.ps1"
+if errorlevel 1 echo Plan AI is running. Check the local Qianfan startup message above.
 echo Started. Opening browser...
 start "" "http://127.0.0.1:3000"
 echo.

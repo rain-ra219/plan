@@ -8,7 +8,23 @@ export function apiHeaders(init?: RequestInit): Headers {
   return headers;
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+export function apiErrorMessage(body: unknown, status: number): string {
+  const detail = body && typeof body === "object" && "detail" in body ? body.detail : null;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const fields: Record<string, string> = { url: "商品链接", label: "商品备注", name: "名称", price: "价格", reference_price: "参考价", currency: "币种", note: "核对说明", sku_note: "规格条件", competitor_ids: "商品选择", app_key_env: "App Key 变量名", app_secret_env: "App Secret 变量名", session_env: "Session 变量名" };
+    const messages = detail.slice(0, 5).map(item => {
+      if (!item || typeof item.msg !== "string") return "";
+      const path = Array.isArray(item.loc) ? item.loc.filter((part: unknown) => typeof part === "string" && !["body", "query", "path"].includes(part as string)) : [];
+      const field = path.at(-1);
+      return `${field ? `${fields[field] || field}：` : ""}${item.msg.replace(/^Value error, /, "")}`;
+    }).filter(Boolean);
+    if (messages.length) return messages.join("；");
+  }
+  return `请求失败（HTTP ${status}）`;
+}
+
+export async function api<T>(path: string, init?: RequestInit, options: { waitForJob?: boolean } = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: "include",
@@ -20,11 +36,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       window.location.assign(`/login?next=${encodeURIComponent(next)}`);
     }
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail ?? `Request failed: ${res.status}`);
+    throw new Error(apiErrorMessage(body, res.status));
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json();
-  if (res.status === 202 && typeof data.job_id === "string" && data.poll_url === `/api/task-queue/${data.job_id}`) {
+  if (options.waitForJob !== false && res.status === 202 && typeof data.job_id === "string" && data.poll_url === `/api/task-queue/${data.job_id}`) {
     const deadline = Date.now() + 30 * 60 * 1000;
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 1500));

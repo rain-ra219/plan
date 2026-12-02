@@ -24,6 +24,13 @@ from .routers.mcp import router as mcp_router
 from .routers.model_profiles import router as model_profiles_router
 from .routers.modules import router as modules_router
 from .routers.product import router as product_router
+from .routers.commerce import router as commerce_router
+from .routers.commerce_operations import router as commerce_operations_router
+from .routers.migration import router as migration_router
+from .routers.customer_service import router as customer_service_router
+from .routers.personal_shop import router as personal_shop_router
+from .routers.personal_shop_assets import router as personal_shop_assets_router
+from .routers.acquisition import router as acquisition_router
 from .routers.queue import router as queue_router
 from .routers.workflows import router as workflows_router
 from .routers.xhs import router as xhs_router
@@ -122,6 +129,13 @@ app.include_router(model_profiles_router)
 app.include_router(feishu_router)
 app.include_router(mcp_router)
 app.include_router(product_router)
+app.include_router(commerce_router)
+app.include_router(commerce_operations_router)
+app.include_router(customer_service_router)
+app.include_router(migration_router)
+app.include_router(personal_shop_router)
+app.include_router(personal_shop_assets_router)
+app.include_router(acquisition_router)
 app.include_router(intake_router)
 app.include_router(workflows_router)
 app.include_router(logs_router)

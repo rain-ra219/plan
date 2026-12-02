@@ -20,6 +20,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../lib/api";
+import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
 
@@ -156,7 +157,9 @@ export default function PublicChatPage() {
       if (version !== requestVersion.current) return;
       setSessionId(result.session.id);
       setMessages((current) => [...current, result.user_message, result.assistant_message]);
-      await loadSessions();
+      await refreshAfterChatSuccess(loadSessions, (message) => {
+        if (version === requestVersion.current) setNotice(message);
+      });
     } catch (error) {
       if (version !== requestVersion.current) return;
       setNotice(error instanceof Error ? error.message : "回答生成失败");

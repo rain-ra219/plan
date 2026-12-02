@@ -16,7 +16,7 @@ test_outputs
 backend/data
 backend/storage
 frontend/node_modules
-frontend/.next
+frontend/.next*
 node_modules
 .env*
 **/.env*

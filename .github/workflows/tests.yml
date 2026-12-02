@@ -62,6 +62,10 @@ jobs:
         run: npm run typecheck
         working-directory: frontend
 
+      - name: Test frontend API behavior
+        run: npm test
+        working-directory: frontend
+
       - name: Audit frontend production dependencies
         run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
         working-directory: frontend

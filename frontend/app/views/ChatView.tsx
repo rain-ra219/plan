@@ -1,6 +1,7 @@
 import { BookOpen, Loader2, MessageSquarePlus, Send, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
 
@@ -123,7 +124,9 @@ export function ChatView({ setNotice, readOnly = false }: { setNotice: (value: s
       setSessionId(result.session.id);
       setMessages((current) => [...current, result.user_message, result.assistant_message]);
       setContent("");
-      await loadNavigation();
+      await refreshAfterChatSuccess(loadNavigation, (message) => {
+        if (version === requestVersion.current) setNotice(message);
+      });
     } catch (error) {
       if (version !== requestVersion.current) return;
       setNotice(error instanceof Error ? error.message : "模型回复失败");

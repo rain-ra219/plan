@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-13",
+  "scope": "Browser acceptance of local acquisition workbench using synthetic data",
+  "frontend_url": "http://127.0.0.1:3112/admin?view=acquisition",
+  "backend_port": 18120,
+  "data_scope": "test_outputs/acquisition-local; synthetic persistent preview only",
+  "checks": [
+    "Created a synthetic content record",
+    "Edited the saved draft title successfully",
+    "Completed a separate human review",
+    "Registered a synthetic example.com publication URL without external publishing",
+    "Registered a synthetic active inquiry with explicit source confirmation and evidence",
+    "Ran offline rules analysis and confirmed human fields remained unchanged",
+    "Explicitly adopted suggested summary and priority",
+    "Saved human validity evidence, owner and planned follow-up time",
+    "Appended a synthetic follow-up without sending a customer message",
+    "Registered a synthetic won outcome with unique manual reference and cleared follow-up time",
+    "Observed matching inquiry, valid and confirmed-source result counts on the review page",
+    "Observed synthetic data banner and disabled model-analysis action"
+  ],
+  "observed_metrics": {
+    "leads_total": 4,
+    "valid_total": 1,
+    "valid_rate": 0.25,
+    "won_total": 1,
+    "confirmed_source_won": 1,
+    "unknown_source_won": 0
+  },
+  "screenshot": "docs/assets/acquisition/workbench-2026-11-13.jpg",
+  "screenshot_sha256": "09b82eb62f8e7b9e86338ea0c6175ef3999eeaff319583d9477cde1a2b1cc6db",
+  "limitations": [
+    "All customer, content and result data are synthetic",
+    "No real model call, platform publication, customer messaging or deployment",
+    "Desktop browser acceptance; no separate mobile device acceptance"
+  ],
+  "result": "passed"
+}

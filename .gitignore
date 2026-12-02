@@ -1,6 +1,9 @@
 .venv/
 node_modules/
 .next/
+.next-personal-shop/
+.next-personal-shop-build/
+.next*/
 *.tsbuildinfo
 dist/
 build/

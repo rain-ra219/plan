@@ -4,6 +4,7 @@ import json
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from typing import Any
 from app.telemetry import record_usage
 from app.secrets import resolve_secret
@@ -11,6 +12,25 @@ from app.secrets import resolve_secret
 
 class ModelProviderError(RuntimeError):
     pass
+
+
+def _request_origin(url: str) -> tuple[str, str, int]:
+    try:
+        parts = urlsplit(url)
+        if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+            raise ValueError
+        port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+        return parts.scheme.lower(), parts.hostname.lower(), port
+    except ValueError:
+        raise ModelProviderError("模型 API 地址必须为无内嵌凭据的 HTTP(S) URL") from None
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _request_origin(req.full_url) != _request_origin(newurl):
+            # A redirect must not forward credentials or request data to another service.
+            raise ModelProviderError("模型 API 重定向到其他服务，已拒绝；请核对配置的 API 地址")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def generate_text(
@@ -62,6 +82,7 @@ def describe_images(images: list[str], question: str, config: dict[str, str] | N
 
 
 def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mode: str) -> bytes:
+    _request_origin(endpoint_url)
     request = urllib.request.Request(
         endpoint_url,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -74,7 +95,7 @@ def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mod
     )
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with urllib.request.build_opener(_SameOriginRedirect()).open(request, timeout=120) as response:
             return response.read()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")

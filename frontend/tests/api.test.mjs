@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import ts from "typescript";
+
+const source = readFileSync(new URL("../app/lib/api.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
+const { api, apiErrorMessage } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+
+test("validation errors explain the field without exposing rejected values", () => {
+  const result = apiErrorMessage({ detail: [{ loc: ["body", "app_secret_env"], msg: "Value error, 请填写变量名称", input: "private-secret", ctx: { error: "private-secret" } }] }, 422);
+  assert.equal(result, "App Secret 变量名：请填写变量名称");
+  assert.equal(apiErrorMessage({ detail: "已有任务执行中" }, 409), "已有任务执行中");
+  assert.equal(apiErrorMessage({ detail: {} }, 500), "请求失败（HTTP 500）");
+});
+
+test("commerce can return accepted jobs immediately without starting an invisible poll", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  const job = { job_id: "q1", poll_url: "/api/task-queue/q1", status: "pending" };
+  globalThis.fetch = async () => { calls++; return new Response(JSON.stringify(job), { status: 202 }); };
+  try {
+    assert.deepEqual(await api("/api/commerce/prices/capture", { method: "POST" }, { waitForJob: false }), job);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = original; }
+});
+
+test("existing callers still wait for their job result", async () => {
+  const originalFetch = globalThis.fetch, originalTimer = globalThis.setTimeout;
+  const paths = [];
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  globalThis.fetch = async url => {
+    paths.push(url);
+    return paths.length === 1
+      ? new Response(JSON.stringify({ job_id: "q2", poll_url: "/api/task-queue/q2" }), { status: 202 })
+      : new Response(JSON.stringify({ status: "success", output: { captured: 1 } }));
+  };
+  try {
+    assert.deepEqual(await api("/api/workflow"), { captured: 1 });
+    assert.deepEqual(paths, ["/api/workflow", "/api/task-queue/q2"]);
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimer; }
+});

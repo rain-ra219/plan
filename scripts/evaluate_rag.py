@@ -43,7 +43,29 @@ def lexical_predictions(cases: list[dict], corpus: list[dict]) -> list[dict]:
     return predictions
 
 
+def validate_prediction(prediction: dict) -> None:
+    if not isinstance(prediction, dict) or not isinstance(prediction.get("id"), str) or not prediction["id"].strip():
+        raise ValueError("每条预测必须是包含非空字符串 id 的对象")
+    case_id = prediction["id"]
+    for field in ("retrieved_ids", "citations"):
+        if field in prediction and (
+            not isinstance(prediction[field], list)
+            or any(not isinstance(value, str) or not value.strip() for value in prediction[field])
+        ):
+            raise ValueError(f"预测 {case_id} 的 {field} 必须是字符串列表；未测量时请省略该字段")
+    if "refused" in prediction and not isinstance(prediction["refused"], bool):
+        raise ValueError(f"预测 {case_id} 的 refused 必须是 JSON 布尔值；未测量时请省略该字段")
+    if "latency_ms" in prediction:
+        latency = prediction["latency_ms"]
+        if isinstance(latency, bool) or not isinstance(latency, (int, float)) or not math.isfinite(latency) or latency < 0:
+            raise ValueError(f"预测 {case_id} 的 latency_ms 必须是有限的非负数值")
+    if "tool" in prediction and prediction["tool"] is not None and not isinstance(prediction["tool"], dict):
+        raise ValueError(f"预测 {case_id} 的 tool 必须是对象或 null；未测量时请省略该字段")
+
+
 def evaluate(cases: list[dict], predictions: list[dict], corpus: list[dict]) -> dict:
+    for prediction in predictions:
+        validate_prediction(prediction)
     by_id = {item["id"]: item for item in predictions}
     if len(by_id) != len(predictions):
         raise ValueError("预测结果包含重复 id")
@@ -73,7 +95,7 @@ def evaluate(cases: list[dict], predictions: list[dict], corpus: list[dict]) -> 
         if "tool" in prediction:
             tool_checks.append(prediction["tool"] == case["expected_tool"])
         if "refused" in prediction:
-            refusal_checks.append(bool(prediction["refused"]) == case["should_refuse"])
+            refusal_checks.append(prediction["refused"] == case["should_refuse"])
         if "citations" in prediction:
             citation_checks.extend(key in retrieved for key in prediction["citations"])
 
@@ -85,7 +107,11 @@ def evaluate(cases: list[dict], predictions: list[dict], corpus: list[dict]) -> 
             return None
         return round(sorted(latencies)[max(0, math.ceil(len(latencies) * p) - 1)], 3)
 
-    return {"cases": len(cases), "predictions": len(by_id), "retrieval_scored_cases": len(recalls),
+    return {"cases": len(cases), "predictions": len(by_id),
+            "prediction_coverage": round(len(by_id) / len(cases), 6) if cases else None,
+            "retrieval_scored_cases": len(recalls), "tool_scored_cases": len(tool_checks),
+            "refusal_scored_cases": len(refusal_checks), "citation_scored_count": len(citation_checks),
+            "latency_scored_cases": len(latencies),
             "recall_at_5": mean(recalls), "mrr_at_5": mean(reciprocal),
             "permission_violations": permission_violations, "tool_exact_match": mean(tool_checks),
             "refusal_decision_accuracy": mean(refusal_checks), "citation_id_validity": mean(citation_checks),

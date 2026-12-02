@@ -1,0 +1,174 @@
+{
+  "date": "2026-11-13",
+  "scope": "Next.js production security patch for acquisition cloud release",
+  "previous_next_version": "15.5.27",
+  "target_next_version": "15.5.29",
+  "advisories": [
+    "GHSA-2464-fhr4-w9xw",
+    "GHSA-p3m5-59mp-jv5r"
+  ],
+  "installation": {
+    "initial_install": {
+      "command": "npm install --save-exact next@15.5.29 --registry=https://registry.npmjs.org",
+      "exit_code": 1,
+      "summary": "First quiet attempt terminated after prolonged waiting. Verbose retry identified EBUSY for the SWC native module held by the current local preview."
+    },
+    "verbose_retry": {
+      "exit_code": 1,
+      "summary": "EBUSY copying next-swc.win32-x64-msvc.node; resolved by stopping only current port 3112 preview PID 28652 and its direct child PID 38552."
+    },
+    "lock_generation": {
+      "command": "npm install --save-exact next@15.5.29 --registry=https://registry.npmjs.org --package-lock-only",
+      "exit_code": 0,
+      "summary": "Exact dependency and lock generated; automatic audit 0 vulnerabilities."
+    },
+    "ci": {
+      "command": "npm ci --registry=https://registry.npmjs.org",
+      "exit_code": 0,
+      "summary": "130 packages added, 131 packages audited, 0 vulnerabilities."
+    }
+  },
+  "checks": [
+    {
+      "name": "production_audit",
+      "command": [
+        "C:\\Program Files\\nodejs\\npm.cmd",
+        "audit",
+        "--omit=dev",
+        "--json",
+        "--registry=https://registry.npmjs.org"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 1.782,
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependency_counts": {
+        "prod": 116,
+        "dev": 4,
+        "optional": 39,
+        "peer": 3,
+        "peerOptional": 0,
+        "total": 161
+      }
+    },
+    {
+      "name": "unit_tests",
+      "command": [
+        "C:\\Program Files\\nodejs\\npm.cmd",
+        "test"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 0.703,
+      "summary": [
+        "ℹ tests 13",
+        "ℹ pass 13",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "C:\\Program Files\\nodejs\\npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 1.569,
+      "summary": []
+    },
+    {
+      "name": "production_build",
+      "command": [
+        "C:\\Program Files\\nodejs\\npm.cmd",
+        "run",
+        "build"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 23.518,
+      "summary": [
+        "▲ Next.js 15.5.29",
+        "✓ Compiled successfully in 4.4s",
+        "Linting and checking validity of types ...",
+        "Generating static pages (0/8) ...",
+        "Generating static pages (2/8)",
+        "Generating static pages (4/8)",
+        "Generating static pages (6/8)",
+        "✓ Generating static pages (8/8)",
+        "Route (app)                                 Size  First Load JS",
+        "○  (Static)  prerendered as static content"
+      ]
+    }
+  ],
+  "generated_configuration_changes": {},
+  "source_sha256": {
+    "frontend/app/admin/page.tsx": "27a76f28b356192f13699e7585565f6421710552945bf5426439894268af0194",
+    "frontend/app/admin/users/page.tsx": "51e1b6c7651f057083094471a78fa8396b26040925511347acff213c2a01a55e",
+    "frontend/app/chat/page.tsx": "f02b7f1be5e256a80cd6420586de613caf5e52a4774a6a6a9861d72ddfb95585",
+    "frontend/app/components/AdminConsole.tsx": "1e85a0ce5f27acc77176c3e6125f476bf6cc3366ab4e2c2d1e64381a71ed9c72",
+    "frontend/app/components/ChatContent.tsx": "e3179bb2eef1e9e8335ef5e23a10491dc4edaa4b91dfe32288253668f5b9f655",
+    "frontend/app/components/EmptyLine.tsx": "4b43db36a48dea4b059f1025fc7945b736fa12c8c1adb18dce734b2a8cd24ec0",
+    "frontend/app/components/KnowledgeChunkModal.tsx": "333039154abf395484fd2dab9c5c4d359828bce9dfbbf9e887948f4d326e2acf",
+    "frontend/app/components/KnowledgeChunkSettings.tsx": "9f48adbfb6b71bcaf1d5b36adf933fb63dd0544d132b2450a03087b9806538ef",
+    "frontend/app/components/ModelProfilesPanel.tsx": "ed3bb19ed2545aa611aec23142618ebba167181e170789591a5661d06af7800f",
+    "frontend/app/components/StatusBadge.tsx": "bf19fb44626f48000036141990d837be3163fe2d74c4fe26e12513a43ab55a7d",
+    "frontend/app/globals.css": "1a9c9e61b40ff83d26226713b975577ebfdb4a61acaaa95f35e4c177a91b7a2e",
+    "frontend/app/layout.tsx": "2f318d7b9a1d4628069b17fd1d50cd8c092702ea2a7d9e25abe8962aeae0cbcf",
+    "frontend/app/lib/acquisition.ts": "a53442ef67d8d7065b42e246222d1b12597654ba7f02ead32b2ac95b7eb3449f",
+    "frontend/app/lib/api.ts": "10b992342c18c73c46d670c02145552fff47529bffdb7096a60f000bcc4893fd",
+    "frontend/app/lib/chatNavigation.ts": "42b612925b39adf5eafb5cb922883159febc663ddf8fd91cfe8b6d47846781c6",
+    "frontend/app/lib/format.ts": "9067ed2be4c827d5d75ca73a55cf151b9eb4be996de9312bc5a82a528681a692",
+    "frontend/app/lib/personalShop.ts": "f12c0c51e9284de45204ff3d27c98741b10b2b9c2b3224238be2abdf34649325",
+    "frontend/app/login/page.tsx": "d7ceccc1c53e517245c4e79377a6f54e2263546d10779860653cbe2063af8452",
+    "frontend/app/page.tsx": "551a1a140fde709680631cf30b38e7b414134edecea04ed0e4b710127e6a25e2",
+    "frontend/app/views/acquisition.css": "602cef1ae55f66135831111e03cea8feca193b9eda289edf9153891853bb25dc",
+    "frontend/app/views/AcquisitionView.tsx": "b359d3614dbd77f886fcc3269ab7f75595652191c85f464b270e754dc3cfba0b",
+    "frontend/app/views/ChatView.tsx": "ba53755b876c5eb78d59cceb64003e2621aad4bac3517c6d7ae9deb6e5ce511e",
+    "frontend/app/views/CommerceOperationsView.tsx": "fa037e843854cbc75686f8f6fad0b9d3032c81acff0daeb3a483cd8bc9b13c79",
+    "frontend/app/views/CommerceView.tsx": "35117e2800cd6f95f0b60dfe5c3b06384f7ef76f998d3f9f568f0334d546f6bc",
+    "frontend/app/views/ConfigView.tsx": "bef47b494a3f5f9e67c85c21d4a499c91272e5ffdc4a21cdf90f375da692d8fa",
+    "frontend/app/views/DashboardView.tsx": "38e3e74ea12a5d714ff1170d19fd7b5e50951584c0f4a3bfd13de16e307d1f42",
+    "frontend/app/views/DataView.tsx": "8652f0ca8298a087756182ea7ccc8f211083f87ca1bf5e5487b41ba2b0c7a59e",
+    "frontend/app/views/IntakeListenerView.tsx": "0df3d77b396d3e5a413458fb254e368941b8c28e6fe62fee4f5901aa3e3db394",
+    "frontend/app/views/KnowledgeView.tsx": "9c114eeb576af9cc7883725b56381ed9a15c1687bea17c933b332fb1ee44920e",
+    "frontend/app/views/MainImageView.tsx": "a052cc5b8761c0477b71ed88a47ce4513d2abcef7d0207dbd1b0c8148f7c3963",
+    "frontend/app/views/McpView.tsx": "a2488d4a87c61f12005952621256311ebc5b7a97bc375bd81514ad4a9a4b1577",
+    "frontend/app/views/ModulesView.tsx": "f5d040a273f1d9796c6a9e68c5cb01cc4d4428eaf70d902614bd8fbf0f7896ac",
+    "frontend/app/views/personal-shop.css": "33997c9fb3d45f36ca70dc0fbe057fe793bbcd87e5ace997b9096a1359414a47",
+    "frontend/app/views/PersonalShopView.tsx": "5f6d6ebcc8ac41c7cbcb8e6a7fc907ee4d529518bd367550383dc252d6bc1938",
+    "frontend/app/views/RunsView.tsx": "685003d442513cfe28c0ccd4f7a42df16de61e375002138a855c9dc6ac27535c",
+    "frontend/app/views/SupportView.tsx": "14057251185c90bb38c4803932942843dec8c6141212182cb21f20b713c0881b",
+    "frontend/app/views/UploadView.tsx": "a879d3f99a6aeacda4695751139ad540a821f88bea2c252ff64033adfd274f04",
+    "frontend/app/views/UserManagementView.tsx": "68a7c60c676a4380b8f86621d17419604a32b2668bef527b8c430c5184ee3b0d",
+    "frontend/app/views/XhsWeeklyReportView.tsx": "5bdc8cd9e907c340638a2d591df5d0c828f74da7e22e570c6ddcfa17e8603690",
+    "frontend/Dockerfile": "e419fbe5005b34feb19921054b348948d8241d57941095a9293cfdd2b057ac46",
+    "frontend/middleware.ts": "8018412a7612610852a42113290fcb7ccff14c9703009bd9f099cfe4af28d20c",
+    "frontend/next.config.mjs": "80c98160c05da968edf08099bc25be1569141c7646f42d1a662b69ec7e3f4faf",
+    "frontend/package-lock.json": "610aae54ddfa5d4f59bc98c8e5e3242643daf10e6506772d126a50240a6029e8",
+    "frontend/package.json": "b11271c4759f5f7fe241a0507cac81ed76146d4fe8b6a6b2ff62a4d74aed09de",
+    "frontend/public/.gitkeep": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "frontend/public/templates/lead-import-template.csv": "151ab87e2febfcd429fbf08297426620f4b88cf6777b6c28d92ed00f517343d4",
+    "frontend/tests/acquisition.test.mjs": "0bc773126f806f94c9ac8a7f915cf6fa09ad0b0a2d2c22e488b158ee57591eb7",
+    "frontend/tests/api.test.mjs": "6e945f0fe5d54029cfe2f4bc5599629e2bde8ae1fb97a544f57d8a6d21e6bff1",
+    "frontend/tests/chatNavigation.test.mjs": "6ab6e3ea822a5f11818081fb9e5a4c7616b07a66c4c763b212d351aba3b64dc2"
+  },
+  "source_file_count": 49,
+  "source_changed_during_checks": [],
+  "changed_from_previous_validation": [
+    "frontend/package-lock.json",
+    "frontend/package.json"
+  ],
+  "declared_next_version": "15.5.29",
+  "locked_next_version": "15.5.29",
+  "installed_next_version": "15.5.29",
+  "standalone_server_present": true,
+  "node_version": "v24.12.0",
+  "completed_at_utc": "2026-11-13T11:46:17.161952+00:00",
+  "status": "passed"
+}

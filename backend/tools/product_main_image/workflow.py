@@ -9,6 +9,7 @@ from typing import Any
 from app import database as db
 from app.capability_registry import call_capability, capability_module_id
 from app.database import from_json, get_model_profile_config, now_iso, row_to_dict, to_json
+from app.task_queue import LeaseLostError, assert_current_lease, bind_current_workflow_run
 
 
 WORKFLOW_ID = "product-main-image"
@@ -23,6 +24,13 @@ REFERENCE_STYLE_QUERY = (
     "质感、空间层次、主体与环境关系、是否有文字以及文字和主体的位置关系。"
     "不要把参考图里的产品当成要生成的产品，控制在 300 字以内。"
 )
+
+
+def begin_owned_write(conn: sqlite3.Connection) -> None:
+    # Fence the ownership check and publication in the same short transaction.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    assert_current_lease(conn)
 
 
 def create_product_task(
@@ -64,6 +72,7 @@ def run_main_image_workflow(
     product_task_id: str,
     workflow_id: str = WORKFLOW_ID,
 ) -> dict[str, Any]:
+    begin_owned_write(conn)
     task = conn.execute("SELECT * FROM product_tasks WHERE id = ?", (product_task_id,)).fetchone()
     if not task:
         raise ValueError("商品任务不存在")
@@ -86,6 +95,7 @@ def run_main_image_workflow(
         """,
         (workflow_run_id, workflow_id, summarize(input_summary), started_at),
     )
+    bind_current_workflow_run(conn, workflow_run_id)
     conn.execute(
         "UPDATE product_tasks SET main_image_status = 'running', error_message = NULL, updated_at = ? WHERE id = ?",
         (now_iso(), product_task_id),
@@ -115,6 +125,7 @@ def run_main_image_workflow(
             prompt_plan["generation_references"],
             workflow_id,
         )
+        begin_owned_write(conn)
         asset_id = save_generated_asset(conn, product_task_id, image_result, prompt)
         degraded = bool(prompt_plan.get("degraded"))
         status = "success" if image_result["source"] == "api" and not degraded else "partial_success"
@@ -154,7 +165,11 @@ def run_main_image_workflow(
             "status": status,
             **output,
         }
+    except LeaseLostError:
+        conn.rollback()
+        raise
     except Exception as exc:
+        begin_owned_write(conn)
         error = str(exc)
         current = now_iso()
         conn.execute(
@@ -193,6 +208,7 @@ def run_image_step(
         "reference_image_count": len(reference_images or []),
     }
     module_id = capability_module_id(conn, "image.generate", "image-generator")
+    assert_current_lease(conn)
     try:
         result = call_capability(
             conn,
@@ -206,11 +222,14 @@ def run_image_step(
         status = "success" if result["source"] == "api" else "partial_success"
         error = None if status == "success" else "图片生成 API 未配置，使用本地占位图"
         result["provider_module_id"] = module_id
+    except LeaseLostError:
+        raise
     except Exception as exc:
         result = {}
         status = "failed"
         error = str(exc)
     ended_at = now_iso()
+    begin_owned_write(conn)
     conn.execute(
         """
         INSERT INTO task_logs (
@@ -233,6 +252,7 @@ def run_image_step(
             error,
         ),
     )
+    conn.commit()
     if status == "failed":
         raise RuntimeError(error or "图片生成失败")
     return result
@@ -375,6 +395,7 @@ def run_model_text_step(
     status = "success"
     module_id = capability_module_id(conn, capability, "model-provider")
 
+    assert_current_lease(conn)
     try:
         if not model_config_ready(model_config):
             status = "partial_success"
@@ -385,6 +406,8 @@ def run_model_text_step(
         else:
             text = call_capability(conn, capability, prompt, config=model_config)
         output = {"action": action, "text": text, "model": model_config.get("model", "")}
+    except LeaseLostError:
+        raise
     except Exception as exc:
         status = "failed"
         error = str(exc)
@@ -392,6 +415,7 @@ def run_model_text_step(
         output = {"action": action, "model": model_config.get("model", "")}
 
     ended_at = now_iso()
+    begin_owned_write(conn)
     conn.execute(
         """
         INSERT INTO task_logs (
@@ -415,6 +439,7 @@ def run_model_text_step(
             error,
         ),
     )
+    conn.commit()
     return text.strip()
 
 

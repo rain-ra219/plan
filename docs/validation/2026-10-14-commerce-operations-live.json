@@ -1,0 +1,265 @@
+{
+  "checked_at": "2026-10-14T05:11:24.686040+00:00",
+  "entry": "http://127.0.0.1:3100/admin?view=commerce",
+  "scope": "Isolated local preview, explicit synthetic data, no merchant authorization or model network calls",
+  "source": {
+    "id": "source_4867d3a5add449f1",
+    "name": "小红书开店演练（合成数据）",
+    "platform": "xiaohongshu",
+    "data_mode": "sample",
+    "created_by": "user_admin",
+    "created_at": "2026-10-14T13:11:23+08:00",
+    "currency": "CNY"
+  },
+  "admin_status": 200,
+  "static_assets": {
+    "/_next/static/chunks/255-ce8c7c75002f810b.js": 200,
+    "/_next/static/chunks/258-167f55754ca251e6.js": 200,
+    "/_next/static/chunks/421-11e52cc842badbbd.js": 200,
+    "/_next/static/chunks/4bd1b696-c023c6e3521b1417.js": 200,
+    "/_next/static/chunks/app/admin/page-ed68752707ad4820.js": 200,
+    "/_next/static/chunks/main-app-62bb9f351e84418a.js": 200,
+    "/_next/static/chunks/polyfills-42372ed130431b0a.js": 200,
+    "/_next/static/chunks/webpack-043a5ecd81e4f86d.js": 200,
+    "/_next/static/css/8ec8d34c9c286634.css": 200
+  },
+  "import_checks": [
+    "inspect and preview",
+    "unmapped private value excluded",
+    "preview not live",
+    "idempotent commit",
+    "order correction without double count",
+    "revert restores prior data"
+  ],
+  "todo_checks": [
+    "evaluation deduplicates",
+    "owner and note saved",
+    "audit event present"
+  ],
+  "mcp": {
+    "protocol_mode": "modern",
+    "protocol_version": "2026-07-28",
+    "tools": [
+      "commerce_sources_list",
+      "commerce_operations_read"
+    ],
+    "read_success": true,
+    "invalid_arguments_rejected": true
+  },
+  "report": {
+    "source": {
+      "id": "source_4867d3a5add449f1",
+      "name": "小红书开店演练（合成数据）",
+      "platform": "xiaohongshu",
+      "data_mode": "sample",
+      "created_by": "user_admin",
+      "created_at": "2026-10-14T13:11:23+08:00",
+      "currency": "CNY"
+    },
+    "as_of": "2026-10-14",
+    "generated_at": "2026-10-14T13:11:24+08:00",
+    "window_start": "2026-10-07",
+    "window_end": "2026-10-13",
+    "lookback": 7,
+    "complete_period_declared": true,
+    "inventory_fresh": true,
+    "issues": [],
+    "unmapped_skus": [],
+    "missing_stock_skus": [],
+    "summary": {
+      "catalog_skus": 3,
+      "stock_skus": 3,
+      "order_lines": 9,
+      "paid_lines": 8,
+      "net_units": 28,
+      "refunded_units": 1,
+      "reported_paid_amount": "787.10",
+      "amount_missing_lines": 0,
+      "risk_skus": 1
+    },
+    "items": [
+      {
+        "external_sku": "XHS-DEMO-A",
+        "available_qty": 4,
+        "incoming_qty": 0,
+        "incoming_date": null,
+        "_batch_id": "import_d988b2f676b04d67",
+        "sku": "CUP-A",
+        "title": "演示陶瓷杯",
+        "net_units": 21,
+        "daily_units": 3.0,
+        "cover_days": 1.33,
+        "risk": "urgent",
+        "suggested_qty": 17,
+        "reason": "需核对补货，建议量按交期与安全天数估算",
+        "catalog_batch_id": "import_41ea20f6631d4d7b",
+        "lead_days": 5,
+        "safety_days": 2,
+        "target_qty": 21,
+        "due_incoming_qty": 0
+      },
+      {
+        "external_sku": "XHS-DEMO-C",
+        "available_qty": 8,
+        "incoming_qty": 0,
+        "incoming_date": null,
+        "_batch_id": "import_d988b2f676b04d67",
+        "sku": "BOX-C",
+        "title": "演示收纳盒",
+        "net_units": 0,
+        "daily_units": null,
+        "cover_days": null,
+        "risk": "no_sales",
+        "suggested_qty": null,
+        "reason": "期间内无有效销量，不能按零日均推算补货",
+        "catalog_batch_id": "import_41ea20f6631d4d7b"
+      },
+      {
+        "external_sku": "XHS-DEMO-B",
+        "available_qty": 50,
+        "incoming_qty": 0,
+        "incoming_date": null,
+        "_batch_id": "import_d988b2f676b04d67",
+        "sku": "BAG-B",
+        "title": "演示帆布包",
+        "net_units": 7,
+        "daily_units": 1.0,
+        "cover_days": 50.0,
+        "risk": "normal",
+        "suggested_qty": 0,
+        "reason": "按当前平均销量暂未触发补货规则",
+        "catalog_batch_id": "import_41ea20f6631d4d7b",
+        "lead_days": 3,
+        "safety_days": 2,
+        "target_qty": 5,
+        "due_incoming_qty": 0
+      }
+    ],
+    "todos": [
+      {
+        "id": "todo_f33b9d620c534ba8",
+        "source_id": "source_4867d3a5add449f1",
+        "rule_key": "stock:XHS-DEMO-A",
+        "title": "核对补货：演示陶瓷杯",
+        "severity": "urgent",
+        "status": "open",
+        "condition_active": 1,
+        "assignee": "运营（演练）",
+        "due_date": "2026-10-14",
+        "note": "合成演示：先核对可用库存与供应商交期。",
+        "created_at": "2026-10-14T13:11:23+08:00",
+        "updated_at": "2026-10-14T13:11:24+08:00",
+        "evidence": {
+          "external_sku": "XHS-DEMO-A",
+          "available_qty": 4,
+          "incoming_qty": 0,
+          "incoming_date": null,
+          "_batch_id": "import_d988b2f676b04d67",
+          "sku": "CUP-A",
+          "title": "演示陶瓷杯",
+          "net_units": 21,
+          "daily_units": 3.0,
+          "cover_days": 1.33,
+          "risk": "urgent",
+          "suggested_qty": 17,
+          "reason": "需核对补货，建议量按交期与安全天数估算",
+          "catalog_batch_id": "import_41ea20f6631d4d7b",
+          "lead_days": 5,
+          "safety_days": 2,
+          "target_qty": 21,
+          "due_incoming_qty": 0,
+          "as_of": "2026-10-14",
+          "window_start": "2026-10-07",
+          "window_end": "2026-10-13",
+          "data_mode": "sample"
+        }
+      }
+    ],
+    "imports": [
+      {
+        "id": "import_beddbd75ca634d4e",
+        "source_id": "source_4867d3a5add449f1",
+        "kind": "orders",
+        "filename": "synthetic-order-correction.csv",
+        "status": "reverted",
+        "row_count": 1,
+        "metadata_json": "{\"period_start\": \"2026-10-07\", \"period_end\": \"2026-10-13\", \"complete_period\": false}",
+        "created_by": "user_admin",
+        "created_at": "2026-10-14T13:11:23+08:00",
+        "committed_at": "2026-10-14T13:11:23+08:00",
+        "commit_seq": 4,
+        "reverted_at": "2026-10-14T13:11:24+08:00",
+        "reverted_by": "user_admin",
+        "metadata": {
+          "period_start": "2026-10-07",
+          "period_end": "2026-10-13",
+          "complete_period": false
+        }
+      },
+      {
+        "id": "import_d988b2f676b04d67",
+        "source_id": "source_4867d3a5add449f1",
+        "kind": "stock",
+        "filename": "synthetic-stock.csv",
+        "status": "committed",
+        "row_count": 3,
+        "metadata_json": "{\"as_of\": \"2026-10-14\", \"available_confirmed\": true}",
+        "created_by": "user_admin",
+        "created_at": "2026-10-14T13:11:23+08:00",
+        "committed_at": "2026-10-14T13:11:23+08:00",
+        "commit_seq": 3,
+        "reverted_at": null,
+        "reverted_by": null,
+        "metadata": {
+          "as_of": "2026-10-14",
+          "available_confirmed": true
+        }
+      },
+      {
+        "id": "import_06b8ba6cd0ca49e7",
+        "source_id": "source_4867d3a5add449f1",
+        "kind": "orders",
+        "filename": "synthetic-orders.csv",
+        "status": "committed",
+        "row_count": 9,
+        "metadata_json": "{\"period_start\": \"2026-10-07\", \"period_end\": \"2026-10-13\", \"complete_period\": true}",
+        "created_by": "user_admin",
+        "created_at": "2026-10-14T13:11:23+08:00",
+        "committed_at": "2026-10-14T13:11:23+08:00",
+        "commit_seq": 2,
+        "reverted_at": null,
+        "reverted_by": null,
+        "metadata": {
+          "period_start": "2026-10-07",
+          "period_end": "2026-10-13",
+          "complete_period": true
+        }
+      },
+      {
+        "id": "import_41ea20f6631d4d7b",
+        "source_id": "source_4867d3a5add449f1",
+        "kind": "catalog",
+        "filename": "synthetic-catalog.csv",
+        "status": "committed",
+        "row_count": 3,
+        "metadata_json": "{}",
+        "created_by": "user_admin",
+        "created_at": "2026-10-14T13:11:23+08:00",
+        "committed_at": "2026-10-14T13:11:23+08:00",
+        "commit_seq": 1,
+        "reverted_at": null,
+        "reverted_by": null,
+        "metadata": {}
+      }
+    ],
+    "definitions": [
+      "订单按下单日期统计，排除未付款和取消；有效件数=购买数量−已退款件数。",
+      "实付金额为已提供的订单明细金额合计，未扣退款、运费和成本，不代表利润。",
+      "库存按来源独立计算，不跨店铺相加；可用库存不再重复扣减待发货订单。",
+      "最近完整7/30天平均销量用于估算，不考虑大促、新品和断货造成的需求偏差。",
+      "订单期间完整性由导入者声明，系统不能证明平台导出无遗漏。"
+    ]
+  },
+  "real_model_verified": false,
+  "browser_visual_verified": false
+}

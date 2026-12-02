@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-13",
+  "scope": "Browser acceptance of acquisition daily operations optimization",
+  "url": "http://127.0.0.1:3112/admin?view=acquisition",
+  "preview_revision": "2026-11-13-operations-v2",
+  "data_scope": "Independent persistent synthetic data in test_outputs/acquisition-local",
+  "checks": [
+    "Observed six synthetic inquiries and the persistent synthetic-data banner",
+    "Overdue queue showed exactly one overdue open inquiry",
+    "Today queue showed two planned inquiries ordered by next follow-up, including the overdue inquiry",
+    "Applied inclusive 2026-11-13 inquiry dates and exact platform 人工登记; metrics and list both showed one inquiry",
+    "Applied the exact owner 演示负责人 without changing the result count",
+    "Clicked export, observed the success notice and downloaded acquisition-leads.csv",
+    "Parsed the downloaded UTF-8 BOM CSV: exactly one row, matching the visible customer, platform and owner",
+    "Switched to review and observed one inquiry, zero valid and zero won while both content archives remained visible with zero matching inquiries",
+    "Attempted a reversed date range; the page displayed a clear error and retained the prior applied range and metrics",
+    "Modified an unsaved human summary and tried to apply the range; the page preserved the exact edited text and prompted saving first",
+    "Restored the original unsaved value without writing to the database",
+    "Expanded human state history and observed readable before/after values for owner, summary, priority, source and outcome",
+    "Reset the scope and list filters and returned to the today queue with a synthetic inquiry selected"
+  ],
+  "all_scope_metrics_observed": {
+    "leads_total": 6,
+    "valid_total": 1,
+    "won_total": 1,
+    "overdue_count": 1,
+    "today_count": 2,
+    "unassigned_count": 1,
+    "unscheduled_count": 1
+  },
+  "download": {
+    "path": "<USER_HOME>/Downloads/acquisition-leads.csv",
+    "sha256": "3778ee59ff23a4d619e00ef2c0417cae9d2b04451391ccc468a1135fdd9b3341",
+    "data_rows": 1,
+    "utf8_bom": true,
+    "customer_name": "队列演示：逾期待办（合成）",
+    "source_platform": "人工登记",
+    "owner": "演示负责人"
+  },
+  "screenshot": "docs/assets/acquisition/operations-2026-11-13.png",
+  "limits": [
+    "All observed customers, publication records and outcomes are synthetic",
+    "Queue counts are evaluated at the recorded local date and time and will change as plans become due",
+    "No real model call, publishing, customer messaging or deployment",
+    "Desktop browser acceptance only"
+  ],
+  "result": "passed",
+  "screenshot_sha256": "1e65c705ed2c3211c2aec83173df31f890dcc710e3b405a3556e45489429565d"
+}

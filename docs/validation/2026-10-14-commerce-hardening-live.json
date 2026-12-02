@@ -1,0 +1,96 @@
+{
+  "checked_at": "2026-10-14T04:25:30.027026+00:00",
+  "entry": "http://127.0.0.1:3100/admin?view=commerce",
+  "scope": "Isolated local preview; public practice page; no production data or merchant authorization",
+  "admin_http_status": 200,
+  "static_assets": {
+    "/_next/static/chunks/255-ce8c7c75002f810b.js": 200,
+    "/_next/static/chunks/421-11e52cc842badbbd.js": 200,
+    "/_next/static/chunks/4bd1b696-c023c6e3521b1417.js": 200,
+    "/_next/static/chunks/909-e036faa279138fa5.js": 200,
+    "/_next/static/chunks/app/admin/page-0aead39dccbda00c.js": 200,
+    "/_next/static/chunks/main-app-62bb9f351e84418a.js": 200,
+    "/_next/static/chunks/polyfills-42372ed130431b0a.js": 200,
+    "/_next/static/chunks/webpack-043a5ecd81e4f86d.js": 200,
+    "/_next/static/css/d15ab40127466e0d.css": 200
+  },
+  "submission_http_status": 202,
+  "job": {
+    "id": "queue_b8c195e8a480",
+    "source": "admin",
+    "source_key": "commerce:prices:783ddf95340c45e0bb5cb63e927b3cbc",
+    "workflow_id": "commerce-price-capture",
+    "listener_id": null,
+    "intake_run_id": null,
+    "remote_record_id": null,
+    "workflow_run_id": "run_8bb6979f0fa34548",
+    "status": "success",
+    "priority": 100,
+    "attempt_count": 1,
+    "max_attempts": 1,
+    "run_after": null,
+    "locked_at": "2026-10-14T12:25:25+08:00",
+    "started_at": "2026-10-14T12:25:25+08:00",
+    "ended_at": "2026-10-14T12:25:29+08:00",
+    "error_message": null,
+    "created_at": "2026-10-14T12:25:24+08:00",
+    "updated_at": "2026-10-14T12:25:29+08:00",
+    "lease_owner": "2ce7581f46914da98720d80364ea03ae",
+    "lease_expires_at": "2026-10-14T12:35:25+08:00",
+    "output": {
+      "workflow_run_id": "run_8bb6979f0fa34548",
+      "status": "success",
+      "total": 1,
+      "captured": 1,
+      "results": [
+        {
+          "competitor_id": "competitor_8e53d5c672a24595",
+          "observation_id": "price_1c70a77214a04bed",
+          "status": "ok",
+          "note": "公开练习网站价格，非真实竞品"
+        }
+      ]
+    }
+  },
+  "observation": {
+    "id": "price_1c70a77214a04bed",
+    "competitor_id": "competitor_8e53d5c672a24595",
+    "run_id": "run_8bb6979f0fa34548",
+    "checked_at": "2026-10-14T12:25:29+08:00",
+    "status": "ok",
+    "title": "A Light in the Attic | Books to Scrape - Sandbox",
+    "price": "51.77",
+    "low_price": "51.77",
+    "high_price": "51.77",
+    "currency": "GBP",
+    "price_type": "practice",
+    "source_url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+    "note": "公开练习网站价格，非真实竞品",
+    "sku_note": "公开采集练习网站，不是真实竞品数据",
+    "evidence": {
+      "method": "practice_site",
+      "offer_count": 1,
+      "excerpt": "A Light in the Attic | Books to Scrape - Sandbox | GBP 51.77–51.77",
+      "html_sha256": "a6e572bec156bf80ff3149b89b6d218cdcf8866ccc26ccf69a5431db8e142c6a",
+      "http_status": 200
+    },
+    "stale": false
+  },
+  "comparison_reason": "练习商品不参与业务比价",
+  "shops": [
+    {
+      "name": "淘宝授权接入演示（待授权）",
+      "snapshot_id": null,
+      "last_status": "not_connected",
+      "configured": false
+    }
+  ],
+  "frontend": {
+    "typecheck": "passed",
+    "unit_tests": {
+      "passed": 3
+    },
+    "production_build": "passed",
+    "visual_interactive_check": "not performed"
+  }
+}

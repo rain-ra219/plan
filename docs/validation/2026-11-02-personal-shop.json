@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-02",
+  "scope": "Plan single-shop personal trial workspace, local implementation",
+  "backend_new": {"command": ".venv/Scripts/python.exe -m pytest tests/test_personal_shop.py -q --basetemp=F:/plan/test_outputs/pytest-personal-20261102-qa-c7f3", "passed": 75, "warnings": 1, "seconds": 58.57},
+  "backend_related": {"command": ".venv/Scripts/python.exe -m pytest tests/test_commerce.py tests/test_commerce_operations.py tests/test_customer_service.py -q --basetemp=F:/plan/test_outputs/pytest-related-20261102-qa-b0e4", "passed": 129, "warnings": 1, "seconds": 299.18},
+  "frontend": {"unit_tests_passed": 3, "typecheck": "passed", "production_build": "passed", "next_dist_dir": ".next-personal-shop-build"},
+  "lint": "ruff passed for new backend feature files and local preview server",
+  "browser": {
+    "url": "http://127.0.0.1:3110/admin?view=personalShop",
+    "verified": ["supplier label parsing preview", "existing name preserved when filling blanks", "starting price kept unparsed", "generated stable SKU", "expense edited 10.00 to 12.00 without duplication", "39.90 minus 2.00 refund minus 15.10 order costs minus 12.00 trial expenses equals 10.80", "manual observation persisted", "free template draft generated and edited", "separate manual approval", "product changes invalidate old draft and disable use", "PNG original saved and associated as scene source", "unconfigured AI and image generation disabled", "Markdown download", "sidebar leave dialog preserves unsaved form when cancelled", "empty first-use screen after QA cleanup"],
+    "ready_screenshot": "docs/assets/personal-shop/ready-20261102.jpg",
+    "synthetic_review_screenshot": "docs/assets/personal-shop/review-qa-20261102.jpg",
+    "qa_data": "Synthetic merchant/product/order/observation records removed by exact QA product ID from isolated preview DB; no default demo products remain."
+  },
+  "external_calls": {"real_text_model": false, "real_image_model": false, "real_platform_publishing": false, "real_customer_messages": false},
+  "limits": ["1688 links stored; no automatic authenticated product extraction", "manual platform publishing and order recording", "FAQ drafts not wired to actual customer messaging", "Live originals stored separately without pairing conversion", "image model quality and product fidelity unverified", "single admin workspace without multi-merchant isolation"],
+  "warning": "Existing TestClient/httpx deprecation warning; no test failures."
+}

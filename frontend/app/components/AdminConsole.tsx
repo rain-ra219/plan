@@ -2,6 +2,9 @@
 
 import {
   Activity,
+  ArrowRight,
+  ArrowRightLeft,
+  Menu,
   AlertTriangle,
   BookOpen,
   ChevronDown,
@@ -17,15 +20,22 @@ import {
   Server,
   Settings,
   Sparkles,
+  ShoppingBag,
   Upload,
   Users,
   Workflow
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { MigrationView } from "../views/MigrationView";
 import { DataView } from "../views/DataView";
 import { ChatView } from "../views/ChatView";
 import { ConfigView } from "../views/ConfigView";
+import { SupportView } from "../views/SupportView";
+import { AcquisitionView } from "../views/AcquisitionView";
+import { PersonalShopView } from "../views/PersonalShopView";
+import { CommerceView } from "../views/CommerceView";
+import "../views/workbench.css";
 import { DashboardView } from "../views/DashboardView";
 import { IntakeListenerView } from "../views/IntakeListenerView";
 import { KnowledgeView } from "../views/KnowledgeView";
@@ -38,7 +48,7 @@ import { UserManagementView } from "../views/UserManagementView";
 import { XhsWeeklyReportView } from "../views/XhsWeeklyReportView";
 import { api } from "../lib/api";
 
-type ViewId = "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
+type ViewId = "migration" | "acquisition" | "personalShop" | "support" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 type Module = {
   id: string;
@@ -126,6 +136,9 @@ type McpCallLog = {
 };
 
 type Dashboard = {
+  reportDate: string;
+  waitingSupport: number;
+  timedRuns: number;
   todayTasks: number;
   todaySuccess: number;
   todayPartialSuccess: number;
@@ -395,7 +408,21 @@ const navigationGroups: NavigationGroup[] = [
     id: "overview",
     label: "概览",
     icon: LayoutDashboard,
-    items: [{ id: "dashboard", label: "运营总览", icon: LayoutDashboard }]
+    items: [{ id: "dashboard", label: "工作台首页", icon: LayoutDashboard }]
+  },
+  {
+    id: "business",
+    label: "电商业务",
+    icon: ShoppingBag,
+    items: [
+      { id: "migration", label: "一键搬家", icon: ArrowRightLeft },
+      { id: "support", label: "智能客服", icon: MessageSquare },
+      { id: "commerce", label: "电商运营", icon: ShoppingBag },
+      { id: "xhsReport", label: "小红书洞察", icon: Search },
+      { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
+      { id: "upload", label: "CSV 线索处理", icon: Upload },
+      { id: "data", label: "业务数据", icon: Database }
+    ]
   },
   {
     id: "automation",
@@ -409,7 +436,7 @@ const navigationGroups: NavigationGroup[] = [
   },
   {
     id: "rag",
-    label: "RAG 知识库",
+    label: "知识与问答",
     icon: BookOpen,
     items: [
       { id: "knowledge", label: "知识库", icon: BookOpen },
@@ -427,17 +454,6 @@ const navigationGroups: NavigationGroup[] = [
     ]
   },
   {
-    id: "business",
-    label: "业务测试",
-    icon: Search,
-    items: [
-      { id: "xhsReport", label: "小红书洞察", icon: Search },
-      { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
-      { id: "upload", label: "CSV 线索处理", icon: Upload },
-      { id: "data", label: "业务数据", icon: Database }
-    ]
-  },
-  {
     id: "users",
     label: "用户管理",
     icon: Users,
@@ -451,11 +467,31 @@ const viewIds = new Set<ViewId>(navigation.map((item) => item.id));
 function initialView(): ViewId {
   if (typeof window === "undefined") return "dashboard";
   const value = new URLSearchParams(window.location.search).get("view") as ViewId | null;
+  if ((value === "personalShop" || value === "acquisition") && value === process.env.NEXT_PUBLIC_LEGACY_PREVIEW) return value;
+  if (value === "personalShop") return "migration";
   return value && viewIds.has(value) ? value : "dashboard";
 }
 
 export default function ConsolePage() {
   const [view, setView] = useState<ViewId>("dashboard");
+  const [personalShopDirty, setPersonalShopDirty] = useState(false);
+  const [acquisitionDirty, setAcquisitionDirty] = useState(false);
+  const [pendingShopView, setPendingShopView] = useState<ViewId | null>(null);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [supportFilter, setSupportFilter] = useState<"all" | "waiting">("all");
+  const refreshSequence = useRef(0);
+  const currentView = useRef(view);
+  currentView.current = view;
+  const changeView = (next: ViewId, waitingOnly = false) => {
+    setMobileNav(false);
+    if (next === "support") setSupportFilter(waitingOnly ? "waiting" : "all");
+    if (next !== view && ((view === "personalShop" && personalShopDirty) || (view === "acquisition" && acquisitionDirty))) { setPendingShopView(next); return; }
+    if (next !== view) {
+      refreshSequence.current++;
+      setNotice("");
+    }
+    setView(next);
+  };
   const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -480,12 +516,19 @@ export default function ConsolePage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
+  const [commerceRefreshVersion, setCommerceRefreshVersion] = useState(0);
 
   const refreshAll = async (targetView: ViewId = view) => {
+    if (targetView !== currentView.current) return;
+    const sequence = ++refreshSequence.current;
+    if (["migration", "commerce", "personalShop", "acquisition"].includes(targetView)) setCommerceRefreshVersion(value => value + 1);
     setLoading(true);
     const failures: string[] = [];
     const load = async <T,>(path: string, set: (data: T) => void) => {
-      try { set(await api<T>(path)); }
+      try {
+        const result = await api<T>(path);
+        if (sequence === refreshSequence.current) set(result);
+      }
       catch (error) { failures.push(`${path}: ${error instanceof Error ? error.message : "加载失败"}`); }
     };
     const jobs: Promise<void>[] = [];
@@ -509,6 +552,7 @@ export default function ConsolePage() {
     if (["data"].includes(targetView)) jobs.push(load<Lead[]>("/api/leads", setLeads));
     if (["data"].includes(targetView)) jobs.push(load<Customer[]>("/api/customers", setCustomers));
     await Promise.allSettled(jobs);
+    if (sequence !== refreshSequence.current || targetView !== currentView.current) return;
     if (failures.length) setNotice(failures.join("；"));
     setLoading(false);
   };
@@ -536,7 +580,7 @@ export default function ConsolePage() {
   }, []);
 
   useEffect(() => {
-    if (authUser) void refreshAll(view);
+    if (authUser) { setNotice(""); void refreshAll(view); }
   }, [view, authUser?.id]);
 
   const currentTitle = navigation.find((item) => item.id === view)?.label ?? "仪表盘";
@@ -547,16 +591,25 @@ export default function ConsolePage() {
   };
 
   return (
-    <main className="shell">
+    <main className="shell plan-console">
+      {pendingShopView && <div className="ps-leave-overlay"><section role="alertdialog" aria-modal="true" aria-labelledby="ps-leave-title" className="ps-leave-dialog"><h2 id="ps-leave-title">还有未保存的填写内容</h2><p>离开{view === "acquisition" ? "内容获客" : "个人店试款"}会丢失未保存的内容；已经提交的任务会继续执行。</p><div><button autoFocus className="ps-button ps-primary" onClick={() => setPendingShopView(null)}>留下继续填写</button><button className="ps-button" onClick={() => { setView(pendingShopView); setPendingShopView(null); }}>放弃填写并离开</button></div></section></div>}
       <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark"><Sparkles size={18} /></div>
-          <div>
-            <strong>Plan AI</strong>
-            <span>Admin Console</span>
+        <div className="sidebar-intro">
+          <div className="brand">
+            <div className="brand-mark"><Sparkles size={18} /></div>
+            <div>
+              <strong>Plan AI</strong>
+              <span>电商运营控制台</span>
+            </div>
           </div>
+          <button className="nav-mobile-toggle" aria-label="功能导航" aria-controls="console-nav" aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button>
+          <a className="chat-launch" href="/chat">
+            <span className="chat-launch-icon" aria-hidden="true"><MessageSquare size={18} /></span>
+            <span>用户端问答</span>
+            <ArrowRight className="chat-launch-arrow" size={16} aria-hidden="true" />
+          </a>
         </div>
-        <nav className="nav-list">
+        <nav id="console-nav" aria-label="后台功能" className={`nav-list${mobileNav ? " mobile-open" : ""}`}>
           {navigationGroups.map((group) => {
             if (group.items.length === 1) {
               const item = group.items[0];
@@ -566,7 +619,7 @@ export default function ConsolePage() {
                   key={group.id}
                   className={view === item.id ? "nav-item nav-overview active" : "nav-item nav-overview"}
                   onClick={() => {
-                    setView(item.id);
+                    changeView(item.id);
                     setExpandedGroup(null);
                   }}
                 >
@@ -603,7 +656,7 @@ export default function ConsolePage() {
                   <button
                     key={item.id}
                     className={view === item.id ? "nav-item active" : "nav-item"}
-                    onClick={() => setView(item.id)}
+                    onClick={() => changeView(item.id)}
                     tabIndex={isOpen ? 0 : -1}
                   >
                     <Icon size={17} />
@@ -617,9 +670,6 @@ export default function ConsolePage() {
             );
           })}
         </nav>
-        <div className="sidebar-account-links">
-          <a href="/chat"><MessageSquare size={17} /><span>用户端问答</span></a>
-        </div>
       </aside>
 
       <section className="workspace">
@@ -635,7 +685,7 @@ export default function ConsolePage() {
             <div className="user-profile">
               <div className="user-profile-copy">
                 <strong>{authUser?.username || "管理员"}</strong>
-                <span>Administrator</span>
+                <span>管理员</span>
               </div>
               <div className="avatar">{(authUser?.username || "管").slice(0, 1).toUpperCase()}</div>
             </div>
@@ -653,7 +703,15 @@ export default function ConsolePage() {
           ) : null}
 
           <div className="view-stage" key={view}>
-            {view === "dashboard" && <DashboardView dashboard={dashboard} />}
+            {view === "migration" && <MigrationView refreshVersion={commerceRefreshVersion} />}
+            {view === "personalShop" && <PersonalShopView onDirtyChange={setPersonalShopDirty} refreshVersion={commerceRefreshVersion} />}
+            {view === "acquisition" && <AcquisitionView onDirtyChange={setAcquisitionDirty} refreshVersion={commerceRefreshVersion} />}
+            {view === "support" && <SupportView initialFilter={supportFilter} />}
+            {view === "dashboard" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target, waitingOnly) => {
+              changeView(target, waitingOnly);
+              setExpandedGroup(navigationGroups.find(group => group.items.some(item => item.id === target))?.id ?? null);
+            }} />}
+            {view === "commerce" && <CommerceView setNotice={setNotice} refreshVersion={commerceRefreshVersion} />}
             {view === "users" && <UserManagementView />}
             {view === "modules" && (
               <ModulesView modules={modules} capabilities={capabilities} tools={tools} busy={busy} setBusy={setBusy} refreshAll={refreshAll} setNotice={setNotice} />

@@ -1,0 +1,35 @@
+{
+  "is_demo": true,
+  "description": "合成演示：电商库存工作台的内容、主动询盘与人工跟进。不代表真实客户、发布或成交。",
+  "content": {
+    "title": "【演示】每天看库存，为什么还是会突然断货？",
+    "body": "演示内容：用订单和库存样例说明销量窗口、库存日期和补货风险；展示人工核查与待办处理。功能以实际演示为准，不承诺经营收益。",
+    "target_customer": "仍用 Excel 核对订单和库存的小商家",
+    "product": "电商库存分析工作台（演示）",
+    "platform": "小红书",
+    "topic": "库存风险与补货核查"
+  },
+  "inquiries": [
+    {
+      "request_id": "acquisition-demo-priority-001",
+      "customer_name": "演示商家甲（虚构）",
+      "source_platform": "小红书",
+      "product_title": "电商库存分析工作台（演示）",
+      "raw_content": "我们有三百个 SKU，每天导出订单和库存。能自动生成缺货清单吗？可以先试用吗，怎么收费？"
+    },
+    {
+      "request_id": "acquisition-demo-unknown-002",
+      "customer_name": "演示商家乙（虚构）",
+      "source_platform": "手工登记",
+      "product_title": "电商库存分析工作台（演示）",
+      "raw_content": "想了解你们的库存分析，有介绍资料吗？我不记得是在哪篇内容看到的。"
+    },
+    {
+      "request_id": "acquisition-demo-declined-003",
+      "customer_name": "演示商家丙（虚构）",
+      "source_platform": "小红书",
+      "product_title": "电商库存分析工作台（演示）",
+      "raw_content": "我们暂时不需要这类工具，不用报价，也不要再联系了。"
+    }
+  ]
+}

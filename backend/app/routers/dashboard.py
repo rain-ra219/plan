@@ -20,6 +20,7 @@ def dashboard() -> dict[str, Any]:
                 SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,
                 SUM(CASE WHEN status = 'partial_success' THEN 1 ELSE 0 END) AS partial_success,
                 SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+                COUNT(duration_ms) AS timed_runs,
                 AVG(duration_ms) AS avg_duration
             FROM workflow_runs
             WHERE started_at LIKE ?
@@ -30,13 +31,16 @@ def dashboard() -> dict[str, Any]:
             """
             SELECT id, name, status, enabled, last_error
             FROM modules
-            WHERE enabled = 1 AND status NOT IN ('healthy')
+            WHERE enabled = 1 AND status NOT IN ('healthy', 'configured', 'ready')
             ORDER BY name ASC
             """
         ).fetchall()
         recent_runs = conn.execute("SELECT * FROM workflow_runs ORDER BY started_at DESC LIMIT 5").fetchall()
         recent_logs = conn.execute("SELECT * FROM task_logs ORDER BY started_at DESC LIMIT 6").fetchall()
         return {
+            "reportDate": today,
+            "waitingSupport": conn.execute("SELECT count(*) FROM support_sessions WHERE status='waiting'").fetchone()[0],
+            "timedRuns": run_counts["timed_runs"],
             "todayTasks": run_counts["total"] or 0,
             "todaySuccess": run_counts["success"] or 0,
             "todayPartialSuccess": run_counts["partial_success"] or 0,

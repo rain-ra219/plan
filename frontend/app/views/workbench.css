@@ -1,0 +1,43 @@
+.plan-console .workspace {background:#f4f6fa}
+.plan-console .sidebar {background:#132139;border-color:#172941}
+.plan-console .sidebar-intro {border-color:#304059}
+.plan-console .nav-item.active,.plan-console .nav-group-trigger.current {background:#263d5f;color:#fff}
+.plan-console .nav-group-trigger,.plan-console .nav-overview {font-weight:580}
+.plan-console .nav-submenu .nav-item {font-weight:500}
+.nav-mobile-toggle {display:none}
+.ops-home {max-width:1480px;margin:0 auto;display:grid;gap:24px;color:#172a43;line-height:1.5}
+.ops-home h2,.ops-home h3,.ops-home p,.ops-home dl,.ops-home dd {margin:0}
+.ops-home h2 {font-size:clamp(25px,2vw,34px);font-weight:700;letter-spacing:-.045em}
+.ops-home h3 {font-size:17px;font-weight:680}
+.ops-heading,.ops-section-head {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ops-heading time {display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#54657d;font-variant-numeric:tabular-nums}
+.ops-priority,.ops-bottom {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(255px,1fr);gap:18px;align-items:stretch}
+.ops-card,.ops-shortcuts .ops-shortcut {border:1px solid #dbe2eb;background:white;border-radius:15px;box-shadow:0 2px 6px #15294306}
+.ops-card {padding:20px 24px;min-width:0}
+.ops-queue {position:relative;isolation:isolate;overflow:hidden;display:grid;justify-items:start;align-content:center;gap:10px;padding:22px 28px;color:white;border-radius:16px;background:linear-gradient(108deg,#173d76,#295ca1 70%,#337eab)}
+.ops-queue-art {position:absolute;z-index:-1;inset:0 0 0 auto;display:grid;place-items:center;width:33%;color:#d3ebff4a;background-image:radial-gradient(#d7ebff30 .8px,transparent 1px);background-size:12px 12px;mask-image:linear-gradient(90deg,transparent,#000 25%)}
+.ops-queue h3,.ops-queue button,.ops-duration,.ops-total,.ops-link {display:flex;align-items:center;gap:8px}
+.ops-queue h3 {font-size:15px;color:#e5f0ff}
+.ops-count {display:flex;align-items:baseline;gap:12px;color:#e8f1ff;font-size:14px}
+.ops-count strong {font-size:46px;line-height:1.1;letter-spacing:-.04em;color:white;font-variant-numeric:tabular-nums}
+.ops-queue button {margin-top:7px;border:0;border-radius:8px;background:#fff;color:#173d76;padding:10px 14px;font-size:13px;font-weight:650}
+.ops-queue button:hover {background:#dfedff}
+.ops-attention button,.ops-shortcuts .ops-shortcut {width:100%;display:flex;align-items:center;gap:12px;color:inherit;text-align:left}
+.ops-attention button {background:transparent;border:0;border-top:1px solid #e8edf2;padding:12px 0}
+.ops-attention button:first-of-type {margin-top:12px}.ops-attention button:last-child {padding-bottom:0}
+.ops-attention button strong,.ops-shortcut-arrow,.ops-total strong,.ops-duration strong {margin-left:auto}
+.ops-home :is(button,.ops-shortcut) b,.ops-home :is(button,.ops-shortcut) small {display:block}.ops-home :is(button,.ops-shortcut) b {font-size:14px}.ops-home :is(button,.ops-shortcut) small {font-size:12px;color:#586b81;margin-top:3px}
+.ops-icon {width:38px;height:38px;border-radius:11px;display:inline-grid;place-items:center;flex-shrink:0}
+.ops-icon svg {width:19px;height:19px}.ops-icon.teal {color:#167164;background:#e4f4ee}.ops-icon.purple {color:#704eaa;background:#f1ebfa}.ops-icon.blue {color:#2c60a7;background:#e8f0fb}.ops-icon.orange {color:#97541b;background:#fbefdf}.ops-icon.rose {color:#a83c56;background:#fbeaf0}
+.ops-shortcuts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.ops-shortcuts .ops-shortcut {min-height:85px;padding:16px}.ops-shortcut-arrow,.ops-attention button>svg {color:#798ba2;flex-shrink:0}
+.ops-shortcuts .ops-shortcut:hover {border-color:#95b4d6;background:#fbfdff}.ops-attention button:hover b,.ops-link:hover {color:#205fac}
+.ops-link {border:0;background:transparent;color:#42638b;font-size:12px;padding:7px 0 7px 8px}
+.ops-table-wrap {overflow:auto;margin-top:10px}.ops-runs table {border-collapse:collapse;width:100%;font-size:13px}.ops-runs th,.ops-runs td {text-align:left;padding:10px 8px;border-bottom:1px solid #e8edf3;white-space:nowrap}.ops-runs th {font-weight:500;background:#f5f7fa;font-size:12px;color:#596a80}.ops-runs td {color:#52647a;font-variant-numeric:tabular-nums}.ops-runs td:first-child {color:#253a53;font-weight:550}.ops-runs tr:last-child td {border-bottom:0}
+.ops-state {display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:20px;background:#ecf0f5;color:#465973;font-size:12px}.ops-state:before,.ops-dot {content:'';display:inline-block;height:6px;width:6px;border-radius:50%;background:currentColor}.ops-state.success {color:#137351;background:#e6f5ed}.ops-state.partial_success {color:#93550d;background:#fff2d9}.ops-state.failed {color:#a43140;background:#ffebee}
+.ops-summary {align-self:start}.ops-total {padding:12px 0;border-bottom:1px solid #e6ebf1;color:#385574;font-size:14px}.ops-total strong {font-size:27px;color:#1d3554}.ops-summary dl {padding:5px 0}.ops-summary dl div {display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:13px}.ops-summary dt {display:flex;align-items:center;gap:9px}.ops-dot.success {color:#238763}.ops-dot.partial_success {color:#ce922e}.ops-dot.failed {color:#c15866}.ops-duration {border-top:1px solid #e6ebf1;padding-top:10px;color:#56677b;font-size:13px}.ops-empty {padding:32px 8px;color:#62778c;display:flex;align-items:center;gap:10px}.ops-home :is(button,.ops-shortcut):focus-visible,.nav-mobile-toggle:focus-visible {outline:3px solid #5a99da;outline-offset:2px}
+@media(max-width:1270px){.ops-shortcuts {grid-template-columns:repeat(2,minmax(0,1fr))}.ops-shortcuts .ops-shortcut {min-height:68px}.ops-card {padding:17px}.ops-priority,.ops-bottom {grid-template-columns:minmax(0,1.5fr) minmax(220px,1fr)}}
+@media(max-width:980px){.plan-console.shell {height:100vh;height:100dvh;grid-template-rows:auto minmax(0,1fr)}.plan-console .sidebar {height:auto;position:relative;padding:8px 12px}.plan-console .workspace {height:100%;min-height:0}.plan-console .sidebar-intro {border:0;padding:0;flex-wrap:nowrap}.plan-console .sidebar-intro .brand {margin-right:auto}.nav-mobile-toggle {display:grid;place-items:center;border:1px solid #60738b;background:transparent;color:white;border-radius:8px;width:42px;height:42px}.plan-console .nav-list {display:none}.plan-console .nav-list.mobile-open {display:grid;grid-template-columns:1fr;padding:8px;max-height:55vh;max-height:55dvh;overflow:auto}.plan-console .workspace-body {padding:20px}.plan-console .topbar {flex-direction:row;align-items:center;min-height:52px;height:52px;padding:0 16px}.plan-console .topbar h1 {font-size:16px}.plan-console .topbar-actions {width:auto;gap:8px}}
+@media(max-width:730px){.ops-priority,.ops-bottom {grid-template-columns:minmax(0,1fr)}.ops-home {gap:18px}.ops-heading h2 {font-size:25px}.ops-heading time {font-size:11px}.ops-queue {padding:20px}.ops-shortcuts {gap:8px}.ops-shortcuts .ops-shortcut {padding:10px;gap:8px}.ops-shortcut-arrow {display:none}.ops-icon {width:32px;height:32px}.plan-console .workspace-body {padding:14px}.ops-runs table {min-width:450px}.ops-runs td,.ops-runs th {padding:9px 6px}}
+
+.ops-shortcut {text-decoration:none}

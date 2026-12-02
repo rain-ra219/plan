@@ -1,0 +1,10 @@
+{
+  "checked_at": "2026-10-14T05:06:24.228495+00:00",
+  "scope": "Dedicated temporary Qdrant v1.15.5 container, no business volumes",
+  "endpoint": "http://127.0.0.1:45951",
+  "source_report": "2026-10-14-commerce-operations-tests.json",
+  "exit_code": 0,
+  "seconds": 78.74,
+  "stdout": ".......                                                                  [100%]\n7 passed in 78.28s (0:01:18)\n",
+  "stderr": ""
+}

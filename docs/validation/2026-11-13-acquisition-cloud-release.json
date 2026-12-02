@@ -1,0 +1,784 @@
+{
+  "result": "passed",
+  "release_id": "acquisition-20261113T114202Z-7291085139",
+  "url": "https://console.rainsolo.cn/admin?view=acquisition",
+  "archive_sha256": "33f66eae3580e89f7a82c0d2ea44596ff5b0e77d68ec28fe7bec2cc2f2cbce62",
+  "next_version": "15.5.29",
+  "migration": {
+    "result": "passed",
+    "backend_image": "sha256:63d6d1b59a7b7def7164e0f42784bfbc41b11ba6ff15c1d451de2e8ff8d306e4",
+    "network": "none",
+    "original_tables_preserved": {
+      "app_settings": {
+        "before": 1,
+        "after": 1,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "capabilities": {
+        "before": 31,
+        "after": 31,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "chat_messages": {
+        "before": 38,
+        "after": 38,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "chat_request_slots": {
+        "before": 0,
+        "after": 0,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "chat_request_usage": {
+        "before": 7,
+        "after": 7,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "chat_sessions": {
+        "before": 12,
+        "after": 12,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "chat_traces": {
+        "before": 7,
+        "after": 7,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "customers": {
+        "before": 16,
+        "after": 16,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "external_record_mappings": {
+        "before": 42,
+        "after": 42,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "feishu_bases": {
+        "before": 3,
+        "after": 3,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "feishu_tables": {
+        "before": 9,
+        "after": 9,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "files": {
+        "before": 11,
+        "after": 11,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "generated_assets": {
+        "before": 0,
+        "after": 0,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "intake_listener_state": {
+        "before": 4,
+        "after": 4,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "intake_record_results": {
+        "before": 40,
+        "after": 40,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "intake_runs": {
+        "before": 121,
+        "after": 121,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "knowledge_bases": {
+        "before": 4,
+        "after": 4,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "knowledge_chunks": {
+        "before": 38,
+        "after": 38,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "knowledge_documents": {
+        "before": 18,
+        "after": 18,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "leads": {
+        "before": 36,
+        "after": 36,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "login_attempts": {
+        "before": 2,
+        "after": 2,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "mcp_call_logs": {
+        "before": 8,
+        "after": 8,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "mcp_servers": {
+        "before": 2,
+        "after": 2,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "mcp_tool_mappings": {
+        "before": 5,
+        "after": 5,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "model_profiles": {
+        "before": 4,
+        "after": 4,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "module_configs": {
+        "before": 26,
+        "after": 26,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "modules": {
+        "before": 15,
+        "after": 16,
+        "original_ids_preserved": true,
+        "expected_added_ids": [
+          "commerce"
+        ]
+      },
+      "product_tasks": {
+        "before": 29,
+        "after": 29,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "task_logs": {
+        "before": 124,
+        "after": 124,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "task_queue": {
+        "before": 41,
+        "after": 41,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "user_knowledge_base_access": {
+        "before": 4,
+        "after": 4,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "users": {
+        "before": 3,
+        "after": 3,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "workflow_runs": {
+        "before": 58,
+        "after": 58,
+        "original_ids_preserved": true,
+        "expected_added_ids": []
+      },
+      "workflows": {
+        "before": 6,
+        "after": 8,
+        "original_ids_preserved": true,
+        "expected_added_ids": [
+          "commerce-inventory-sync",
+          "commerce-price-capture"
+        ]
+      }
+    },
+    "core_business_tables_unchanged": [
+      "users",
+      "knowledge_bases",
+      "knowledge_documents",
+      "knowledge_chunks",
+      "chat_sessions",
+      "chat_messages",
+      "chat_traces",
+      "customers",
+      "leads"
+    ],
+    "new_acquisition_tables": {
+      "acquisition_contents": 0,
+      "acquisition_lead_state": 0,
+      "acquisition_inquiry_requests": 0,
+      "acquisition_followups": 0,
+      "acquisition_analyses": 0,
+      "acquisition_audit": 0
+    },
+    "integrity_check": "ok"
+  },
+  "image_workflow": {
+    "date": "2026-11-13",
+    "scope": "Synthetic in-process acquisition workflow acceptance",
+    "checks": [
+      {
+        "action": "Create a content record",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Publishing requires a prior review",
+        "http_status": 409,
+        "result": "passed"
+      },
+      {
+        "action": "Record manual content review",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Register a manually published URL",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Register an active inquiry",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Retry the same inquiry without a duplicate",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Analyze through the explicit offline rules baseline",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Save a human-reviewed assessment and owner",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Record a manual follow-up",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Reject a stale edit instead of overwriting the follow-up",
+        "http_status": 409,
+        "result": "passed"
+      },
+      {
+        "action": "Create a synthetic personal-shop product",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Register a synthetic paid order",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Confirm a result with an existing order",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Review confirmed attribution counts",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Register an inquiry with an unknown source",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Prevent duplicate attribution of the same order",
+        "http_status": 409,
+        "result": "passed"
+      },
+      {
+        "action": "Record a separate manually confirmed result",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Keep unknown-source results separate",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Record a later full refund in the original order module",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Flag refunded order evidence for human review",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Keep follow-ups and attribution across schema initialization",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Create an inquiry for the daily work queue",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Plan a follow-up for today",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Find today plans in the work queue",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Create an inquiry awaiting an owner and plan",
+        "http_status": 201,
+        "result": "passed"
+      },
+      {
+        "action": "Include default state in the unassigned queue",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Include default state in the unscheduled queue",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Filter by the exact assigned owner",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Scope metrics by inquiry date and source platform",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Download only filtered rows with spreadsheet-safe text",
+        "http_status": 200,
+        "result": "passed"
+      },
+      {
+        "action": "Reject a reversed inquiry date range",
+        "http_status": 422,
+        "result": "passed"
+      }
+    ],
+    "all_passed": true,
+    "metrics": {
+      "leads_total": 2,
+      "valid_total": 2,
+      "pending_total": 0,
+      "won_total": 1,
+      "confirmed_source_won": 0,
+      "unknown_source_won": 1,
+      "order_review_total": 1,
+      "overdue_count": 0,
+      "today_count": 0,
+      "unassigned_count": 0,
+      "unscheduled_count": 0,
+      "valid_rate": 1.0,
+      "contents_total": 1,
+      "published_total": 1
+    },
+    "operations_metrics": {
+      "leads_total": 2,
+      "valid_total": 0,
+      "pending_total": 2,
+      "won_total": 0,
+      "confirmed_source_won": 0,
+      "unknown_source_won": 0,
+      "order_review_total": 0,
+      "overdue_count": 0,
+      "today_count": 1,
+      "unassigned_count": 1,
+      "unscheduled_count": 1,
+      "valid_rate": 0.0,
+      "contents_total": 1,
+      "published_total": 1
+    },
+    "limits": [
+      "No real customers or published content",
+      "No model or external platform calls",
+      "No workers started",
+      "No production database or .env loaded",
+      "Manual deal references record human assertions, not verified platform transactions"
+    ]
+  },
+  "activation": {
+    "result": "activated",
+    "release_id": "acquisition-20261113T114202Z-7291085139",
+    "frontend_next_version": "15.5.29",
+    "backend_image": "sha256:63d6d1b59a7b7def7164e0f42784bfbc41b11ba6ff15c1d451de2e8ff8d306e4",
+    "switched_services": [
+      "backend",
+      "frontend"
+    ],
+    "current_release": "/opt/apps/plan-releases/acquisition-20261113T114202Z-7291085139",
+    "fresh_backup_integrity": "ok"
+  },
+  "live": {
+    "auth_checks": [
+      {
+        "origin": "http://127.0.0.1:8000",
+        "path": "/api/acquisition/overview",
+        "statuses": {
+          "anonymous": 401,
+          "admin": 200,
+          "user": 403
+        }
+      },
+      {
+        "origin": "http://127.0.0.1:8000",
+        "path": "/api/acquisition/leads?limit=1",
+        "statuses": {
+          "anonymous": 401,
+          "admin": 200,
+          "user": 403
+        }
+      },
+      {
+        "origin": "http://127.0.0.1:8000",
+        "path": "/api/acquisition/export.csv",
+        "statuses": {
+          "anonymous": 401,
+          "admin": 200,
+          "user": 403
+        }
+      },
+      {
+        "origin": "http://frontend:3000",
+        "path": "/api/acquisition/overview",
+        "statuses": {
+          "anonymous": 401,
+          "admin": 200,
+          "user": 403
+        }
+      },
+      {
+        "origin": "http://frontend:3000",
+        "path": "/api/acquisition/leads?limit=1",
+        "statuses": {
+          "anonymous": 401,
+          "admin": 200,
+          "user": 403
+        }
+      },
+      {
+        "origin": "http://frontend:3000",
+        "path": "/api/acquisition/export.csv",
+        "statuses": {
+          "anonymous": 401,
+          "admin": 200,
+          "user": 403
+        }
+      }
+    ],
+    "production_demo_mode": false,
+    "acquisition_metrics": {
+      "leads_total": 36,
+      "valid_total": 0,
+      "pending_total": 36,
+      "won_total": 0,
+      "confirmed_source_won": 0,
+      "unknown_source_won": 0,
+      "order_review_total": 0,
+      "overdue_count": 0,
+      "today_count": 0,
+      "unassigned_count": 36,
+      "unscheduled_count": 36,
+      "valid_rate": 0.0,
+      "contents_total": 0,
+      "published_total": 0
+    },
+    "csv": {
+      "status": 200,
+      "rows": 36,
+      "columns": 21,
+      "utf8_bom": true,
+      "cache_control": "no-store"
+    },
+    "frontend_login_status": 200,
+    "public_server_probe": "Cloudflare rejected the server urllib client with 403/1010; verify public access from the existing browser and workstation.",
+    "auth_probe": "Existing roles; short-lived server-side session; no browser session injected"
+  },
+  "database": {
+    "integrity": "ok",
+    "original_tables": {
+      "modules": {
+        "before": 15,
+        "after": 16,
+        "original_records_preserved": true
+      },
+      "capabilities": {
+        "before": 31,
+        "after": 31,
+        "original_records_preserved": true
+      },
+      "module_configs": {
+        "before": 26,
+        "after": 26,
+        "original_records_preserved": true
+      },
+      "workflows": {
+        "before": 6,
+        "after": 8,
+        "original_records_preserved": true
+      },
+      "workflow_runs": {
+        "before": 58,
+        "after": 58,
+        "original_records_preserved": true
+      },
+      "task_logs": {
+        "before": 124,
+        "after": 124,
+        "original_records_preserved": true
+      },
+      "files": {
+        "before": 11,
+        "after": 11,
+        "original_records_preserved": true
+      },
+      "leads": {
+        "before": 36,
+        "after": 36,
+        "original_records_preserved": true
+      },
+      "customers": {
+        "before": 16,
+        "after": 16,
+        "original_records_preserved": true
+      },
+      "product_tasks": {
+        "before": 29,
+        "after": 29,
+        "original_records_preserved": true
+      },
+      "generated_assets": {
+        "before": 0,
+        "after": 0,
+        "original_records_preserved": true
+      },
+      "external_record_mappings": {
+        "before": 42,
+        "after": 42,
+        "original_records_preserved": true
+      },
+      "intake_listener_state": {
+        "before": 4,
+        "after": 4,
+        "original_records_preserved": true
+      },
+      "intake_runs": {
+        "before": 121,
+        "after": 121,
+        "original_records_preserved": true
+      },
+      "intake_record_results": {
+        "before": 40,
+        "after": 40,
+        "original_records_preserved": true
+      },
+      "mcp_servers": {
+        "before": 2,
+        "after": 2,
+        "original_records_preserved": true
+      },
+      "mcp_tool_mappings": {
+        "before": 5,
+        "after": 5,
+        "original_records_preserved": true
+      },
+      "mcp_call_logs": {
+        "before": 8,
+        "after": 8,
+        "original_records_preserved": true
+      },
+      "feishu_bases": {
+        "before": 3,
+        "after": 3,
+        "original_records_preserved": true
+      },
+      "feishu_tables": {
+        "before": 9,
+        "after": 9,
+        "original_records_preserved": true
+      },
+      "task_queue": {
+        "before": 41,
+        "after": 41,
+        "original_records_preserved": true
+      },
+      "model_profiles": {
+        "before": 4,
+        "after": 4,
+        "original_records_preserved": true
+      },
+      "knowledge_bases": {
+        "before": 4,
+        "after": 4,
+        "original_records_preserved": true
+      },
+      "knowledge_documents": {
+        "before": 18,
+        "after": 18,
+        "original_records_preserved": true
+      },
+      "chat_sessions": {
+        "before": 12,
+        "after": 12,
+        "original_records_preserved": true
+      },
+      "chat_messages": {
+        "before": 38,
+        "after": 38,
+        "original_records_preserved": true
+      },
+      "users": {
+        "before": 3,
+        "after": 3,
+        "original_records_preserved": true
+      },
+      "app_settings": {
+        "before": 1,
+        "after": 1,
+        "original_records_preserved": true
+      },
+      "knowledge_chunks": {
+        "before": 38,
+        "after": 38,
+        "original_records_preserved": true
+      },
+      "user_knowledge_base_access": {
+        "before": 4,
+        "after": 4,
+        "original_records_preserved": true
+      },
+      "login_attempts": {
+        "before": 2,
+        "after": 2,
+        "original_records_preserved": true
+      },
+      "chat_request_slots": {
+        "before": 0,
+        "after": 0,
+        "original_records_preserved": true
+      },
+      "chat_request_usage": {
+        "before": 7,
+        "after": 7,
+        "original_records_preserved": true
+      },
+      "chat_traces": {
+        "before": 7,
+        "after": 7,
+        "original_records_preserved": true
+      }
+    },
+    "core_business_tables_unchanged": [
+      "users",
+      "knowledge_bases",
+      "knowledge_documents",
+      "knowledge_chunks",
+      "chat_sessions",
+      "chat_messages",
+      "chat_traces",
+      "customers",
+      "leads"
+    ],
+    "acquisition_tables": {
+      "acquisition_contents": 0,
+      "acquisition_lead_state": 0,
+      "acquisition_inquiry_requests": 0,
+      "acquisition_followups": 0,
+      "acquisition_analyses": 0,
+      "acquisition_audit": 0
+    }
+  },
+  "unaffected_services": [
+    "plan-public-retail-1",
+    "plan-erp-mcp-1",
+    "plan-qdrant-1",
+    "coconut-automation",
+    "coconut-qdrant"
+  ],
+  "qdrant_collection_counts_preserved": true,
+  "backup_directory": "<SERVER_BACKUP_DIR>",
+  "completed_at_utc": "2026-11-13T11:55:20.520193+00:00",
+  "security_patch": {
+    "next_version": "15.5.29",
+    "production_audit_vulnerabilities": 0,
+    "checks": [
+      {
+        "name": "production_audit",
+        "exit_code": 0
+      },
+      {
+        "name": "unit_tests",
+        "exit_code": 0
+      },
+      {
+        "name": "typecheck",
+        "exit_code": 0
+      },
+      {
+        "name": "production_build",
+        "exit_code": 0
+      }
+    ],
+    "source_files_verified": 49,
+    "report": "2026-11-13-acquisition-security-patch.json"
+  },
+  "public_verification": {
+    "health_status": 200,
+    "unauthenticated_overview_status": 401,
+    "unauthenticated_auth_me_status": 401,
+    "browser_export_response": "Unauthorized",
+    "browser_login_rendered": true,
+    "browser_authenticated_application_verified": false,
+    "browser_screenshot": "screenshots/2026-11-13-acquisition-cloud-login.png",
+    "workstation_csv_probe": "PowerShell timed out twice; normal browser returned Unauthorized. Server-side CSV and role checks passed."
+  },
+  "limits": [
+    "The production smoke checks were read-only; the 31 write-flow checks used an isolated synthetic database.",
+    "No real-model quality, platform publication, outreach or acquisition-effect measurement was performed.",
+    "Authenticated browser editing was not tested; existing-role access was checked on the backend and same-origin frontend proxy with short-lived server-side sessions."
+  ]
+}

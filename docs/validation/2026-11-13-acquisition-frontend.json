@@ -1,0 +1,122 @@
+{
+  "date": "2026-11-13",
+  "scope": "Acquisition UI, all frontend unit tests and types, isolated production build",
+  "build_directory": "F:\\plan\\test_outputs\\acquisition-frontend-build-5f69c45402794948aedace93962cfd95",
+  "source_sha256": {
+    "frontend/app/admin/page.tsx": "27a76f28b356192f13699e7585565f6421710552945bf5426439894268af0194",
+    "frontend/app/admin/users/page.tsx": "51e1b6c7651f057083094471a78fa8396b26040925511347acff213c2a01a55e",
+    "frontend/app/chat/page.tsx": "f02b7f1be5e256a80cd6420586de613caf5e52a4774a6a6a9861d72ddfb95585",
+    "frontend/app/components/AdminConsole.tsx": "1e85a0ce5f27acc77176c3e6125f476bf6cc3366ab4e2c2d1e64381a71ed9c72",
+    "frontend/app/components/ChatContent.tsx": "e3179bb2eef1e9e8335ef5e23a10491dc4edaa4b91dfe32288253668f5b9f655",
+    "frontend/app/components/EmptyLine.tsx": "4b43db36a48dea4b059f1025fc7945b736fa12c8c1adb18dce734b2a8cd24ec0",
+    "frontend/app/components/KnowledgeChunkModal.tsx": "333039154abf395484fd2dab9c5c4d359828bce9dfbbf9e887948f4d326e2acf",
+    "frontend/app/components/KnowledgeChunkSettings.tsx": "9f48adbfb6b71bcaf1d5b36adf933fb63dd0544d132b2450a03087b9806538ef",
+    "frontend/app/components/ModelProfilesPanel.tsx": "ed3bb19ed2545aa611aec23142618ebba167181e170789591a5661d06af7800f",
+    "frontend/app/components/StatusBadge.tsx": "bf19fb44626f48000036141990d837be3163fe2d74c4fe26e12513a43ab55a7d",
+    "frontend/app/globals.css": "1a9c9e61b40ff83d26226713b975577ebfdb4a61acaaa95f35e4c177a91b7a2e",
+    "frontend/app/layout.tsx": "2f318d7b9a1d4628069b17fd1d50cd8c092702ea2a7d9e25abe8962aeae0cbcf",
+    "frontend/app/lib/acquisition.ts": "5d4f1256cf7df515845d311422b633195cd092f810ab5503ef256202ea151644",
+    "frontend/app/lib/api.ts": "10b992342c18c73c46d670c02145552fff47529bffdb7096a60f000bcc4893fd",
+    "frontend/app/lib/chatNavigation.ts": "42b612925b39adf5eafb5cb922883159febc663ddf8fd91cfe8b6d47846781c6",
+    "frontend/app/lib/format.ts": "9067ed2be4c827d5d75ca73a55cf151b9eb4be996de9312bc5a82a528681a692",
+    "frontend/app/lib/personalShop.ts": "f12c0c51e9284de45204ff3d27c98741b10b2b9c2b3224238be2abdf34649325",
+    "frontend/app/login/page.tsx": "d7ceccc1c53e517245c4e79377a6f54e2263546d10779860653cbe2063af8452",
+    "frontend/app/page.tsx": "551a1a140fde709680631cf30b38e7b414134edecea04ed0e4b710127e6a25e2",
+    "frontend/app/views/acquisition.css": "41ede60b990f521cf5e0591696fffe45b430c5b14a658f1871f3dac0a4c60ed4",
+    "frontend/app/views/AcquisitionView.tsx": "6186bf199830558e61b3097f43a3ab14d5e43c856cd08f9512eebff70a4f9901",
+    "frontend/app/views/ChatView.tsx": "ba53755b876c5eb78d59cceb64003e2621aad4bac3517c6d7ae9deb6e5ce511e",
+    "frontend/app/views/CommerceOperationsView.tsx": "fa037e843854cbc75686f8f6fad0b9d3032c81acff0daeb3a483cd8bc9b13c79",
+    "frontend/app/views/CommerceView.tsx": "35117e2800cd6f95f0b60dfe5c3b06384f7ef76f998d3f9f568f0334d546f6bc",
+    "frontend/app/views/ConfigView.tsx": "bef47b494a3f5f9e67c85c21d4a499c91272e5ffdc4a21cdf90f375da692d8fa",
+    "frontend/app/views/DashboardView.tsx": "38e3e74ea12a5d714ff1170d19fd7b5e50951584c0f4a3bfd13de16e307d1f42",
+    "frontend/app/views/DataView.tsx": "8652f0ca8298a087756182ea7ccc8f211083f87ca1bf5e5487b41ba2b0c7a59e",
+    "frontend/app/views/IntakeListenerView.tsx": "0df3d77b396d3e5a413458fb254e368941b8c28e6fe62fee4f5901aa3e3db394",
+    "frontend/app/views/KnowledgeView.tsx": "9c114eeb576af9cc7883725b56381ed9a15c1687bea17c933b332fb1ee44920e",
+    "frontend/app/views/MainImageView.tsx": "a052cc5b8761c0477b71ed88a47ce4513d2abcef7d0207dbd1b0c8148f7c3963",
+    "frontend/app/views/McpView.tsx": "a2488d4a87c61f12005952621256311ebc5b7a97bc375bd81514ad4a9a4b1577",
+    "frontend/app/views/ModulesView.tsx": "f5d040a273f1d9796c6a9e68c5cb01cc4d4428eaf70d902614bd8fbf0f7896ac",
+    "frontend/app/views/personal-shop.css": "33997c9fb3d45f36ca70dc0fbe057fe793bbcd87e5ace997b9096a1359414a47",
+    "frontend/app/views/PersonalShopView.tsx": "5f6d6ebcc8ac41c7cbcb8e6a7fc907ee4d529518bd367550383dc252d6bc1938",
+    "frontend/app/views/RunsView.tsx": "685003d442513cfe28c0ccd4f7a42df16de61e375002138a855c9dc6ac27535c",
+    "frontend/app/views/SupportView.tsx": "14057251185c90bb38c4803932942843dec8c6141212182cb21f20b713c0881b",
+    "frontend/app/views/UploadView.tsx": "a879d3f99a6aeacda4695751139ad540a821f88bea2c252ff64033adfd274f04",
+    "frontend/app/views/UserManagementView.tsx": "68a7c60c676a4380b8f86621d17419604a32b2668bef527b8c430c5184ee3b0d",
+    "frontend/app/views/XhsWeeklyReportView.tsx": "5bdc8cd9e907c340638a2d591df5d0c828f74da7e22e570c6ddcfa17e8603690",
+    "frontend/Dockerfile": "e419fbe5005b34feb19921054b348948d8241d57941095a9293cfdd2b057ac46",
+    "frontend/middleware.ts": "8018412a7612610852a42113290fcb7ccff14c9703009bd9f099cfe4af28d20c",
+    "frontend/next.config.mjs": "80c98160c05da968edf08099bc25be1569141c7646f42d1a662b69ec7e3f4faf",
+    "frontend/package-lock.json": "ab2a27bbb703fe9e1f42a9c845352abf6678b461867e10e87b867ba91559fe9d",
+    "frontend/package.json": "58706734c28da6220196326ba6df58240dc955d53087d4bbdee066f41ed76d3e",
+    "frontend/public/.gitkeep": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "frontend/public/templates/lead-import-template.csv": "151ab87e2febfcd429fbf08297426620f4b88cf6777b6c28d92ed00f517343d4",
+    "frontend/tests/acquisition.test.mjs": "9c91324a9ee30403740c2f0d371ee023f955c884e6c8760b2c7202542689f32b",
+    "frontend/tests/api.test.mjs": "6e945f0fe5d54029cfe2f4bc5599629e2bde8ae1fb97a544f57d8a6d21e6bff1",
+    "frontend/tests/chatNavigation.test.mjs": "6ab6e3ea822a5f11818081fb9e5a4c7616b07a66c4c763b212d351aba3b64dc2"
+  },
+  "generated_configuration_input_sha256": {
+    "frontend/next-env.d.ts": "46d1e8b1585adea1011a87dfd5b10c2d99189a14f19b3eec77f2b1af869f72f5",
+    "frontend/tsconfig.json": "4d7d8ad331628948dd8389b1d5c350c62323684fa04c9fa0702c9045891146ed"
+  },
+  "generated_configuration_changes": {
+    "frontend/next-env.d.ts": {
+      "source_sha256": "46d1e8b1585adea1011a87dfd5b10c2d99189a14f19b3eec77f2b1af869f72f5",
+      "built_sha256": "f4e8976c19fc926644d72610bf1058bd6bf52add97e46a02bc0b912a751625c0"
+    }
+  },
+  "configuration_note": "The active preview contributed .next-acquisition-preview generated type references. Next may correct the build copy next-env reference. These generated config inputs are listed separately from immutable application/source hashes; the root agent restores the workspace preview additions afterward.",
+  "source_changed_during_verification": [],
+  "build_source_mismatches": [],
+  "checks": [
+    {
+      "command": [
+        "C:\\Program Files\\nodejs\\npm.cmd",
+        "test"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 0.661,
+      "stdout": "\n> ai-automation-console@0.1.0 test\n> node --test tests/*.test.mjs\n\n✔ local follow-up editing preserves the original instant across timezones (1.6924ms)\n✔ unknown source cannot accidentally retain a previous content assignment (0.1747ms)\n✔ closed outcomes clear future reminders and order choice does not send a competing reference (0.1134ms)\n✔ no-denominator conversion rate remains unknown instead of an invented zero (0.0951ms)\n✔ validation errors explain the field without exposing rejected values (0.5368ms)\n✔ commerce can return accepted jobs immediately without starting an invisible poll (10.3064ms)\n✔ existing callers still wait for their job result (0.4627ms)\n✔ a navigation refresh failure does not reject a completed chat submission (1.1166ms)\n✔ a successful chat navigation refresh does not show a failure notice (0.1293ms)\nℹ tests 9\nℹ suites 0\nℹ pass 9\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 341.4589\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "C:\\Program Files\\nodejs\\npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 3.496,
+      "stdout": "\n> ai-automation-console@0.1.0 typecheck\n> tsc --noEmit\n\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "C:\\Program Files\\nodejs\\node.EXE",
+        "node_modules/next/dist/bin/next",
+        "build"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 21.178,
+      "stdout": "   ▲ Next.js 15.5.27\n   - Experiments (use with caution):\n     · proxyTimeout: 180000\n\n   Creating an optimized production build ...\n ✓ Compiled successfully in 5.1s\n   Linting and checking validity of types ...\n   Collecting page data ...\n   Generating static pages (0/8) ...\n   Generating static pages (2/8) \n   Generating static pages (4/8) \n   Generating static pages (6/8) \n ✓ Generating static pages (8/8)\n   Finalizing page optimization ...\n   Collecting build traces ...\n\nRoute (app)                                 Size  First Load JS\n┌ ○ /                                      127 B         103 kB\n├ ○ /_not-found                            995 B         104 kB\n├ ○ /admin                               75.7 kB         224 kB\n├ ○ /admin/users                           127 B         103 kB\n├ ○ /chat                                6.02 kB         154 kB\n└ ○ /login                               3.95 kB         107 kB\n+ First Load JS shared by all             103 kB\n  ├ chunks/255-ce8c7c75002f810b.js       46.5 kB\n  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB\n  └ other shared chunks (total)          1.98 kB\n\n\nƒ Middleware                             33.9 kB\n\n○  (Static)  prerendered as static content\n\n",
+      "stderr": ""
+    }
+  ],
+  "standalone_server_present": true,
+  "build_isolation": "Same-volume ordinary source/dependency files; no .env, caches, runtime database, junctions or symlinks copied into source set; no existing output deleted.",
+  "fixes": [
+    "Closed won/lost leads cannot append follow-up records before being reopened.",
+    "Owner input maxLength matches backend limit of 100 characters."
+  ],
+  "limits": [
+    "Compilation and unit behavior only; browser workflow acceptance is recorded separately by the parent agent.",
+    "No real model, Feishu message, content publishing, paid API or production deployment invoked."
+  ],
+  "workspace_after_preview_restore": {
+    "application_source_mismatches": [],
+    "configuration_sha256": {
+      "frontend/next-env.d.ts": "f4e8976c19fc926644d72610bf1058bd6bf52add97e46a02bc0b912a751625c0",
+      "frontend/tsconfig.json": "f377d50f360dcec7f553d6c65ed95c682d99e48f43f9d919b3d76a533d90fa7c"
+    },
+    "typecheck_exit_code": 0,
+    "note": "Restored only preview-generated next-env and tsconfig additions to their captured prior contents. Re-ran workspace npm run typecheck successfully."
+  }
+}

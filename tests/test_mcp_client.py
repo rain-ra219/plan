@@ -68,7 +68,7 @@ def test_modern_discovery_uses_stateless_metadata_and_headers(monkeypatch):
             }
         )
 
-    monkeypatch.setattr(mcp_client.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(mcp_client, "_open_request", fake_urlopen)
 
     result = mcp_client.discover_tools("https://erp.example.com/mcp", auth_token="secret")
 
@@ -114,7 +114,7 @@ def test_discovery_falls_back_to_legacy_initialize(monkeypatch):
             }
         )
 
-    monkeypatch.setattr(mcp_client.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(mcp_client, "_open_request", fake_urlopen)
 
     result = mcp_client.discover_tools("https://legacy.example.com/mcp")
 
@@ -147,7 +147,7 @@ def test_modern_tool_call_preserves_input_required_result(monkeypatch):
             }
         )
 
-    monkeypatch.setattr(mcp_client.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(mcp_client, "_open_request", fake_urlopen)
 
     result = mcp_client.call_tool(
         "https://erp.example.com/mcp",

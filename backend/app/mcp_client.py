@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 from .secrets import resolve_secret
 
 
@@ -18,6 +19,36 @@ class McpClientError(RuntimeError):
         super().__init__(message)
         self.http_status = http_status
         self.rpc_code = rpc_code
+
+
+def _request_origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    if parts.username is not None or parts.password is not None:
+        raise ValueError('Redirect credentials are not allowed')
+    scheme = parts.scheme.lower()
+    port = parts.port if parts.port is not None else {'http': 80, 'https': 443}.get(scheme)
+    return scheme, (parts.hostname or '').lower(), port
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            same_origin = _request_origin(req.full_url) == _request_origin(newurl)
+        except ValueError:
+            same_origin = False
+        if not same_origin:
+            fp.close()
+            raise McpClientError('MCP 拒绝跨源重定向，请直接配置已核实的服务端点')
+        if code in {307, 308}:
+            # These statuses preserve the RPC method and body within the configured origin.
+            return urllib.request.Request(newurl, data=req.data, headers=dict(req.headers),
+                                          origin_req_host=req.origin_req_host, unverifiable=True,
+                                          method=req.get_method())
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_request(request: urllib.request.Request, timeout: int) -> Any:
+    return urllib.request.build_opener(_SameOriginRedirect()).open(request, timeout=timeout)
 
 
 def discover_tools(endpoint_url: str, timeout: int = 10, auth_token: str = "") -> dict[str, Any]:
@@ -198,7 +229,7 @@ def call_json_rpc(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_request(request, timeout=timeout) as response:
             response_headers = getattr(response, "headers", {})
             if session is not None and response_headers.get("Mcp-Session-Id"):
                 session["id"] = response_headers["Mcp-Session-Id"]

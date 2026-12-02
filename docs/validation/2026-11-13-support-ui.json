@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-13",
+  "scope": "Disposable localhost support queue UI acceptance; 210 synthetic sessions, no model or worker calls",
+  "checks": [
+    {
+      "action": "Open support workbench",
+      "observed": "All sessions: 210; waiting count: 105"
+    },
+    {
+      "action": "Select waiting-for-human filter",
+      "observed": "Selected waiting; filtered total: 105; page 1"
+    },
+    {
+      "action": "Click next page",
+      "observed": "Page 2 of filtered waiting sessions; old-waiting is visible; next page disabled"
+    },
+    {
+      "action": "Open old-waiting session",
+      "observed": "Older waiting conversation opens; human-claim button is available"
+    }
+  ],
+  "environment": {
+    "frontend": "127.0.0.1:13036",
+    "backend": "127.0.0.1:18036",
+    "temporary_database": true,
+    "workers_started": false,
+    "external_calls": false
+  },
+  "limits": [
+    "No real customer messages or model response quality evaluated",
+    "No real support claim or outbound message sent",
+    "Test servers stopped after acceptance"
+  ]
+}

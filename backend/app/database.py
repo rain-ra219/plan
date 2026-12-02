@@ -441,6 +441,16 @@ def init_db() -> None:
         bootstrap_admin(conn)
         ensure_chat_schema(conn)
         ensure_user_knowledge_access_schema(conn)
+        from tools.commerce.schema import ensure_schema as ensure_commerce_schema
+        ensure_commerce_schema(conn)
+        from tools.customer_service.service import ensure_schema as ensure_support_schema
+        ensure_support_schema(conn)
+        from tools.personal_shop.schema import ensure_schema as ensure_personal_shop_schema
+        ensure_personal_shop_schema(conn)
+        from tools.personal_shop.media import ensure_schema as ensure_personal_shop_media_schema
+        ensure_personal_shop_media_schema(conn)
+        from tools.acquisition.schema import ensure_schema as ensure_acquisition_schema
+        ensure_acquisition_schema(conn)
 
 
 def migrate_db(conn: sqlite3.Connection) -> None:

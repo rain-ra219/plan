@@ -1,0 +1,132 @@
+{
+  "date": "2026-11-13",
+  "scope": "Synthetic in-process acquisition workflow acceptance",
+  "checks": [
+    {
+      "action": "Create a content record",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Publishing requires a prior review",
+      "http_status": 409,
+      "result": "passed"
+    },
+    {
+      "action": "Record manual content review",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Register a manually published URL",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Register an active inquiry",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Retry the same inquiry without a duplicate",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Analyze through the explicit offline rules baseline",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Save a human-reviewed assessment and owner",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Record a manual follow-up",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Reject a stale edit instead of overwriting the follow-up",
+      "http_status": 409,
+      "result": "passed"
+    },
+    {
+      "action": "Create a synthetic personal-shop product",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Register a synthetic paid order",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Confirm a result with an existing order",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Review confirmed attribution counts",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Register an inquiry with an unknown source",
+      "http_status": 201,
+      "result": "passed"
+    },
+    {
+      "action": "Prevent duplicate attribution of the same order",
+      "http_status": 409,
+      "result": "passed"
+    },
+    {
+      "action": "Record a separate manually confirmed result",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Keep unknown-source results separate",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Record a later full refund in the original order module",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Flag refunded order evidence for human review",
+      "http_status": 200,
+      "result": "passed"
+    },
+    {
+      "action": "Keep follow-ups and attribution across schema initialization",
+      "http_status": 200,
+      "result": "passed"
+    }
+  ],
+  "all_passed": true,
+  "metrics": {
+    "leads_total": 2,
+    "valid_total": 2,
+    "pending_total": 0,
+    "won_total": 1,
+    "confirmed_source_won": 0,
+    "unknown_source_won": 1,
+    "order_review_total": 1,
+    "overdue_count": 0,
+    "valid_rate": 1.0,
+    "contents_total": 1,
+    "published_total": 1
+  },
+  "limits": [
+    "No real customers or published content",
+    "No model or external platform calls",
+    "No workers started",
+    "No production database or .env loaded",
+    "Manual deal references record human assertions, not verified platform transactions"
+  ]
+}

@@ -13,6 +13,7 @@ from typing import Any
 
 from app.database import from_json, get_conn, intake_listener_dict, now_iso, row_to_dict, to_json
 from app.task_queue import (
+    LeaseLostError,
     TERMINAL_STATUSES,
     claim_next_task,
     complete_task,
@@ -641,6 +642,9 @@ def process_product_image_record(
         )
         conn.commit()
         return {"status": final_status, "workflow_run_id": workflow.get("workflow_run_id"), "file_token": file_token}
+    except LeaseLostError:
+        conn.rollback()
+        raise
     except Exception as exc:
         error_message = str(exc)
         try:
@@ -1162,6 +1166,9 @@ def process_queue_task(conn: Any, task: dict[str, Any]) -> None:
         status = result.get("status", "failed")
         output = result
         error_message = result.get("error_message", "")
+    except LeaseLostError:
+        conn.rollback()
+        raise
     except Exception as exc:
         error_message = str(exc)
         output = {"error_message": error_message}

@@ -32,9 +32,13 @@ def test_dashboard_only_reports_enabled_unhealthy_modules(monkeypatch, temp_db):
         conn.execute("UPDATE modules SET enabled = 0, status = 'disabled' WHERE id = 'message-notifier'")
         conn.execute("UPDATE modules SET enabled = 1, status = 'failed' WHERE id = 'knowledge-base'")
 
+        conn.execute("UPDATE modules SET enabled = 1, status = 'configured' WHERE id = 'model-provider'")
+
     response = TestClient(app).get("/api/dashboard")
 
     assert response.status_code == 200
     module_ids = {item["id"] for item in response.json()["abnormalModules"]}
     assert "knowledge-base" in module_ids
     assert "message-notifier" not in module_ids
+    assert "model-provider" not in module_ids
+    assert response.json()["waitingSupport"] == 0

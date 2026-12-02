@@ -7,7 +7,7 @@ import time
 import uuid
 
 from .database import get_conn
-from .task_queue import claim_next_task, complete_task, enqueue_task, queue_worker_count, task_lease
+from .task_queue import LeaseLostError, claim_next_task, complete_task, enqueue_task, queue_worker_count, task_lease
 from .workflow_registry import call_tool_entrypoint, ensure_workflow_available, run_workflow
 
 _started = False
@@ -35,7 +35,11 @@ def process_next_job() -> bool:
                 status = status if status in {"success", "partial_success", "failed", "skipped"} else "success"
                 if payload.get("product_task_id"):
                     result = {"task": call_tool_entrypoint("product-main-image", "getTask", conn, payload["product_task_id"]), "workflow": result}
-                complete_task(conn, task["id"], status=status, output=result, lease_owner=task["lease_owner"])
+                complete_task(conn, task["id"], status=status, output=result, lease_owner=task["lease_owner"],
+                              error_message=str(result.get("error", "")) if isinstance(result, dict) else "")
+            except LeaseLostError:
+                conn.rollback()
+                raise
             except Exception as exc:
                 conn.rollback()
                 complete_task(conn, task["id"], status="failed", error_message=str(exc)[:1000], lease_owner=task["lease_owner"])

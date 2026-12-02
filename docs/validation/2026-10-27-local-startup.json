@@ -1,0 +1,63 @@
+{
+  "checked_at": "2026-10-27T10:27:38.784139+08:00",
+  "scope": "Local startup and current-source container rebuild, no cloud deployment",
+  "checks": {
+    "/admin": 200,
+    "/chat": 200,
+    "/login": 200,
+    "/api/health": 200
+  },
+  "assets": {
+    "/_next/static/chunks/255-ce8c7c75002f810b.js": 200,
+    "/_next/static/chunks/258-167f55754ca251e6.js": 200,
+    "/_next/static/chunks/421-93600cf1a8dd336a.js": 200,
+    "/_next/static/chunks/4bd1b696-c023c6e3521b1417.js": 200,
+    "/_next/static/chunks/app/admin/page-37360600720af2aa.js": 200,
+    "/_next/static/chunks/main-app-2ecc3bf42ae2d122.js": 200,
+    "/_next/static/chunks/polyfills-42372ed130431b0a.js": 200,
+    "/_next/static/chunks/webpack-d568e8aed9874c1e.js": 200,
+    "/_next/static/css/8ec8d34c9c286634.css": 200
+  },
+  "unauthenticated_admin_api_status": 401,
+  "commerce_routes_loaded": true,
+  "database_integrity": "ok",
+  "preserved_counts": {
+    "users": 2,
+    "knowledge_bases": 4,
+    "chat_sessions": 20,
+    "model_profiles": 4
+  },
+  "commerce_sources_in_main_database": 0,
+  "public_retail_mcp": {
+    "protocol": "modern",
+    "tools": 4
+  },
+  "database_backup": ".private_backups/plan-before-local-start-20261027.sqlite3",
+  "frontend_bind": "127.0.0.1:3000",
+  "customer_service_module_implemented": false,
+  "live_model_inference_tested": false,
+  "browser_interaction_tested": false,
+  "source_sha256": {
+    "backend/app/main.py": "47808d846b230cd2f56e2c18036fb72767bfc2ecb01c63f2ef4a64bfe581b5bf",
+    "backend/app/routers/commerce_operations.py": "52ccff492eafeb47bf071f39eedb5711e47b8156d2350a59e9e8cfe9195d55b0",
+    "frontend/app/components/AdminConsole.tsx": "987827b0742e5eb1583b1827eb318700920d84aa3af6452d68c2ef7ce6ba0ac6",
+    "frontend/app/views/CommerceOperationsView.tsx": "fa037e843854cbc75686f8f6fad0b9d3032c81acff0daeb3a483cd8bc9b13c79"
+  },
+  "dependency_audit": {
+    "next": "15.5.27",
+    "sharp": "0.35.5",
+    "audit_summary": {
+      "critical": 1,
+      "high": 0,
+      "total": 1
+    },
+    "advisories": [
+      "GHSA-2464-fhr4-w9xw",
+      "GHSA-p3m5-59mp-jv5r"
+    ],
+    "official_patched_next_version": "15.5.28",
+    "image_optimization_mitigation": "Runtime sharp is 0.35.5 and frontend image uses Alpine (non-glibc). Official advisory lists sharp >=0.35.5 as workaround.",
+    "server_action_check": "No use server directives found in frontend/app. Official advisory excludes applications not using Server Actions.",
+    "status": "Version audit finding retained; dependencies not changed in this startup and design task."
+  }
+}

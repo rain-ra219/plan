@@ -1,0 +1,190 @@
+{
+  "date": "2026-10-27",
+  "scope": "Local virtual customer-service module, synthetic data only",
+  "backend_tests": {
+    "full_regression": {
+      "passed": 266,
+      "skipped": 7,
+      "skip_reason": "Qdrant integration tests are opt-in"
+    },
+    "final_customer_service_suite": {
+      "passed": 39,
+      "note": "Includes 2 additional permission tests added after full regression; 37 overlap with regression"
+    }
+  },
+  "frontend": {
+    "production_docker_build": "passed",
+    "api_helper_tests": 3,
+    "visual_review": "passed; button styling and scroll behavior corrected"
+  },
+  "lint": "ruff F and compileall passed",
+  "real_provider": "deepseek-v4-pro",
+  "live_checks": [
+    "FAQ selects approved shipping answer, score 0.95",
+    "Explicit human request enters waiting queue",
+    "Human claim and reply persisted",
+    "Subsequent customer question receives no AI reply in human mode",
+    "Missing certification evidence enters human queue",
+    "Sessions persist after frontend restart and browser reload"
+  ],
+  "limitations": [
+    "Virtual FAQ selection, not a vector-RAG benchmark",
+    "Self-rated score is not calibrated accuracy",
+    "No real shop message channel, customer orders or phone notification",
+    "Rule and FAQ editing currently maintained in code; UI is read-only"
+  ],
+  "live": {
+    "captured_at": "2026-10-27T10:58:43+08:00",
+    "preserved_counts": {
+      "users": 2,
+      "knowledge_bases": 4,
+      "chat_sessions": 20,
+      "model_profiles": 4
+    },
+    "knowledge_article_count": 11,
+    "sessions": [
+      {
+        "id": "b8b5c5aa96584f0982b8723eae411d36",
+        "customer": "模拟顾客 10:50:07",
+        "status": "human",
+        "reason": "顾客明确要求人工服务。",
+        "owner": "user_admin",
+        "revision": 7,
+        "failures": 0,
+        "pending_at": "",
+        "created_at": "2026-10-27T10:50:07+08:00",
+        "updated_at": "2026-10-27T10:54:06+08:00",
+        "processing": false,
+        "messages": [
+          {
+            "id": "42d3d48a441c460fa2299b5db5d4e9bd",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "customer",
+            "content": "一般多久发货？",
+            "actor": "user_admin",
+            "request_id": "cbf3b820-54a5-4b34-8a04-34b5997afbda",
+            "evidence": {},
+            "created_at": "2026-10-27T10:51:07+08:00"
+          },
+          {
+            "id": "ba39aca4bb2e42178ee9fb42a79b1aca",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "ai",
+            "content": "虚拟青禾生活店的普通现货商品通常在付款后 48 小时内发货；预售商品以商品页标注时间为准。这是一般规则，具体订单进度需要人工核实。",
+            "actor": "",
+            "request_id": null,
+            "evidence": {
+              "answer": "虚拟青禾生活店的普通现货商品通常在付款后 48 小时内发货；预售商品以商品页标注时间为准。这是一般规则，具体订单进度需要人工核实。",
+              "articles": [
+                {
+                  "id": "shipping",
+                  "title": "一般多久发货？",
+                  "answer": "虚拟青禾生活店的普通现货商品通常在付款后 48 小时内发货；预售商品以商品页标注时间为准。这是一般规则，具体订单进度需要人工核实。",
+                  "version": 1,
+                  "enabled": 1
+                }
+              ],
+              "score": 0.95,
+              "model": "deepseek-v4-pro",
+              "policy_version": "demo-v1"
+            },
+            "created_at": "2026-10-27T10:51:11+08:00"
+          },
+          {
+            "id": "31c84e47bcf7478a8ed1fc69f3d47cab",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "customer",
+            "content": "我要找人工客服",
+            "actor": "user_admin",
+            "request_id": "f8bea83e-244e-466c-8fed-8e86bdbf13ce",
+            "evidence": {},
+            "created_at": "2026-10-27T10:51:59+08:00"
+          },
+          {
+            "id": "e474ee1630a847c1ac45784eb86bb912",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "system",
+            "content": "已转入人工待接待队列。顾客明确要求人工服务。",
+            "actor": "",
+            "request_id": null,
+            "evidence": {
+              "policy_version": "demo-v1",
+              "decision": "handoff",
+              "reason": "顾客明确要求人工服务。"
+            },
+            "created_at": "2026-10-27T10:51:59+08:00"
+          },
+          {
+            "id": "4078f67264244b6f802231ac3bdc2593",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "system",
+            "content": "人工客服已接待，AI 自动回复已暂停。",
+            "actor": "user_admin",
+            "request_id": null,
+            "evidence": {},
+            "created_at": "2026-10-27T10:52:33+08:00"
+          },
+          {
+            "id": "43a7f7b585be4161a7e49da5e68e9305",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "human",
+            "content": "您好，我是演示人工客服，已经接到您的咨询。请告诉我需要进一步核实的问题，我来为您处理。",
+            "actor": "user_admin",
+            "request_id": null,
+            "evidence": {},
+            "created_at": "2026-10-27T10:53:18+08:00"
+          },
+          {
+            "id": "07435964bc40449e8ff463e4f4b5b6b8",
+            "session_id": "b8b5c5aa96584f0982b8723eae411d36",
+            "role": "customer",
+            "content": "晴空随行杯的容量和材质是什么？",
+            "actor": "user_admin",
+            "request_id": "536c2048-5a77-42b1-90a2-136a35cef63b",
+            "evidence": {},
+            "created_at": "2026-10-27T10:54:06+08:00"
+          }
+        ]
+      },
+      {
+        "id": "23d9675ed26b45e4a8e08406d0c54498",
+        "customer": "模拟顾客 10:55:13",
+        "status": "waiting",
+        "reason": "知识库无法可靠、完整地回答本轮问题。",
+        "owner": "",
+        "revision": 2,
+        "failures": 0,
+        "pending_at": "",
+        "created_at": "2026-10-27T10:55:13+08:00",
+        "updated_at": "2026-10-27T10:56:27+08:00",
+        "processing": false,
+        "messages": [
+          {
+            "id": "3eff020b7dc6436288ddaa68e6f10f35",
+            "session_id": "23d9675ed26b45e4a8e08406d0c54498",
+            "role": "customer",
+            "content": "这个杯子有检测认证吗？",
+            "actor": "user_admin",
+            "request_id": "5d22a226-0b8f-42fd-92a0-de2bfaddea9b",
+            "evidence": {},
+            "created_at": "2026-10-27T10:56:10+08:00"
+          },
+          {
+            "id": "d2508e978a4d4606b629acbcad113fa7",
+            "session_id": "23d9675ed26b45e4a8e08406d0c54498",
+            "role": "system",
+            "content": "已转入人工待接待队列。知识库无法可靠、完整地回答本轮问题。",
+            "actor": "",
+            "request_id": null,
+            "evidence": {
+              "policy_version": "demo-v1",
+              "decision": "handoff",
+              "reason": "知识库无法可靠、完整地回答本轮问题。"
+            },
+            "created_at": "2026-10-27T10:56:27+08:00"
+          }
+        ]
+      }
+    ]
+  }
+}

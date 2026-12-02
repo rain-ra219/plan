@@ -2,6 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Retrieval, tool routing and answer generation share one HTTP request.
   // Next's 30s rewrite timeout can discard a successful slower answer.
   experimental: { proxyTimeout: 180_000 },

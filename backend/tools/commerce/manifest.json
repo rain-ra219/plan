@@ -1,0 +1,9 @@
+{
+  "id": "commerce", "name": "电商运营", "version": "0.1.0", "type": "workflow", "enabled": true,
+  "description": "商家授权库存快照和公开商品页面价格采集；不执行改价、库存修改或交易。",
+  "provides": ["commerce.inventory.read", "commerce.price.capture"], "uses": [],
+  "workflows": {
+    "commerce-inventory-sync": {"entrypoint": "tools.commerce.service:sync_inventory", "intakeKind": "manual"},
+    "commerce-price-capture": {"entrypoint": "tools.commerce.service:capture_prices", "intakeKind": "manual"}
+  }
+}

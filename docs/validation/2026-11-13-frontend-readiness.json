@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-13",
+  "scope": "Frontend code, delivery configuration, isolated production build",
+  "runtime": {
+    "node": "v24.12.0",
+    "npm": "11.6.2",
+    "next": "15.5.27"
+  },
+  "checks": [
+    {
+      "command": "npm test",
+      "result": "passed",
+      "passed": 5,
+      "failed": 0
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "passed"
+    },
+    {
+      "command": "node node_modules/next/dist/bin/next build",
+      "result": "passed",
+      "build_directory": "F:\\plan\\test_outputs\\frontend-build-ea6d846454984b1185f0356866e1e008",
+      "static_pages": 8,
+      "standalone_server_present": true,
+      "warning_count": 0,
+      "support_view_matches_final_source": true,
+      "support_view_sha256": "14057251185C90BB38C4803932942843DEC8C6141212182CB21F20B713C0881B"
+    },
+    {
+      "command": "git diff --check -- .dockerignore frontend/app/chat/page.tsx frontend/app/views/ChatView.tsx",
+      "result": "passed"
+    }
+  ],
+  "fixed": [
+    "Completed chat messages are no longer reported as submission failures when the session list refresh fails; both chat entry points share the handler.",
+    "Docker context excludes all frontend .next* directories, including preview caches."
+  ],
+  "build_isolation": "Copied frontend source and local dependencies to a same-volume ignored test_outputs directory; did not copy .env or use running services.",
+  "limits": [
+    "These checks validate compilation and focused behavior; they do not measure model answer quality or business outcomes.",
+    "No production deployment, live external API, merchant authorization, or browser E2E was exercised.",
+    "An initial cross-volume dependency junction failed to compile, and a same-volume junction caused a standalone copy warning; final verification uses ordinary dependency files and passed without warnings."
+  ]
+}

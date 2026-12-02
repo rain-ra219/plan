@@ -25,6 +25,8 @@ services:
     logging: *default-logging
 
   backend:
+    environment:
+      PLAN_MIGRATION_MODE: local_only
     logging: *default-logging
 
   erp-mcp:

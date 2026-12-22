@@ -39,11 +39,23 @@ def from_json(value: str | None, fallback: Any = None) -> Any:
 
 def get_conn() -> AbstractContextManager[sqlite3.Connection]:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    mode = os.getenv("PLAN_DATABASE", "sqlite")
+    if mode == "postgres":
+        from .pg_runtime import pg_session
+        return pg_session()
+    if mode != "sqlite":
+        raise RuntimeError("Unknown PLAN_DATABASE")
     return sqlite_session(DB_PATH)
 
 
 def init_db() -> None:
     with get_conn() as conn:
+        if getattr(conn, "postgres", False):
+            from .pg_runtime import verify_schema
+            verify_schema(conn)
+            from .auth import bootstrap_admin
+            bootstrap_admin(conn)
+            return
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS modules (

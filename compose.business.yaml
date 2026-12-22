@@ -1,0 +1,42 @@
+# Add only after importing a drained snapshot with app.pg_migration.
+services:
+  backend:
+    environment:
+      PLAN_DATABASE: postgres
+      PLAN_BUSINESS_DB: plan
+      TASK_QUEUE_WORKERS: "2"
+  queue-worker:
+    image: ${PLAN_WORKER_IMAGE:?set to the same release as backend}
+    restart: unless-stopped
+    command: ["python", "-m", "app.queue_worker"]
+    environment:
+      PLAN_DATABASE: postgres
+      PLAN_BUSINESS_DB: plan
+      PLAN_CHAT_STORE: shared
+      PLAN_PG_HOST: admission-db
+      PLAN_REDIS_HOST: admission-cache
+      PLAN_PG_PASSWORD: ${PLAN_PG_PASSWORD:?missing database password}
+      PLAN_REDIS_PASSWORD: ${PLAN_REDIS_PASSWORD:?missing cache password}
+      QDRANT_BASE_URL: ${QDRANT_BASE_URL:-http://qdrant:6333}
+      TASK_QUEUE_TOTAL_CONCURRENCY: ${TASK_QUEUE_TOTAL_CONCURRENCY:-5}
+      TASK_QUEUE_LEASE_SECONDS: ${TASK_QUEUE_LEASE_SECONDS:-600}
+      MODEL_PROVIDER_KEY: ${MODEL_PROVIDER_KEY:-}
+      NO_PROXY: localhost,127.0.0.1,qdrant
+    networks: [default, admission]
+    volumes:
+      - backend_storage:/app/storage
+      - backend_uploads:/app/storage/uploads
+    depends_on:
+      admission-db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.queue_worker", "--check"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+    stop_grace_period: 2m
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

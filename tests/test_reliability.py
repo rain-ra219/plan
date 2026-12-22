@@ -260,7 +260,13 @@ def test_trace_storage_failure_preserves_saved_answer_and_original_error(temp_db
     monkeypatch.setattr(chat, "search_knowledge", lambda *a, **kw: [])
     with temp_db.get_conn() as conn:
         kb = knowledge.create_knowledge_base(conn, "trace fault")
-        conn.execute("CREATE TRIGGER reject_trace BEFORE INSERT ON chat_traces BEGIN SELECT RAISE(ABORT, 'synthetic trace failure'); END")
+        if getattr(conn, "postgres", False):
+            conn.raw.execute("""CREATE FUNCTION pg_temp.fail_trace() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'synthetic trace failure'; END $$""")
+            conn.raw.execute("""CREATE TRIGGER reject_trace BEFORE INSERT ON chat_traces
+                FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_trace()""")
+        else:
+            conn.execute("CREATE TRIGGER reject_trace BEFORE INSERT ON chat_traces BEGIN SELECT RAISE(ABORT, 'synthetic trace failure'); END")
         result = chat.ask_knowledge_base(conn, kb["id"], "normal question", user_id="user_admin")
         assert result["assistant_message"]["trace"]["persisted"] is False
         assert len(chat.get_messages(conn, result["session"]["id"], "user_admin")) == 2
@@ -268,6 +274,8 @@ def test_trace_storage_failure_preserves_saved_answer_and_original_error(temp_db
         with pytest.raises(ValueError, match="不能为空"):
             chat.ask_knowledge_base(conn, kb["id"], " ", user_id="user_admin")
         assert telemetry._trace.get() is None
+        if getattr(conn, "postgres", False):
+            conn.raw.execute("DROP TRIGGER reject_trace ON chat_traces")
 
 
 def test_failed_tool_does_not_generate_business_answer_from_unrelated_docs(temp_db, monkeypatch):

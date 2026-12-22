@@ -64,7 +64,7 @@ def ask(conn, source_id, question, lookback=7):
             raise CommerceError('未能可靠识别查询范围，请明确商品SKU或选择查看报表')
         arguments = {'lookback': lookback, **decision, 'source_id': source_id}
         validate_tool_arguments(TOOL['inputSchema'], arguments)
-        conn.execute('BEGIN')
+        conn.execute('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' if getattr(conn, 'postgres', False) else 'BEGIN')
         data = read_tool(conn, arguments)
         # Release the database snapshot before model network I/O.
         conn.commit()

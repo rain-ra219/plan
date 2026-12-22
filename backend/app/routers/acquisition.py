@@ -136,7 +136,7 @@ def connection(write=False):
             else:
                 # Keep overview totals and export rows on one WAL read snapshot.
                 # This connection closes before any model provider is called.
-                conn.execute('BEGIN')
+                conn.execute('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' if getattr(conn, 'postgres', False) else 'BEGIN')
             yield conn
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from None

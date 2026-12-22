@@ -70,7 +70,7 @@ def traced_chat(function):
                 if result:
                     conn.execute("UPDATE chat_messages SET trace_id=? WHERE id=?", (trace["id"], result["assistant_message"]["id"]))
                 conn.commit()
-            except sqlite3.Error:
+            except (sqlite3.Error, getattr(conn, 'driver_error', sqlite3.Error)):
                 conn.rollback()
                 trace["persisted"] = False
                 logging.getLogger(__name__).exception("Unable to persist chat trace %s", trace["id"])

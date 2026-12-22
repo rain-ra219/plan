@@ -292,7 +292,11 @@ def test_environment_values_never_in_api_or_database(monkeypatch, temp_db):
     create_shop(client)
     content = client.get('/api/commerce/overview').text
     with temp_db.get_conn() as conn:
-        dump = '\n'.join(conn.iterdump())
+        if getattr(conn, 'postgres', False):
+            from app.pg_runtime import TABLES
+            dump = '\n'.join(str(row) for table in TABLES for row in conn.execute(f'SELECT * FROM "{table}"'))
+        else:
+            dump = '\n'.join(conn.iterdump())
     for secret in ('test-secret', 'test-session', 'test-key'):
         assert secret not in content and secret not in dump
 

@@ -275,7 +275,7 @@ def detail(conn, pid):
 
 def overview(conn):
     products = [product_row(r) for r in conn.execute('SELECT * FROM personal_shop_products ORDER BY updated_at DESC,rowid DESC')]
-    order = conn.execute("SELECT count(*) total,coalesce(sum(status='pending'),0) pending,coalesce(sum(issue<>'none'),0) issues,coalesce(sum(cost_amount IS NULL),0) missing,coalesce(sum(paid_amount-refund_amount),0) net FROM personal_shop_orders").fetchone()
+    order = conn.execute("SELECT count(*) total,count(*) FILTER (WHERE status='pending') pending,count(*) FILTER (WHERE issue<>'none') issues,count(*) FILTER (WHERE cost_amount IS NULL) missing,coalesce(sum(paid_amount-refund_amount),0) net FROM personal_shop_orders").fetchone()
     expense = conn.execute('SELECT coalesce(sum(amount),0) FROM personal_shop_expenses').fetchone()[0]
     return {'products': products, 'summary': {'products_count': len(products),
             'testing_count': sum(p['status'] == 'testing' for p in products), 'pending_orders': order['pending'],

@@ -134,7 +134,7 @@ def update_shop(shop_id: str, payload: ShopInput):
 @router.patch('/shops/{shop_id}')
 def toggle_shop(shop_id: str, payload: ToggleInput):
     with get_conn() as conn:
-        if conn.execute('UPDATE commerce_shops SET enabled=?,updated_at=? WHERE id=?', (payload.enabled, now_iso(), shop_id)).rowcount != 1:
+        if conn.execute('UPDATE commerce_shops SET enabled=?,updated_at=? WHERE id=?', (int(payload.enabled), now_iso(), shop_id)).rowcount != 1:
             raise HTTPException(404, '店铺不存在')
         return {'enabled': payload.enabled}
 
@@ -183,7 +183,7 @@ def create_competitor(payload: CompetitorInput):
         try:
             conn.execute('''INSERT INTO commerce_competitors(id,label,url,platform,sku_note,reference_price,currency,comparable,created_at,updated_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?)''', (cid, payload.label, payload.url, platform_for(payload.url), payload.sku_note,
-                                               payload.reference_price, payload.currency, payload.comparable, now, now))
+                                               payload.reference_price, payload.currency, int(payload.comparable), now, now))
         except sqlite3.IntegrityError:
             raise HTTPException(409, '此商品链接已保存') from None
         return competitor_dict(conn, conn.execute('SELECT * FROM commerce_competitors WHERE id=?', (cid,)).fetchone())
@@ -201,14 +201,14 @@ def update_competitor(competitor_id: str, payload: CompetitorInput):
         if payload.url != row['url']:
             raise HTTPException(400, '更换商品链接请新建记录，避免混淆价格历史')
         conn.execute('''UPDATE commerce_competitors SET label=?,sku_note=?,reference_price=?,currency=?,comparable=?,updated_at=? WHERE id=?''',
-                     (payload.label, payload.sku_note, payload.reference_price, payload.currency, payload.comparable, now_iso(), competitor_id))
+                     (payload.label, payload.sku_note, payload.reference_price, payload.currency, int(payload.comparable), now_iso(), competitor_id))
         return competitor_dict(conn, conn.execute('SELECT * FROM commerce_competitors WHERE id=?', (competitor_id,)).fetchone())
 
 
 @router.patch('/competitors/{competitor_id}')
 def toggle_competitor(competitor_id: str, payload: ToggleInput):
     with get_conn() as conn:
-        if conn.execute('UPDATE commerce_competitors SET enabled=?,updated_at=? WHERE id=?', (payload.enabled, now_iso(), competitor_id)).rowcount != 1:
+        if conn.execute('UPDATE commerce_competitors SET enabled=?,updated_at=? WHERE id=?', (int(payload.enabled), now_iso(), competitor_id)).rowcount != 1:
             raise HTTPException(404, '竞品不存在')
         return {'enabled': payload.enabled}
 

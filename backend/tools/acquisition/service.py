@@ -340,7 +340,8 @@ def filter_clause(conn, *, q='', stage='all', validity='all', priority='all', ow
     scope = cohort_scope(date_from=date_from, date_to=date_to, source_platform=source_platform)
     where, args = [], []
     if date_from or date_to:
-        conn.create_function('acquisition_local_day', 1, inquiry_local_day, deterministic=True)
+        if not getattr(conn, 'postgres', False):
+            conn.create_function('acquisition_local_day', 1, inquiry_local_day, deterministic=True)
         if date_from:
             where.append('acquisition_local_day(l.inquiry_time)>=?')
             args.append(date_from)
@@ -415,17 +416,17 @@ def overview(conn, *, date_from=None, date_to=None, source_platform=''):
     condition, cohort_args, scope = filter_clause(conn, date_from=date_from, date_to=date_to, source_platform=source_platform)
     today_start, tomorrow_start = today_bounds()
     aggregate = conn.execute(f'''SELECT count(*) AS leads_total,
-        COALESCE(sum(s.validity='valid'),0) AS valid_total,
-        COALESCE(sum(COALESCE(s.validity,'pending')='pending'),0) AS pending_total,
-        COALESCE(sum({valid_won}),0) AS won_total,
-        COALESCE(sum(({valid_won}) AND s.source_confirmation='confirmed'),0) AS confirmed_source_won,
-        COALESCE(sum(({valid_won}) AND s.source_confirmation<>'confirmed'),0) AS unknown_source_won,
-        COALESCE(sum(s.outcome='won' AND s.order_id IS NOT NULL AND
-            (o.id IS NULL OR o.status NOT IN ('shipped','completed') OR o.paid_amount<=o.refund_amount)),0) AS order_review_total,
-        COALESCE(sum(COALESCE(s.outcome,'open')='open' AND s.next_followup_at<?),0) AS overdue_count,
-        COALESCE(sum(COALESCE(s.outcome,'open')='open' AND s.next_followup_at>=? AND s.next_followup_at<?),0) AS today_count,
-        COALESCE(sum(COALESCE(s.outcome,'open')='open' AND COALESCE(s.owner,'')=''),0) AS unassigned_count,
-        COALESCE(sum(COALESCE(s.outcome,'open')='open' AND COALESCE(s.next_followup_at,'')=''),0) AS unscheduled_count
+        count(*) FILTER (WHERE s.validity='valid') AS valid_total,
+        count(*) FILTER (WHERE COALESCE(s.validity,'pending')='pending') AS pending_total,
+        count(*) FILTER (WHERE {valid_won}) AS won_total,
+        count(*) FILTER (WHERE ({valid_won}) AND s.source_confirmation='confirmed') AS confirmed_source_won,
+        count(*) FILTER (WHERE ({valid_won}) AND s.source_confirmation<>'confirmed') AS unknown_source_won,
+        count(*) FILTER (WHERE s.outcome='won' AND s.order_id IS NOT NULL AND
+            (o.id IS NULL OR o.status NOT IN ('shipped','completed') OR o.paid_amount<=o.refund_amount)) AS order_review_total,
+        count(*) FILTER (WHERE COALESCE(s.outcome,'open')='open' AND s.next_followup_at<?) AS overdue_count,
+        count(*) FILTER (WHERE COALESCE(s.outcome,'open')='open' AND s.next_followup_at>=? AND s.next_followup_at<?) AS today_count,
+        count(*) FILTER (WHERE COALESCE(s.outcome,'open')='open' AND COALESCE(s.owner,'')='') AS unassigned_count,
+        count(*) FILTER (WHERE COALESCE(s.outcome,'open')='open' AND COALESCE(s.next_followup_at,'')='') AS unscheduled_count
         FROM leads l LEFT JOIN acquisition_lead_state s ON s.lead_id=l.id
         LEFT JOIN personal_shop_orders o ON o.id=s.order_id{condition}''',
         (now_iso(), today_start, tomorrow_start, *cohort_args)).fetchone()
@@ -437,8 +438,8 @@ def overview(conn, *, date_from=None, date_to=None, source_platform=''):
     # archives so a zero-result filter does not hide selectable content.
     attribution_where = condition + (" AND " if condition else " WHERE ") + "s.source_confirmation='confirmed'"
     attributed = {r['source_content_id']: dict(r) for r in conn.execute(f'''SELECT s.source_content_id,
-        count(*) AS leads_count, COALESCE(sum(s.validity='valid'),0) AS valid_count,
-        COALESCE(sum({valid_won}),0) AS won_count FROM leads l
+        count(*) AS leads_count, count(*) FILTER (WHERE s.validity='valid') AS valid_count,
+        count(*) FILTER (WHERE {valid_won}) AS won_count FROM leads l
         JOIN acquisition_lead_state s ON s.lead_id=l.id
         LEFT JOIN personal_shop_orders o ON o.id=s.order_id{attribution_where}
         GROUP BY s.source_content_id''', cohort_args)}

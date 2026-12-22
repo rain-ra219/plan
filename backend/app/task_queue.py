@@ -48,11 +48,12 @@ def lease_seconds() -> int:
 def recover_expired_tasks(conn: Any) -> int:
     current = now_iso()
     legacy_cutoff = (datetime.now(BEIJING_TZ) - timedelta(seconds=lease_seconds())).isoformat(timespec="seconds")
+    lock = " FOR UPDATE SKIP LOCKED" if getattr(conn, "postgres", False) else ""
     rows = conn.execute("""
         SELECT * FROM task_queue WHERE status = 'running' AND
         ((lease_expires_at IS NOT NULL AND lease_expires_at <= ?) OR
          (lease_expires_at IS NULL AND (locked_at IS NULL OR locked_at <= ?)))
-    """, (current, legacy_cutoff)).fetchall()
+    """ + lock, (current, legacy_cutoff)).fetchall()
     for row in rows:
         # Replaying an interrupted external write/generation may duplicate a
         # charge or business record. Only idempotent indexing is auto-replayed.
@@ -70,8 +71,8 @@ def recover_expired_tasks(conn: Any) -> int:
         if row["source"] == "knowledge":
             document_id = from_json(row["payload_json"], {}).get("document_id", "")
             conn.execute("""UPDATE knowledge_documents SET status = CASE
-                WHEN ? THEN 'queued' WHEN chunk_count > 0 THEN 'ready' ELSE 'failed' END,
-                error_message=?, updated_at=? WHERE id=?""", (retry, message, current, document_id))
+                WHEN ? = 1 THEN 'queued' WHEN chunk_count > 0 THEN 'ready' ELSE 'failed' END,
+                error_message=?, updated_at=? WHERE id=?""", (int(retry), message, current, document_id))
     return len(rows)
 
 
@@ -83,8 +84,9 @@ def heartbeat_task(conn: Any, task_id: str, owner: str) -> bool:
 
 def assert_current_lease(conn: Any) -> None:
     lease = _current_lease.get()
+    lock = " FOR UPDATE" if getattr(conn, "postgres", False) and conn.in_transaction else ""
     if lease and not conn.execute("""SELECT 1 FROM task_queue
-        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""",
+        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""" + lock,
         (*lease, now_iso())).fetchone():
         raise LeaseLostError("任务租约已失效，拒绝提交旧 worker 的结果")
 
@@ -167,7 +169,13 @@ def enqueue_task(
 
 
 def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
-    if not conn.in_transaction:
+    postgres = getattr(conn, "postgres", False)
+    if postgres:
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+        # The short admission transaction covers all workers and source-specific pollers.
+        conn.execute("SELECT pg_advisory_xact_lock(4930023)")
+    elif not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     recover_expired_tasks(conn)
     current = now_iso()
@@ -186,6 +194,26 @@ def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
 
     params.extend(group_limit_params(group_limits, workflow_groups))
     params.append(total_limit)
+    claim_filter = ""
+    if postgres and source:
+        # A busy source must yield to a waiting peer, but never claim its jobs.
+        # Pollers sleeping/crashing for more than two poll intervals lose their turn.
+        conn.execute("""INSERT INTO dispatch_pollers(source,waiting_until)
+            VALUES (?,clock_timestamp()+interval '7 seconds')
+            ON CONFLICT(source) DO UPDATE SET waiting_until=excluded.waiting_until""", (source,))
+        source_filter = """AND (q.source=? OR EXISTS (
+            SELECT 1 FROM dispatch_pollers p WHERE p.source=q.source
+            AND p.waiting_until > statement_timestamp()))"""
+        claim_filter = "AND source=?"
+        params.append(source)
+    fairness = ""
+    ordering = "q.priority ASC, q.created_at ASC"
+    lock = ""
+    if postgres:
+        fairness = """LEFT JOIN dispatch_turns t ON t.source=q.source
+            AND t.lane=coalesce(nullif(q.listener_id,''),q.workflow_id)"""
+        ordering = "q.priority, coalesce(t.turn,0), q.created_at, q._plan_order"
+        lock = "FOR UPDATE OF q SKIP LOCKED"
 
     row = conn.execute(
         f"""
@@ -198,6 +226,7 @@ def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
         WHERE id = (
             SELECT q.id
             FROM task_queue q
+            {fairness}
             WHERE q.status = 'pending'
               AND (q.run_after IS NULL OR q.run_after <= ?)
               {source_filter}
@@ -207,13 +236,19 @@ def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
                   FROM task_queue r
                   WHERE r.status = 'running'
               ) < ?
-            ORDER BY q.priority ASC, q.created_at ASC
-            LIMIT 1
-        )
+            ORDER BY {ordering}
+            LIMIT 1 {lock}
+        ) {claim_filter}
         RETURNING *
         """,
         params,
     ).fetchone()
+    if postgres and row:
+        conn.execute("DELETE FROM dispatch_pollers WHERE source=?", (row["source"],))
+        conn.execute("""INSERT INTO dispatch_turns(source,lane,turn)
+            VALUES (?,?,nextval('dispatch_seq'))
+            ON CONFLICT(source,lane) DO UPDATE SET turn=excluded.turn""",
+            (row["source"], row["listener_id"] or row["workflow_id"]))
     return task_queue_dict(row) if row else None
 
 
@@ -298,8 +333,9 @@ def assert_task_owner(conn: Any, task_id: str, owner: str) -> None:
     # BEGIN IMMEDIATE fences the check and update in the same transaction.
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
+    lock = " FOR UPDATE" if getattr(conn, "postgres", False) else ""
     if owner and not conn.execute("""SELECT 1 FROM task_queue
-        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""",
+        WHERE id=? AND lease_owner=? AND status='running' AND lease_expires_at > ?""" + lock,
         (task_id, owner, now_iso())).fetchone():
         raise LeaseLostError("任务租约已被收回")
 

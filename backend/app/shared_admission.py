@@ -52,6 +52,8 @@ def initialize(conn):
         db.execute("""CREATE TABLE IF NOT EXISTS chat_usage (
             id text PRIMARY KEY, user_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
             active_until timestamptz)""")
+        db.execute("ALTER TABLE chat_usage ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT ''")
+        db.execute("CREATE INDEX IF NOT EXISTS usage_team ON chat_usage(department,created_at)")
         db.execute("CREATE INDEX IF NOT EXISTS usage_owner ON chat_usage(user_id, created_at)")
         db.execute("CREATE INDEX IF NOT EXISTS usage_expiry ON chat_usage(created_at)")
         db.execute("CREATE INDEX IF NOT EXISTS usage_active ON chat_usage(user_id) WHERE active_until IS NOT NULL")
@@ -66,10 +68,16 @@ def ready():
     return cache().ping()
 
 
-def reserve(user_id, token, concurrent, daily):
+def reserve(user_id, token, concurrent, daily, team="", limits=None):
     with database() as db:
         # Serialize check and insert for one account, including across Redis restarts.
         db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 42))", (user_id,))
+        if team and limits and (limits.get("daily") or limits.get("concurrent")):
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 43))",(team,))
+            total,busy=db.execute("""SELECT count(*),count(*) FILTER(WHERE active_until>now())
+                FROM chat_usage WHERE department=%s AND created_at>now()-interval '24 hours'""",(team,)).fetchone()
+            if (limits.get("daily") and total>=limits["daily"]) or (limits.get("concurrent") and busy>=limits["concurrent"]):
+                raise ChatLimitError("已达到部门并发或近 24 小时用量上限")
         count, active = db.execute("""SELECT count(*), count(*) FILTER (WHERE active_until > now())
             FROM chat_usage WHERE user_id=%s AND created_at > now() - interval '24 hours'""",
             (user_id,)).fetchone()
@@ -77,13 +85,13 @@ def reserve(user_id, token, concurrent, daily):
             raise ChatLimitError("已有回答正在生成，请稍后再试")
         if count >= daily:
             raise ChatLimitError("已达到最近 24 小时的问答请求额度")
-        db.execute("""INSERT INTO chat_usage(id,user_id,active_until)
-            VALUES (%s,%s,now() + %s * interval '1 second')""", (token, user_id, LEASE_SECONDS))
+        db.execute("""INSERT INTO chat_usage(id,user_id,active_until,department)
+            VALUES (%s,%s,now() + %s * interval '1 second',%s)""", (token, user_id, LEASE_SECONDS,team))
         db.execute("DELETE FROM chat_usage WHERE created_at < now() - interval '48 hours'")
 
 
 @contextmanager
-def shared_slot(conn, user_id):
+def shared_slot(conn, user_id, team="", limits=None):
     token = uuid4().hex
     key = "plan:chat:active:" + user_id
     acquired = reserved = False
@@ -94,7 +102,7 @@ def shared_slot(conn, user_id):
             acquired = cache().eval(ACQUIRE, 1, key, concurrent, LEASE_SECONDS, token)
             if not acquired:
                 raise ChatLimitError("已有回答正在生成，请稍后再试")
-            reserve(user_id, token, concurrent, daily)
+            reserve(user_id, token, concurrent, daily,team,limits)
             reserved = True
         except ChatLimitError:
             raise

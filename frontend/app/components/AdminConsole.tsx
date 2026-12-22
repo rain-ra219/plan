@@ -3,6 +3,8 @@
 import {
   CircleUserRound,
   Calculator,
+  Bot,
+  Boxes,
   Activity,
   ArrowRight,
   ArrowRightLeft,
@@ -48,11 +50,13 @@ import { ModulesView } from "../views/ModulesView";
 import { RunsView, WorkflowCatalogView } from "../views/RunsView";
 import { UploadView } from "../views/UploadView";
 import { AccountView } from "../views/AccountView";
+import { AgentCenter } from "../views/AgentCenter";
+import { Products } from "../views/Products";
 import { UserManagementView } from "../views/UserManagementView";
 import { XhsWeeklyReportView } from "../views/XhsWeeklyReportView";
 import { api } from "../lib/api";
 
-type ViewId = "account" | "finance" | "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
+type ViewId = "products" | "agents" | "account" | "finance" | "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 type Module = {
   id: string;
@@ -392,7 +396,7 @@ type ProductTask = {
 };
 
 type NavigationItem = { id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> };
-type NavigationGroupId = "account" | "finance" | "overview" | "automation" | "rag" | "system" | "business" | "users";
+type NavigationGroupId = "agents" | "account" | "finance" | "overview" | "automation" | "rag" | "system" | "business" | "users";
 type NavigationGroup = {
   id: NavigationGroupId;
   label: string;
@@ -401,6 +405,7 @@ type NavigationGroup = {
 };
 
 type AuthUser = {
+  access?: Record<string,string>;
   department: "commerce" | "finance" | "hr" | "";
   authenticated: boolean;
   id: string;
@@ -420,6 +425,7 @@ const navigationGroups: NavigationGroup[] = [
     label: "电商业务",
     icon: ShoppingBag,
     items: [
+      { id: "products", label: "产品中心", icon: Boxes },
       { id: "acquisition", label: "内容获客", icon: Activity },
       { id: "personalShop", label: "个人店试款", icon: ShoppingBag },
       { id: "migration", label: "一键搬家", icon: ArrowRightLeft },
@@ -472,6 +478,10 @@ const navigationGroups: NavigationGroup[] = [
     items: [{ id: "users", label: "用户管理", icon: Users }]
   },
   {
+    id: "agents", label: "智能体与授权", icon: Bot,
+    items: [{id:"agents",label:"智能体与授权",icon:Bot}]
+  },
+  {
     id: "account", label: "账号信息", icon: CircleUserRound,
     items: [{id:"account",label:"账号信息",icon:CircleUserRound}]
   }
@@ -491,7 +501,9 @@ function initialView(): ViewId {
 function groupsFor(user: AuthUser) {
   if (user.role === "admin") return navigationGroups;
   const id = { commerce:"business", finance:"finance", hr:"users", "":"" }[user.department];
-  return navigationGroups.filter(group => group.id === id || group.id === "account");
+  return navigationGroups.filter(group => group.id === id || group.id === "account")
+    .map(g=>({...g,items:g.items.filter(t=>t.id==="account"||user.access?.[t.id])
+      .map(t=>({...t,label:user.access?.[t.id]||t.label}))})).filter(g=>g.items.length);
 }
 
 export default function ConsolePage() {
@@ -505,6 +517,7 @@ export default function ConsolePage() {
   const currentView = useRef(view);
   currentView.current = view;
   const changeView = (next: ViewId, waitingOnly = false) => {
+    if (authUser && !groupsFor(authUser).some(g=>g.items.some(i=>i.id===next))) return;
     setMobileNav(false);
     if (next === "support") setSupportFilter(waitingOnly ? "waiting" : "all");
     if (next !== view && ((view === "personalShop" && personalShopDirty) || (view === "acquisition" && acquisitionDirty))) { setPendingShopView(next); return; }
@@ -588,9 +601,10 @@ export default function ConsolePage() {
           window.location.replace("/chat");
           return;
         }
+        user.access = await api<Record<string,string>>("/api/auth/capabilities");
         const views = groupsFor(user).flatMap(group => group.items.map(item=>item.id));
         const requestedView = views.includes(initialView()) ? initialView() :
-          user.department === "commerce" ? "commerce" : views[0];
+          user.department === "commerce" && views.includes("commerce") ? "commerce" : views[0];
         const activeGroup = navigationGroups.find((group) => group.items.length > 1 && group.items.some((item) => item.id === requestedView));
         setAuthUser(user);
         setView(requestedView);
@@ -628,7 +642,9 @@ export default function ConsolePage() {
     const check = async () => {
       if (document.hidden) return;
       const me = await api<AuthUser>("/api/auth/me").catch(() => null);
-      if (!me || me.id !== authUser.id || me.department !== authUser.department || me.role !== authUser.role) window.location.reload();
+      if (!me || me.id !== authUser.id || me.department !== authUser.department || me.role !== authUser.role) {window.location.reload(); return;}
+      const next = await api<Record<string,string>>("/api/auth/capabilities").catch(()=>null);
+      if(next && JSON.stringify(next)!==JSON.stringify(authUser.access)) window.location.reload();
     };
     document.addEventListener("visibilitychange",check);
     return () => document.removeEventListener("visibilitychange",check);
@@ -650,7 +666,7 @@ export default function ConsolePage() {
           <button className="nav-mobile-toggle" aria-label="功能导航" aria-controls="console-nav" aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button>
           <a className="chat-launch" href="/chat">
             <span className="chat-launch-icon" aria-hidden="true"><MessageSquare size={18} /></span>
-            <span>用户端问答</span>
+            <span>{authUser.department?"部门智能助手":"用户端问答"}</span>
             <ArrowRight className="chat-launch-arrow" size={16} aria-hidden="true" />
           </a>
         </div>
@@ -721,7 +737,7 @@ export default function ConsolePage() {
         <header className="topbar">
           <h1>{currentTitle}</h1>
           <div className="topbar-actions">
-            {view !== "users" && view !== "finance" && view !== "account" ? (
+            {view !== "users" && view !== "finance" && view !== "account" && view !== "agents" ? (
               <button className="button secondary" onClick={() => refreshAll()} disabled={loading}>
                 {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                 刷新
@@ -758,6 +774,8 @@ export default function ConsolePage() {
             }}/>}
             {view === "finance" && <iframe title="财务工作台" src="/api/finance/workspace"
               sandbox="allow-scripts allow-downloads" style={{width:"100%",height:"calc(100dvh - 115px)",minHeight:510,border:0}}/>}
+            {view === "products" && <Products employee={authUser.role!=="admin"}/>}
+            {view === "agents" && <AgentCenter/>}
             {view === "migration" && <MigrationView refreshVersion={commerceRefreshVersion} />}
             {view === "personalShop" && <PersonalShopView onDirtyChange={setPersonalShopDirty} refreshVersion={commerceRefreshVersion} />}
             {view === "acquisition" && <AcquisitionView onDirtyChange={setAcquisitionDirty} refreshVersion={commerceRefreshVersion} />}

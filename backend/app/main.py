@@ -12,11 +12,13 @@ from fastapi.responses import JSONResponse
 
 from .database import get_conn, init_db
 from .chat_limits import shared_enabled
+from .catalog import actor, controlled
 from .departments import allowed, router as department_router
 from .auth import COOKIE_NAME, BOOTSTRAP_ADMIN_ID, ROLE_ADMIN, ROLE_USER, authentication_ready, get_session_user
 from .routers.chat import router as chat_router
 from .routers.auth import router as auth_router
 from .routers.account import router as account_router
+from .routers.agents import router as agent_router
 from .routers.dashboard import router as dashboard_router
 from .routers.data import router as data_router
 from .routers.feishu import router as feishu_router
@@ -126,7 +128,15 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         if request.state.user_role == ROLE_USER and not allowed(request.state.department, request.method, request.url.path):
             return JSONResponse({"detail": "普通用户无权访问管理接口"}, status_code=403)
-    response = await call_next(request)
+        if request.state.user_role == ROLE_USER:
+            with get_conn() as conn:
+                if not controlled(conn, request.state.department, request.url.path):
+                    return JSONResponse({"detail":"部门未授权此功能"}, status_code=403)
+    token = actor.set((request.state.user_id, getattr(request.state,"department","")) if protected_api else None)
+    try:
+        response = await call_next(request)
+    finally:
+        actor.reset(token)
     if protected_api:
         response.headers.setdefault("Cache-Control", "private, no-store")
     return response
@@ -134,6 +144,7 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
 
 app.include_router(auth_router)
 app.include_router(account_router)
+app.include_router(agent_router)
 app.include_router(department_router)
 app.include_router(knowledge_router)
 app.include_router(chat_router)

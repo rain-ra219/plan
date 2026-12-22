@@ -5,6 +5,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
+from ..catalog import catalog, WORKFLOWS
 from ..chat_limits import shared_enabled
 from ..database import BEIJING_TZ, from_json, get_conn, now_iso, to_json
 from ..secrets import resolve_secret
@@ -13,25 +14,6 @@ from .users import public_chat_settings_dict, user_knowledge_base_ids
 
 router = APIRouter(prefix="/api/auth/account")
 LABELS = {"commerce": "电商部", "finance": "财务部", "hr": "人事部", "": "未分配"}
-TOOLS = {
-    "commerce": {
-        "acquisition": "内容获客", "personalShop": "个人店试款", "migration": "一键搬家",
-        "tradeInbox": "AI 智能客服", "support": "模拟店铺接待", "commerce": "电商运营",
-        "xhsReport": "小红书洞察", "mainImage": "商品图片生成", "upload": "CSV 线索处理", "data": "业务数据",
-    },
-    "finance": {"finance": "财务工具"},
-    "hr": {"users": "用户管理"},
-}
-ADMIN = {"intake": "飞书自动化", "workflows": "工作流目录", "runs": "运行记录",
-         "knowledge": "知识库", "chat": "知识库问答", "modules": "功能模块",
-         "mcp": "MCP 管理", "configs": "配置中心"}
-WORKFLOWS = {"xhsReport": "xhs-weekly-report", "mainImage": "product-main-image", "upload": "lead-import-to-feishu"}
-
-
-def catalog(user):
-    if user["role"] == "admin":
-        return {**TOOLS["commerce"], **TOOLS["finance"], **TOOLS["hr"], **ADMIN}
-    return TOOLS.get(user["department"], {})
 
 
 def current(conn, request, *, lock=False):
@@ -87,11 +69,18 @@ def status(conn, key, user, bases):
         if not configured(config.get("apiKey") or config.get("api_key")):
             return "部分可用", "未配置生成服务，仅能生成占位图"
         return "已配置", "图片生成服务已配置"
+    if key == "products":
+        return "可用", "仅虚拟资料，不用于实际发布"
     if key == "finance":
         return "可用", "收款对账、应收账龄 · 浏览器本地计算"
     if key == "users":
         return "可用", "员工管理和知识库授权" if user["role"] == "admin" else "仅管理普通员工账号"
     if key == "assistant":
+        if user["department"]:
+            from ..agents import agent_info
+            agent=agent_info(conn,user["id"])
+            if agent and not agent["cloud"]:
+                return "可用", agent["name"]+" · 本地技能模式"
         if not bases:
             return "待授权", "尚无可访问的知识库"
         settings = public_chat_settings_dict(conn)
@@ -113,7 +102,7 @@ def opened(tool: str, request: Request):
     with get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
         user = current(conn, request, lock=True)
-        if tool not in catalog(user):
+        if tool not in catalog(conn,user):
             raise HTTPException(403, "该工具未授权")
         usage = from_json(user["tool_usage_json"], {})
         usage[tool] = {"count": usage.get(tool, {}).get("count", 0) + 1, "last": now_iso()}
@@ -140,7 +129,7 @@ def summary(request: Request):
                  else len(user_knowledge_base_ids(conn, uid)))
         usage = from_json(user["tool_usage_json"], {})
         tools = []
-        for key, label in {"assistant": "用户端问答", **catalog(user)}.items():
+        for key, label in {"assistant": "用户端问答", **catalog(conn,user)}.items():
             state, detail = status(conn, key, user, bases)
             tools.append(dict(key=key, name=label, state=state, detail=detail,
                               opens=usage.get(key, {}).get("count", 0), last=usage.get(key, {}).get("last")))

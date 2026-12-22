@@ -6,6 +6,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import ROLE_USER
+from ..agents import agent_info
+from ..catalog import policy, TEAMS
 from ..chat_limits import ChatLimitError, StorageUnavailable
 from ..database import get_conn
 from .users import public_chat_settings_dict, resolve_public_chat_settings, user_knowledge_base_ids
@@ -28,6 +30,7 @@ class ChatRequest(BaseModel):
     modelProfileId: str = ""
     toolInputs: dict[str, Any] | None = None
     cancelTool: bool = False
+    cloudConsent: bool = False
 
 
 class RenameSessionRequest(BaseModel):
@@ -96,6 +99,7 @@ def get_chat_access(request: Request) -> dict[str, Any]:
                 ).fetchall()
             ]
         return {
+            "agent": agent_info(conn,request_user_id(request)),
             "hasKnowledgeBaseAccess": bool(knowledge_base_ids),
             "knowledgeBaseCount": len(knowledge_base_ids),
             "knowledgeBaseNames": names,
@@ -138,6 +142,14 @@ def post_chat_message(payload: ChatRequest, request: Request) -> dict[str, Any]:
             model_profile_id = payload.modelProfileId
             if getattr(request.state, "user_role", "") == ROLE_USER:
                 knowledge_base_ids, model_profile_id = chat_access_scope(conn, request)
+                team = getattr(request.state,"department","")
+                if team in TEAMS:
+                    rules = policy(conn,team)
+                    if not rules["cloud"] or not payload.cloudConsent:
+                        raise HTTPException(403,"请先取得部门外发授权并确认本次使用云端模型")
+                    knowledge_base_ids = [k for k in knowledge_base_ids if k in rules.get("cloudBases",[])]
+                    if not knowledge_base_ids:
+                        raise HTTPException(403,"当前账号没有已获外发授权的资料")
                 knowledge_base_id = (
                     ensure_session_access(conn, payload.sessionId, knowledge_base_ids)
                     if payload.sessionId

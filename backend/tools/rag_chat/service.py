@@ -104,6 +104,10 @@ def ask_knowledge_base(
         if model_profile_id.strip()
         else get_model_profile_config(conn, "text")
     )
+    from app.agents import attach_agent
+    persona, check_scope = attach_agent(conn,user_id,model_config,search_scope)
+    if persona and not old_scope.issubset(set(search_scope)):
+        raise PermissionError("历史会话包含未经批准的资料，请新建对话")
     model_ready = bool(model_config.get("apiKey") and model_config.get("model"))
     used_model = {"profileId": "", "profileName": "", "model": ""}
     if cancel_tool:
@@ -114,14 +118,20 @@ def ask_knowledge_base(
     elif tool_inputs is not None:
         raise ValueError("没有等待补充参数的工具请求")
     elif model_ready:
+        check_scope()
         with stage("routing"):
-            plan = route_question(clean_question, history, model_config, mcp_tools, generate_text)
+            planner = generate_text
+            if persona:
+                def planner(prompt, *, config, system):
+                    return generate_text(prompt,config=config,system=system+"\n岗位范围：\n"+persona)
+            plan = route_question(clean_question, history, model_config, mcp_tools, planner)
         used_model = model_config
     elif not mcp_tools:
         # Keep an unconfigured empty knowledge base useful without a model call.
         plan = {"route": "knowledge"}
     else:
         raise ValueError("请先配置并启用 text 或 default 回答模型")
+    check_scope()
     route = plan["route"]
     record("routing", {"route": route, "resumed": bool(pending),
                        "tool_name": plan.get("toolName", ""), "server_id": plan.get("serverId", "")})
@@ -141,6 +151,7 @@ def ask_knowledge_base(
     retrieval_failed = False
     record("retrieval_status", "skipped")
     if route in {"knowledge", "hybrid"} and not awaiting_input:
+        check_scope()
         query = retrieval_query(effective_question, history)
         record("query_rewritten", query != effective_question)
         try:
@@ -182,7 +193,12 @@ def ask_knowledge_base(
         prompt = build_prompt(effective_question, history, sources, knowledge_unavailable=missing_knowledge)
         record("prompt_bytes", len(prompt.encode("utf-8")))
         with stage("answer"):
-            answer = generate_text(prompt, config=model_config, system=SYSTEM_PROMPT)
+            check_scope()
+            if persona and tool_sources:
+                allowed={(t["server_id"],t["name"]) for t in list_chat_tools(conn,user_id=user_id)}
+                if any(s.get("source_type")=="mcp" and (s.get("server_id"),s.get("tool_name")) not in allowed for s in tool_sources):
+                    raise PermissionError("工具授权已变更")
+            answer = generate_text(prompt, config=model_config, system=SYSTEM_PROMPT+("\n"+persona if persona else ""))
         if missing_knowledge:
             answer = "未取得所需的知识库依据，以下仅提供工具可核实的数据，涉及文档规则的判断暂无法完成。\n\n" + answer
         check = citation_check(answer, len(sources))
@@ -192,6 +208,7 @@ def ask_knowledge_base(
 
     # Permissions may have changed while a slow provider was responding.
     conn.execute("BEGIN IMMEDIATE")
+    check_scope()
     ensure_session(conn, session["id"], user_id)
     allowed_tools = {(item["server_id"], item["name"]) for item in list_chat_tools(conn, user_id=user_id)}
     if any(item.get("source_type") == "mcp" and (item.get("server_id"), item.get("tool_name")) not in allowed_tools for item in sources):

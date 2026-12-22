@@ -42,7 +42,9 @@ type ChatMessage = {
   created_at: string;
 };
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
+type Agent = {name:string; version:number; cloud:boolean; planning?:boolean; tools:{key:string;name:string;skill:string}[]};
 type ChatAccess = {
+  agent?:Agent;
   hasKnowledgeBaseAccess: boolean;
   knowledgeBaseCount: number;
   knowledgeBaseNames: string[];
@@ -68,6 +70,11 @@ function sessionGroup(value: string): string {
 export default function PublicChatPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [access, setAccess] = useState<ChatAccess | null>(null);
+  const [planning,setPlanning]=useState(false);
+  const [cloud,setCloud]=useState(false);
+  const [shortcut,setShortcut]=useState<{key:string;name:string}>();
+  const agent=access?.agent;
+  const canAsk=!!agent || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -107,6 +114,8 @@ export default function PublicChatPage() {
       .then(([currentUser, chatAccess]) => {
         setUser(currentUser);
         setAccess(chatAccess);
+        const sku=new URLSearchParams(location.search).get("sku");
+        if (sku && /^\d{3}-[A-Z0-9]+$/.test(sku)) setContent("请查询虚拟产品 "+sku+" 的规格和注意事项");
       })
       .catch((error) => setNotice(error instanceof Error ? error.message : "加载失败"))
       .finally(() => setLoading(false));
@@ -117,6 +126,7 @@ export default function PublicChatPage() {
   }, [messages, pendingQuestion, sending]);
 
   const newChat = () => {
+    setShortcut(undefined);setCloud(false);setPlanning(false);
     requestVersion.current++;
     setSending(false);
     setSessionId("");
@@ -127,6 +137,7 @@ export default function PublicChatPage() {
   };
 
   const openSession = async (session: ChatSession) => {
+    setShortcut(undefined);setCloud(false);setPlanning(false);
     const version = ++requestVersion.current;
     setSending(false);
     setPendingQuestion("");
@@ -143,16 +154,31 @@ export default function PublicChatPage() {
 
   const send = async (value = content, toolInputs?: Record<string, unknown>, cancelTool = false) => {
     const question = value.trim();
-    if (!question || sending || !access?.hasKnowledgeBaseAccess || !access.modelConfigured) return;
+    if (!question || sending || !canAsk) return;
+    if (agent && (planning || cloud) && !window.confirm(cloud ? "本次将发送问题、相关对话、检索内容和获准工具结果到已配置的模型服务。请确认均为公开或虚拟数据。" : "本次将发送问题、岗位指令与授权技能说明到已配置的模型服务。请确认只包含公开或虚拟内容。")) return;
     const version = ++requestVersion.current;
     setSending(true);
     setPendingQuestion(question);
     setContent("");
     setNotice("");
     try {
+      setShortcut(undefined);
+      setPlanning(false);
+      if(agent && !cloud){
+        const reply=await api<{answer:string;tool?:{key:string;name:string}}>("/api/chat/agent",{
+          method:"POST",body:JSON.stringify({content:question,planning})
+        });
+        if(version!==requestVersion.current)return;
+        const created_at=new Date().toISOString();
+        setMessages(old=>[...(sessionId?[]:old),
+          {id:"q"+version,role:"user",content:question,sources:[],created_at},
+          {id:"a"+version,role:"assistant",content:reply.answer,sources:[],created_at}]);
+        setSessionId("");setShortcut(reply.tool);return;
+      }
+      setCloud(false);
       const result = await api<ChatResponse>("/api/chat/messages", {
         method: "POST",
-        body: JSON.stringify({ content: question, sessionId, toolInputs, cancelTool })
+        body: JSON.stringify({ content: question, sessionId, toolInputs, cancelTool, cloudConsent:cloud })
       });
       if (version !== requestVersion.current) return;
       setSessionId(result.session.id);
@@ -259,17 +285,17 @@ export default function PublicChatPage() {
           <button className="mobile-menu" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button>
           <div>
             <strong>{sessionId ? sessions.find((item) => item.id === sessionId)?.title || "知识问答" : "新对话"}</strong>
-            <span className={access && !access.hasKnowledgeBaseAccess ? "disconnected" : ""}>
+            <span className={access && !agent && !access.hasKnowledgeBaseAccess ? "disconnected" : ""}>
               <i />
               {!access
                 ? "正在检查知识库权限"
                 : access.hasKnowledgeBaseAccess
                 ? `已连接 ${access.knowledgeBaseCount} 个知识库`
-                : "管理员尚未分配知识库"}
+                : agent ? "部门技能已就绪" : "管理员尚未分配知识库"}
             </span>
           </div>
           <div className="public-top-actions">
-            {(user?.role === "admin" || user?.department === "commerce") && <a href="/trade-inbox">AI 智能客服</a>}
+            {(user?.role === "admin" || agent?.tools.some(t=>t.key==="tradeInbox")) && <a href="/trade-inbox">AI 智能客服</a>}
             {user?.department && <a href="/admin">部门工作台</a>}
             {user?.role === "admin" ? <a href="/admin">管理后台<ExternalLink size={14} /></a> : null}
           </div>
@@ -281,11 +307,11 @@ export default function PublicChatPage() {
           {!messages.length && !pendingQuestion ? (
             <section className="chat-welcome">
               <div className="welcome-icon"><Sparkles size={23} /></div>
-              <p className="eyebrow">KNOWLEDGE ASSISTANT</p>
-              <h1>今天想查询什么？</h1>
-              <p className="welcome-subtitle">我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。</p>
+              <p className="eyebrow">{agent?"部门智能助手":"KNOWLEDGE ASSISTANT"}</p>
+              <h1>{agent?.name || "今天想查询什么？"}</h1>
+              <p className="welcome-subtitle">{agent ? "V"+agent.version+" · 仅装配当前部门授权的技能。点击下方技能查看操作指引。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
               <div className="suggestion-grid">
-                {suggestions.map((item) => <button onClick={() => send(item)} disabled={!access?.hasKnowledgeBaseAccess || !access.modelConfigured} key={item}><span>{item}</span><Send size={14} /></button>)}
+                {(agent ? agent.tools.map(t=>t.name) : suggestions).map((item) => <button onClick={() => send(item)} disabled={!canAsk} key={item}><span>{item}</span><Send size={14} /></button>)}
               </div>
             </section>
           ) : (
@@ -294,7 +320,7 @@ export default function PublicChatPage() {
                 <article className={`public-message ${message.role}`} key={message.id}>
                   <div className="message-identity">{message.role === "assistant" ? <Sparkles size={16} /> : <UserRound size={16} />}</div>
                   <div className="message-content">
-                    <div className="message-label">{message.role === "assistant" ? "Plan AI" : user?.username || "我"}</div>
+                    <div className="message-label">{message.role === "assistant" ? agent?.name || "Plan AI" : user?.username || "我"}</div>
                     <ChatContent content={message.content} messageId={message.id} />
                     {message === messages[messages.length - 1] ? message.sources?.filter((source) => source.status === "input_required" && source.input_fields).map((source, index) => <ToolInputForm key={index} fields={source.input_fields!} disabled={sending} onSubmit={(values) => void send("已补充查询参数", values)} onCancel={() => void send("取消工具查询", undefined, true)} />) : null}
                     {message.role === "assistant" ? <button className="copy-answer" onClick={() => copyAnswer(message)}><Copy size={14} />复制</button> : null}
@@ -324,6 +350,11 @@ export default function PublicChatPage() {
         </div>
 
         <footer className="public-composer-wrap">
+          {shortcut&&<a style={{display:"block",color:"#1256ae",marginBottom:8}} href={"/admin?view="+encodeURIComponent(shortcut.key)}>打开{shortcut.name} →</a>}
+          {agent && <div style={{marginBottom:8,fontSize:13,color:"#385778"}}>{agent.name} · 本地技能不保存对话，请勿填入真实敏感资料。
+            {agent.planning&&!cloud&&<label><input type="checkbox" checked={planning} onChange={e=>setPlanning(e.target.checked)}/> 本次允许模型选择技能，仅发送公开问题与技能说明</label>}
+            {agent.cloud&&!planning&&<label><input type="checkbox" checked={cloud} onChange={e=>setCloud(e.target.checked)}/> 本次允许云端问答，仅发送已审核资料和公开问题</label>}
+          </div>}
           <div className="public-composer">
             <textarea
               maxLength={8000}
@@ -335,11 +366,11 @@ export default function PublicChatPage() {
                   void send();
                 }
               }}
-              placeholder={!access ? "正在检查访问权限" : !access.hasKnowledgeBaseAccess ? "管理员尚未分配知识库，请联系管理员" : !access.modelConfigured ? "管理员尚未配置回答模型" : "输入问题，Enter 发送，Shift + Enter 换行"}
+              placeholder={agent ? "输入岗位问题或工具名称…" : !access ? "正在检查访问权限" : !access.hasKnowledgeBaseAccess ? "管理员尚未分配知识库，请联系管理员" : !access.modelConfigured ? "管理员尚未配置回答模型" : "输入问题，Enter 发送，Shift + Enter 换行"}
               rows={1}
-              disabled={sending || !access?.hasKnowledgeBaseAccess || !access.modelConfigured}
+              disabled={sending || !canAsk}
             />
-            <button onClick={() => send()} disabled={!content.trim() || sending || !access?.hasKnowledgeBaseAccess || !access.modelConfigured} title="发送">{sending ? <Loader2 className="spin" size={17} /> : <Send size={17} />}</button>
+            <button onClick={() => send()} disabled={!content.trim() || sending || !canAsk} title="发送">{sending ? <Loader2 className="spin" size={17} /> : <Send size={17} />}</button>
           </div>
           <p>AI 回答可能存在偏差，重要信息请结合引用原文核实。</p>
         </footer>

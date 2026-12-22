@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from ..catalog import JOB_KEYS, load, permitted
 from ..database import get_conn, task_queue_dict
 from ..task_queue import list_task_queue
 
@@ -20,10 +21,12 @@ def get_task_queue(limit: int = 100) -> list[dict[str, Any]]:
 def get_queue_task(task_id: str, request: Request) -> dict[str, Any]:
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM task_queue WHERE id=?", (task_id,)).fetchone()
-        if row and request.state.user_role != "admin" and (row["source"] != "admin" or row["workflow_id"] not in {
-            "lead-import-to-feishu", "product-main-image", "product-main-detail", "xhs-weekly-report",
-            "commerce-inventory-sync", "commerce-price-capture",
-        }):
+        if row and request.state.user_role != "admin":
+            team = request.state.department
+            if (load(conn, "owner."+task_id, None) != [request.state.user_id, team]
+                    or JOB_KEYS.get(row["workflow_id"]) not in permitted(conn, team)):
+                raise HTTPException(403, "只能查看本人当前授权的任务")
+        if row and request.state.user_role != "admin" and row["source"] != "admin":
             raise HTTPException(403, "无权查看此任务")
         if not row:
             raise HTTPException(status_code=404, detail="任务不存在")

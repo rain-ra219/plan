@@ -8,10 +8,7 @@ from urllib.parse import urlsplit
 from typing import Any
 from app.telemetry import record_usage
 from app.secrets import resolve_secret
-
-
-class ModelProviderError(RuntimeError):
-    pass
+from .breaker import ModelProviderError, TemporaryFailure, CircuitOpen, attempt, identity
 
 
 def _request_origin(url: str) -> tuple[str, str, int]:
@@ -64,7 +61,21 @@ def generate_text(
         "messages": messages,
         "stream": False,
     }
-    body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode)
+    if config.get("_skill_planning"):
+        payload["max_tokens"]=256
+    try:
+        body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode)
+    except CircuitOpen:
+        fallback = config.get("_fallback")
+        if not callable(fallback) or images:
+            raise
+        backup = fallback()
+        if not backup:
+            raise
+        from app.telemetry import record
+        record("fallback_profile",backup["profileId"])
+        backup["_skill_planning"]=bool(config.get("_skill_planning"))
+        return generate_text(prompt, config=backup, system=system)
     result = json.loads(body.decode("utf-8", errors="replace"))
     record_usage(model, result.get("usage"))
     text = extract_text(result)
@@ -83,6 +94,12 @@ def describe_images(images: list[str], question: str, config: dict[str, str] | N
 
 def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mode: str) -> bytes:
     _request_origin(endpoint_url)
+    key = identity(endpoint_url, str(payload.get("model","")))
+    with attempt(key):
+        return _send(endpoint_url,payload,api_key,auth_mode)
+
+
+def _send(endpoint_url, payload, api_key, auth_mode):
     request = urllib.request.Request(
         endpoint_url,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -98,11 +115,13 @@ def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mod
         with urllib.request.build_opener(_SameOriginRedirect()).open(request, timeout=120) as response:
             return response.read()
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise ModelProviderError(f"Model API HTTP {exc.code}: {detail[:500]}") from exc
-    except urllib.error.URLError as exc:
+        exc.close()
+        if exc.code in (408,429) or 500 <= exc.code < 600:
+            raise TemporaryFailure(f"Model API HTTP {exc.code}") from exc
+        raise ModelProviderError(f"Model API HTTP {exc.code}") from exc
+    except OSError as exc:
         elapsed = int((time.perf_counter() - started) * 1000)
-        raise ModelProviderError(f"Model API network error after {elapsed} ms: {exc.reason}") from exc
+        raise TemporaryFailure(f"Model API network error after {elapsed} ms") from exc
 
 
 def chat_completion_endpoint(base_url: str) -> str:

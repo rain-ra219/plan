@@ -65,6 +65,14 @@ def ensure_user_knowledge_access_schema(conn: sqlite3.Connection) -> None:
 
 
 def user_knowledge_base_ids(conn: sqlite3.Connection, user_id: str) -> list[str]:
+    from ..catalog import TEAMS, policy, team_for
+    ids = assigned_bases(conn,user_id)
+    team = team_for(conn,user_id)
+    scope = policy(conn,team)["bases"] if team in TEAMS else None
+    return ids if scope is None else [i for i in ids if i in scope]
+
+
+def assigned_bases(conn: sqlite3.Connection, user_id: str) -> list[str]:
     ensure_user_knowledge_access_schema(conn)
     return [
         str(row["knowledge_base_id"])
@@ -92,7 +100,7 @@ def user_dict(conn: sqlite3.Connection, row: sqlite3.Row, hr=False) -> dict[str,
         "lastLoginAt": row["last_login_at"],
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
-        "knowledgeBaseIds": [] if hr else user_knowledge_base_ids(conn, str(row["id"])),
+        "knowledgeBaseIds": [] if hr else assigned_bases(conn, str(row["id"])),
     }
 
 
@@ -278,7 +286,7 @@ def update_user(user_id: str, payload: UserUpdatePayload, request: Request) -> d
         knowledge_base_ids = (
             clean_knowledge_base_ids(conn, payload.knowledgeBaseIds)
             if payload.knowledgeBaseIds is not None
-            else ([] if changed else user_knowledge_base_ids(conn, user_id))
+            else ([] if changed else assigned_bases(conn, user_id))
         )
         try:
             conn.execute(

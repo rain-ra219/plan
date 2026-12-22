@@ -18,6 +18,7 @@ function timestamp(value: string | null, dateOnly = false) {
 }
 
 export function AccountView({ open }: { open: (key: string) => void }) {
+  const [runs,setRuns]=useState<{id:string;name:string;created_at:string;status:string;attempt_count:number}[]>([]);
   const [data, setData] = useState<Account>();
   const [revision, refresh] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -26,6 +27,7 @@ export function AccountView({ open }: { open: (key: string) => void }) {
     const abort = new AbortController();
     setLoading(true);
     setError("");
+    api<typeof runs>("/api/auth/my-runs",{signal:abort.signal}).then(v=>{if(!abort.signal.aborted)setRuns(v)}).catch(()=>setRuns([]));
     api<Account>("/api/auth/account", {signal:abort.signal})
       .then(value => { if (!abort.signal.aborted) setData(value); })
       .catch(() => { if (!abort.signal.aborted) setError("暂时无法读取账号信息，请重试。"); })
@@ -70,6 +72,13 @@ export function AccountView({ open }: { open: (key: string) => void }) {
           </div>)}</div>
         <small>按北京时间统计保留会话中的提问，包含今天。</small>
       </div>
+    </section>
+    <section className={styles.card}>
+      <h3>我的后台任务</h3><p>仅展示启用归属记录后，由本人发起且仍有权限的最近 100 条任务。浏览器内计算不上传。</p>
+      {runs.length?runs.map(r=><div className={styles.tool} key={r.id}>
+        <strong>{r.name}</strong><span>{({success:"成功",pending:"排队中",failed:"失败",running:"运行中",skipped:"已跳过",partial_success:"部分成功"} as Record<string,string>)[r.status]||r.status}</span>
+        <span>执行 {r.attempt_count} 次</span><small>{timestamp(r.created_at)}</small>
+      </div>):<small>暂无可显示的后台任务</small>}
     </section>
     <section className={styles.card}>
       <div className={styles.heading}><h3>我的工具 <span>{data.tools.length}</span></h3><small>更新于 {timestamp(data.checkedAt)}</small></div>

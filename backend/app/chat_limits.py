@@ -24,9 +24,13 @@ class ChatLimitError(ValueError):
 @contextmanager
 def chat_slot(conn, user_id: str):
     """SQLite admission applies across API processes. Crash leases expire."""
+    from .catalog import policy,TEAMS
+    row=conn.execute("SELECT department FROM users WHERE id=?", (user_id,)).fetchone()
+    team=row[0] if row else ""
+    limits=policy(conn,team) if team in TEAMS else {}
     if shared_enabled():
         from .shared_admission import shared_slot
-        with shared_slot(conn, user_id):
+        with shared_slot(conn, user_id, team, limits):
             yield
         return
     now = time.time()
@@ -34,6 +38,14 @@ def chat_slot(conn, user_id: str):
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     conn.execute("DELETE FROM chat_request_slots WHERE expires_at <= ?", (now,))
+    if team:
+        for field,table,where,args in [
+            ("concurrent","chat_request_slots","expires_at>?",(now,)),
+            ("daily","chat_request_usage","created_at>?",(now-86400,)),
+        ]:
+            cap=limits.get(field,0)
+            if cap and conn.execute(f"SELECT count(*) FROM {table} x JOIN users u ON x.user_id=u.id WHERE u.department=? AND x.{where}",(team,*args)).fetchone()[0]>=cap:
+                raise ChatLimitError("已达到部门并发或近 24 小时用量上限")
     active = conn.execute("SELECT COUNT(*) FROM chat_request_slots WHERE user_id=?", (user_id,)).fetchone()[0]
     if active >= max(1, int(os.getenv("CHAT_USER_CONCURRENCY", "1"))):
         raise ChatLimitError("已有回答正在生成，请稍后再试")

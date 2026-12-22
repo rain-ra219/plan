@@ -1,6 +1,6 @@
 # Plan AI · 企业知识问答与业务查询助手（RAG + MCP）
 
-[三部门权限与财务工具](docs/department-access.md) · [统一需求基线 V1.0](docs/plan-baseline.md) · [技术栈与迁移说明](docs/stack-transition.md)
+[需求 V1.1](docs/plan-v1.1.md) · [智能体与授权说明](docs/agents-runbook.md) · [三部门权限与财务工具](docs/department-access.md) · [统一需求基线 V1.0](docs/plan-baseline.md) · [技术栈与迁移说明](docs/stack-transition.md)
 
 面向员工查询制度、客户和订单的 AI 应用。知识库提供可引用的资料，MCP 只读工具提供业务数据，后端负责授权、输入校验、状态与故障处理。FastAPI + Next.js + SQLite + Qdrant。正式部署可用 PostgreSQL 承载业务数据与问答额度，Redis 承担并发准入，独立工作进程参与队列派发。迁移操作见技术栈说明第 6 节。
 

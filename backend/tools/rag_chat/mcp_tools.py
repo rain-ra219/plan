@@ -61,6 +61,8 @@ def list_chat_tools(conn: Any, user_id: str = "user_admin") -> list[dict[str, An
     user = conn.execute("SELECT role, enabled, department FROM users WHERE id=?", (user_id,)).fetchone()
     if not user or not user["enabled"] or user["department"] in {"finance", "hr"}:
         return []
+    from app.catalog import policy
+    scope = policy(conn,"commerce")["mcp"] if user["department"]=="commerce" else None
     rows = conn.execute(
         """
         SELECT m.server_id, m.tool_name, m.capability, m.allowed_roles_json,
@@ -76,6 +78,8 @@ def list_chat_tools(conn: Any, user_id: str = "user_admin") -> list[dict[str, An
     ).fetchall()
     result: list[dict[str, Any]] = []
     for row in rows:
+        if scope is not None and [row["server_id"],row["tool_name"]] not in scope:
+            continue
         if user["role"] not in from_json(row["allowed_roles_json"], ["admin"]):
             continue
         tool = next(

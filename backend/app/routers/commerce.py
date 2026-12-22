@@ -97,6 +97,10 @@ def overview():
         shops = [shop_dict(conn, r) for r in conn.execute('SELECT * FROM commerce_shops ORDER BY created_at DESC')]
         competitors = [competitor_dict(conn, r) for r in conn.execute('SELECT * FROM commerce_competitors ORDER BY created_at DESC')]
         jobs = [dict(r) for r in conn.execute("SELECT id,workflow_id,workflow_run_id,status,error_message,created_at FROM task_queue WHERE workflow_id LIKE 'commerce-%' ORDER BY rowid DESC LIMIT 10")]
+        from ..catalog import actor, load
+        owner=actor.get()
+        if owner and owner[1]:
+            jobs=[r for r in jobs if load(conn,"owner."+r["id"],None)==list(owner)]
         return {'shops': shops, 'competitors': competitors, 'jobs': jobs,
                 'limits': {'batch_size': 10, 'inventory_items': 2000, 'price_max_age_hours': PRICE_MAX_AGE_HOURS}}
 

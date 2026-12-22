@@ -1,0 +1,27 @@
+.page{display:grid;gap:16px;min-width:0;align-content:start;color:#182f49;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+.page *{box-sizing:border-box}
+.panel,.grid article,.teams button{border:1px solid #dbe4ec;background:#fff;border-radius:15px;padding:20px;min-width:0;overflow-wrap:anywhere}
+.panel h3,.row,.tabs,.pair,.tick,.primary,.secondary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.panel h3{margin:0 0 10px;font-size:17px;line-height:1.45}
+.panel p,.page small,.teams span{color:#52697d;font-size:13px;display:block;margin:5px 0 12px}
+.page button{cursor:pointer;font:inherit}
+.page button:disabled{cursor:wait;opacity:.6}
+.tabs{gap:6px;border-bottom:1px solid #dae4ee;padding-bottom:10px}
+.tabs button,.primary,.secondary{display:inline-flex;align-items:center;gap:6px;border:1px solid #d9e4ef;background:white;color:#234669;padding:9px 14px;border-radius:9px;font-weight:550}
+.tabs button[aria-pressed=true],.primary{background:#205cc7;color:white;border-color:#205cc7}
+.teams,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:13px}
+.teams button{text-align:left;color:inherit;padding:14px 18px}
+.teams strong{font-size:18px}.teams small,.teams span{margin:2px 0}
+.teams button[aria-pressed=true]{border-color:#3779d6;background:#f1f7ff;box-shadow:inset 3px 0 #3779d6}
+.columns{display:grid;align-items:start;min-width:0;padding:0;margin:0;border:0;gap:16px;grid-template-columns:1.1fr 1fr}
+.page input:not([type=checkbox]),.page textarea,.page select{width:100%;display:block;font:inherit;margin:6px 0 12px;padding:10px 12px;border:1px solid #cbd9e6;border-radius:8px;resize:vertical;background:white;color:inherit}
+.page input[type=checkbox]{width:17px;height:17px;accent-color:#215dca}
+.line{display:grid;grid-template-columns:1fr 40px 40px;gap:12px;padding:12px 0;border-top:1px solid #ebeff4;align-items:center}
+.line small{margin:2px 0}.tick{gap:6px;margin:6px 0;flex-wrap:nowrap}
+.pair{justify-content:space-between;border-bottom:1px solid #e9eff3}
+.panel summary{cursor:pointer;padding:10px 0;color:#215dca}
+.row{justify-content:space-between;margin-top:12px}
+.notice{background:#e8f3ff;border-radius:10px;padding:14px;color:#194882;white-space:pre-line}
+.grid{margin:15px 0}.grid article{background:#fafcfe}.grid b{font-size:13px;color:#0a7369}
+.page a{color:#185ac3;text-decoration:none}
+@media(max-width:940px){.columns{grid-template-columns:1fr}.teams{grid-template-columns:1fr}.panel{padding:14px}.tabs button{padding:7px 9px}.line{gap:5px}}

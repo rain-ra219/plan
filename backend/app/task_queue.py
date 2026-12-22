@@ -165,6 +165,10 @@ def enqueue_task(
     row = conn.execute("SELECT * FROM task_queue WHERE source_key = ?", (source_key,)).fetchone()
     result = task_queue_dict(row)
     result["created"] = cursor.rowcount == 1
+    from .catalog import actor, save
+    identity = actor.get()
+    if identity and result["created"]:
+        save(conn, "owner."+task_id, list(identity))
     return result
 
 

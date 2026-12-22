@@ -45,9 +45,9 @@ def allowed(department: str, method: str, path: str) -> bool:
         return False
     if re.fullmatch(r"/api/task-queue/[^/]+", path):
         return method == "GET"
-    return path.split("/")[2] in {
-        "acquisition", "commerce", "support", "personal-shop", "migration", "product-tasks", "generated-assets",
-    }
+    from .catalog import key_for_path, REGISTRY
+    key = key_for_path(path)
+    return bool(key and REGISTRY[key].team == "commerce" and key not in {"xhsReport","upload"})
 
 
 @router.get("/api/finance/workspace", response_class=HTMLResponse)

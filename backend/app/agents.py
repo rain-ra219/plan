@@ -1,0 +1,330 @@
+"""Build a fresh authorized tool set each turn. Local skills never transmit business data."""
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+import json
+import re
+
+from fastapi import HTTPException
+from .catalog import TEAMS, REGISTRY, available, policy, team_for, load
+from .database import get_model_profile_config_by_id
+
+PRODUCTS = json.loads(Path(__file__).with_name("demo_products.json").read_text("utf8"))
+
+
+def tools_for(conn, team, rules):
+    return [
+        cap
+        for cap in REGISTRY.values()
+        if cap.team == team
+        and cap.key in rules["agent"]
+        and cap.key in rules["manual"]
+        and available(conn, cap)
+    ]
+
+
+def agent_info(conn, uid):
+    team = team_for(conn, uid)
+    if team not in TEAMS:
+        return None
+    rules = policy(conn, team)
+    tools = tools_for(conn, team, rules)
+    from .routers.users import user_knowledge_base_ids
+
+    eligible = set(user_knowledge_base_ids(conn, uid)).intersection(
+        rules.get("cloudBases", [])
+    )
+    return dict(
+        name=rules["name"],
+        version=rules["version"],
+        planning=rules.get("planning", False),
+        cloud=bool(
+            rules["cloud"]
+            and eligible
+            and all(
+                rules.get("approved", {}).get(k) == v
+                for k, v in document_versions(conn, eligible).items()
+            )
+        ),
+        tools=[dict(key=t.key, name=t.name, skill=t.skill) for t in tools],
+    )
+
+
+def guard(conn, uid, team, revision, scope=()):
+    from .routers.users import user_knowledge_base_ids
+
+    if team_for(conn, uid) != team or policy(conn, team)["version"] != revision:
+        raise PermissionError("部门或助手权限已更新，请重新提问")
+    if scope and not set(scope).issubset(user_knowledge_base_ids(conn, uid)):
+        raise PermissionError("知识库权限已变更")
+
+
+def document_versions(conn, bases):
+    return {
+        key: [
+            list(r)
+            for r in conn.execute(
+                """SELECT id,file_hash,active_index_version
+            FROM knowledge_documents WHERE knowledge_base_id=? ORDER BY id""",
+                (key,),
+            )
+        ]
+        for key in bases
+    }
+
+
+def attach_agent(conn, uid, model, scope):
+    team = team_for(conn, uid)
+    if team not in TEAMS:
+        return "", lambda: None
+    rules = policy(conn, team)
+
+    def check():
+        guard(conn, uid, team, rules["version"], scope)
+        current = policy(conn, team)
+        if (
+            not current["cloud"]
+            or not set(scope).issubset(current.get("cloudBases", []))
+            or any(
+                current.get("approved", {}).get(k) != v
+                for k, v in document_versions(conn, scope).items()
+            )
+        ):
+            raise PermissionError("知识库文档版本已变化，请管理员重新审核")
+
+    if not rules["cloud"] or not set(scope).issubset(rules.get("cloudBases", [])):
+        raise PermissionError("当前资料未获云端问答授权，请使用部门助手")
+    check()
+    tools = tools_for(conn, team, rules)
+    instruction = "\n".join(
+        [
+            rules["name"],
+            rules["persona"],
+            "以下只表示可提供操作指引的部门技能，绝不能声称已执行。只有路由器提供的只读工具可实际查询。",
+            *[t.name + "：" + t.skill for t in tools],
+        ]
+    )
+
+    def fallback():
+        check()
+        target = load(conn, "fallback", {}).get(model.get("profileId"))
+        if target:
+            backup = get_model_profile_config_by_id(conn, target)
+            if backup["purpose"] in {"default", "text", "demo"} and backup[
+                "profileId"
+            ] != model.get("profileId"):
+                return backup
+        return None
+
+    model["_fallback"] = fallback
+    return instruction, check
+
+
+def product_answer(text):
+    sku = re.search(r"(?<!\d)(\d{3}(?:-[a-z0-9]+)?)(?!\d)", text, re.I)
+    if sku:
+        query = sku.group().upper()
+        items = [p for p in PRODUCTS if query in (p["sku"], p["code"])]
+    else:
+        items = [p for p in PRODUCTS if p["name"] in text or p["name"][-3:] in text]
+    if not items:
+        return "虚拟产品库未匹配具体规格。请输入三位编号，例如 001、002、003 或 004。"
+    return "以下均为虚拟资料，不可作为真实商品承诺。\n" + "\n".join(
+        f"{p['sku']} · {p['name']} · {p['spec']}\n使用：{p['use']} 注意：{p['caution']}"
+        for p in items
+    )
+
+
+def finance_answer(text):
+    dates = re.findall(r"\d{4}-\d\d-\d\d", text)
+    if "账龄" in text or "逾期" in text:
+        if len(dates) != 2:
+            return "请按到期日、截止日的顺序输入，例如：账龄 2026-01-01 至 2026-02-01。批量核算请用财务工具。"
+        try:
+            due, cutoff = map(date.fromisoformat, dates)
+        except ValueError:
+            return "日期无效，请检查年月日。"
+        if due > cutoff:
+            return "截至该日尚未到期，逾期天数为 0。"
+        days = (cutoff - due).days
+        bucket = next(
+            name
+            for upper, name in [
+                (0, "未逾期"),
+                (30, "1–30 天"),
+                (60, "31–60 天"),
+                (90, "61–90 天"),
+                (9999999, "91 天以上"),
+            ]
+            if days <= upper
+        )
+        return f"按自然日计算，逾期 {days} 天，账龄区间为 {bucket}。到期日当天按 0 天计算。"
+    amounts = re.findall(
+        r"(应收|实收)\s*[:：]?\s*[¥￥]?(-?\d{1,12}(?:\.\d{1,2})?)(?![\d.,万亿])", text
+    )
+    if len(amounts) == 2 and len(dict(amounts)) == 2:
+        data = dict(amounts)
+        diff = Decimal(data["实收"]) - Decimal(data["应收"])
+        label = "多收" if diff > 0 else "少收" if diff < 0 else "一致"
+        return f"实收 {data['实收']} 元 − 应收 {data['应收']} 元 = {diff:.2f} 元，结果为{label}。请核对退款和手续费。"
+    return "请输入同币种的虚拟算例，例如「应收 120.50 实收 100」。多笔流水、退款或真实账表请在财务工具中本地核对。"
+
+
+def run_local(conn, team, rules, text, preview=False, selected=None):
+    tools = tools_for(conn, team, rules)
+    text = text.strip().lower()
+    cap = next(
+        (
+            t
+            for t in tools
+            if t.name.lower() in text or any(w.lower() in text for w in t.triggers)
+        ),
+        None,
+    )
+    if selected:
+        cap = next((t for t in tools if t.key == selected), None)
+    if not cap and re.fullmatch(r"\d{3}(-[a-z0-9]+)?", text):
+        cap = next((t for t in tools if t.key == "products"), None)
+    if not cap:
+        default = {
+            "commerce": "我可以协助你查找产品、核对经营信息或选择合适的操作入口。",
+            "finance": "我可以协助核对差额与账龄。请勿发送客户资料或真实账表。",
+            "hr": "我可以说明员工入职、调岗与停用步骤，不会代你更改账号。",
+        }[team]
+        detail = (
+            "\n当前可用：" + "、".join(t.name for t in tools)
+            if tools
+            else "\n当前未开放工具。"
+        )
+        return dict(answer=default + detail, tool=None)
+    if cap.key == "products":
+        answer = product_answer(text)
+    elif cap.key == "finance":
+        answer = finance_answer(text)
+    elif cap.key == "users":
+        if "管理员" in text:
+            answer = "管理员账号由平台负责人维护，人事不能查看、停用或更改管理员。"
+        elif "离职" in text or "停用" in text:
+            answer = "进入用户管理，核对员工账号和部门后停用。原登录会话会失效。优先停用以保留记录，不要直接删除。"
+        elif "调岗" in text:
+            answer = "在用户管理中编辑员工所属部门并保存。原会话失效、原知识库授权清空，请联系管理员复核资料权限。"
+        elif "密码" in text:
+            answer = "进入用户管理，选择普通员工，编辑并重置密码。请通过私密渠道交付新密码，不要在聊天中发送。"
+        else:
+            answer = "进入用户管理 → 新建用户，填写员工账号、初始密码和所属部门。确认后由你保存，知识库由管理员另行授权。"
+    elif cap.key in {"commerce", "personalShop", "support"}:
+        if preview:
+            answer = "试用模式仅展示工具选择，不读取业务数据。" + cap.skill
+        elif cap.key == "commerce":
+            shops = conn.execute(
+                "SELECT count(*) FROM commerce_shops WHERE enabled=1"
+            ).fetchone()[0]
+            competitors = conn.execute(
+                "SELECT count(*) FROM commerce_competitors WHERE enabled=1"
+            ).fetchone()[0]
+            answer = f"当前已启用 {shops} 个店铺、{competitors} 个竞品监测对象。以上为配置数量，库存与价格请查看最近同步时间。"
+        elif cap.key == "support":
+            n = conn.execute(
+                "SELECT count(*) FROM support_sessions WHERE status='waiting'"
+            ).fetchone()[0]
+            answer = f"模拟接待目前有 {n} 个会话等待人工处理。"
+        else:
+            n = conn.execute(
+                "SELECT count(*) FROM personal_shop_orders WHERE status='pending'"
+            ).fetchone()[0]
+            answer = f"个人店当前有 {n} 笔待处理订单。请进入试款工作台核实。"
+    else:
+        answer = cap.skill + "。请在工具内确认后执行，本次未提交任务。"
+    return dict(answer=answer, tool=dict(key=cap.key, name=cap.name, mode=cap.mode))
+
+
+def plan_skill(conn, uid, team, rules, text):
+    from tools.model_provider.service import generate_text, ModelProviderError
+    from .routers.users import public_chat_settings_dict
+    from .chat_limits import chat_slot, ChatLimitError, StorageUnavailable
+    from .catalog import save
+    from .database import now_iso
+
+    if not rules.get("planning", False):
+        raise HTTPException(403, "管理员未启用模型选用技能")
+    if (
+        re.search(
+            r"@|\d{6,}|手机号|身份证|工资|薪资|银行账号|银行卡|客户姓名|密钥", text
+        )
+        or len(text) > 300
+    ):
+        raise HTTPException(400, "仅可使用简短的公开问题，实际业务数据请在原工具处理")
+    tools = tools_for(conn, team, rules)
+    if not tools:
+        return None
+    settings = public_chat_settings_dict(conn)
+    mid = settings["modelProfileId"] or next((m["id"] for m in settings["models"]), "")
+    if not mid:
+        raise HTTPException(503, "未配置对话模型")
+    config = get_model_profile_config_by_id(conn, mid)
+
+    def fallback():
+        guard(conn, uid, team, rules["version"])
+        target = load(conn, "fallback", {}).get(mid)
+        if target and target != mid:
+            backup = get_model_profile_config_by_id(conn, target)
+            if backup["purpose"] in {"default", "text", "demo"}:
+                return backup
+        return None
+
+    config["_fallback"] = fallback
+    config["_skill_planning"] = True
+    system = (
+        rules["name"]
+        + "。"
+        + rules["persona"]
+        + "。只做技能路由。只输出一个下列工具编号，无匹配输出 none。不得执行动作或输出其他文字。"
+    )
+    menu = [dict(id=c.key, skill=c.skill) for c in tools]
+    try:
+        with chat_slot(conn, uid):
+            guard(conn, uid, team, rules["version"])
+            value = generate_text(
+                json.dumps(dict(tools=menu, question=text), ensure_ascii=False),
+                config=config,
+                system=system,
+            ).strip()
+            guard(conn, uid, team, rules["version"])
+            selected = next((c.key for c in tools if c.key == value), None)
+            conn.execute("BEGIN IMMEDIATE")
+            guard(conn, uid, team, rules["version"])
+            history = load(conn, "decision." + uid, [])
+            save(
+                conn,
+                "decision." + uid,
+                [
+                    dict(
+                        department=team,
+                        version=rules["version"],
+                        at=now_iso(),
+                        tool=selected,
+                    ),
+                    *history,
+                ][:100],
+            )
+            return selected
+    except ChatLimitError as exc:
+        raise HTTPException(429, str(exc)) from None
+    except (StorageUnavailable, ModelProviderError):
+        raise HTTPException(503, "模型暂不可用，可关闭模型选择后使用本地技能") from None
+
+
+def local_request(conn, request, text, planning=False):
+    uid = request.state.user_id
+    team = team_for(conn, uid)
+    if team not in TEAMS:
+        raise HTTPException(403, "请使用已分配部门的员工账号")
+    rules = policy(conn, team)
+    try:
+        selected = plan_skill(conn, uid, team, rules, text) if planning else None
+        result = run_local(conn, team, rules, text, selected=selected)
+        guard(conn, uid, team, rules["version"])
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return dict(**result, name=rules["name"], version=rules["version"])

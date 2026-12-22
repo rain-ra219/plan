@@ -27,7 +27,8 @@ def copy_all(source, target):
         columns = [r[1] for r in source.execute(f'PRAGMA table_info("{table}")')]
         meta = target.execute("""SELECT column_name,is_identity FROM information_schema.columns
             WHERE table_schema='plan_business' AND table_name=%s""", (table,)).fetchall()
-        if set(columns) != {r[0] for r in meta} - {"_plan_order"}:
+        optional = {"department"} if table == "users" and "department" not in columns else set()
+        if set(columns) != {r[0] for r in meta} - {"_plan_order"} - optional:
             raise ValueError(f"Column mismatch: {table}")
         names = identifiers(columns)
         name = sql.Identifier(table)

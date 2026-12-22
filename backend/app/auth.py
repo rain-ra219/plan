@@ -149,6 +149,7 @@ def authenticate_user(conn: sqlite3.Connection, username: str, password: str) ->
         "id": str(row["id"]),
         "username": str(row["username"]),
         "role": str(row["role"]),
+        "department": row["department"] if "department" in row.keys() else "",
         "avatar": str(row["avatar"] or ""),
         "sessionVersion": int(row["session_version"]),
     }
@@ -160,7 +161,7 @@ def get_session_user(conn: sqlite3.Connection, token: str) -> dict[str, Any] | N
         return None
     ensure_auth_schema(conn)
     row = conn.execute(
-        "SELECT id, username, role, enabled, avatar, session_version FROM users WHERE id = ?",
+        "SELECT id, username, role, enabled, avatar, session_version, department FROM users WHERE id = ?",
         (identity["id"],),
     ).fetchone()
     if not row or not bool(row["enabled"]):
@@ -171,6 +172,7 @@ def get_session_user(conn: sqlite3.Connection, token: str) -> dict[str, Any] | N
         "id": str(row["id"]),
         "username": str(row["username"]),
         "role": str(row["role"]),
+        "department": row["department"] if "department" in row.keys() else "",
         "avatar": str(row["avatar"] or ""),
     }
 

@@ -58,8 +58,8 @@ def pending_tool(conn: Any, session_id: str) -> dict:
 
 
 def list_chat_tools(conn: Any, user_id: str = "user_admin") -> list[dict[str, Any]]:
-    user = conn.execute("SELECT role, enabled FROM users WHERE id=?", (user_id,)).fetchone()
-    if not user or not user["enabled"]:
+    user = conn.execute("SELECT role, enabled, department FROM users WHERE id=?", (user_id,)).fetchone()
+    if not user or not user["enabled"] or user["department"] in {"finance", "hr"}:
         return []
     rows = conn.execute(
         """

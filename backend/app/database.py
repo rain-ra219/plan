@@ -53,6 +53,8 @@ def init_db() -> None:
         if getattr(conn, "postgres", False):
             from .pg_runtime import verify_schema
             verify_schema(conn)
+            from .departments import ensure_department
+            ensure_department(conn)
             from .auth import bootstrap_admin
             bootstrap_admin(conn)
             return
@@ -436,6 +438,8 @@ def init_db() -> None:
         from tools.rag_chat.schema import ensure_schema as ensure_chat_schema
 
         ensure_auth_schema(conn)
+        from .departments import ensure_department
+        ensure_department(conn)
         bootstrap_admin(conn)
         ensure_chat_schema(conn)
         ensure_user_knowledge_access_schema(conn)

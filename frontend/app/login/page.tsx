@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "../lib/api";
 
 
-type AuthUser = { authenticated: boolean; role: "admin" | "user" };
+type AuthUser = { department?: string; authenticated: boolean; role: "admin" | "user" };
 type LoginResponse = { ok: boolean; next: string; user: AuthUser };
 
 
@@ -29,7 +29,8 @@ export default function LoginPage() {
     api<AuthUser>("/api/auth/me")
       .then((user) => {
         const next = requestedNext();
-        window.location.replace(next === "/trade-inbox" || (user.role === "admin" && next.startsWith("/admin")) ? next : "/chat");
+        window.location.replace(next === "/trade-inbox" && (user.role === "admin" || user.department === "commerce")
+          ? next : user.department ? "/admin" : user.role === "admin" && next.startsWith("/admin") ? next : "/chat");
       })
       .catch(() => setChecking(false));
   }, []);

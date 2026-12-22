@@ -26,7 +26,7 @@ function Price({ value }: { value: Observation | null }) {
   return <strong className="commerce-price">{value.price !== null ? `${value.currency} ${value.price}` : value.low_price !== null ? `${value.currency} ${value.low_price} – ${value.high_price}` : "—"}</strong>;
 }
 
-export function CommerceView({ setNotice, refreshVersion = 0 }: { setNotice: (value: string) => void; refreshVersion?: number }) {
+export function CommerceView({ setNotice, canConnect = true, refreshVersion = 0 }: { canConnect?: boolean; setNotice: (value: string) => void; refreshVersion?: number }) {
   const [tab, setTab] = useState<"operations" | "prices" | "inventory" | "connections">("operations");
   const [operationsRefresh, setOperationsRefresh] = useState(0);
   const [data, setData] = useState<Overview>({ shops: [], competitors: [], jobs: [] });
@@ -137,7 +137,7 @@ export function CommerceView({ setNotice, refreshVersion = 0 }: { setNotice: (va
       <div><ArrowDownUp size={19} /><span>可比较商品</span><strong>{enabled.filter(p => p.difference !== null).length}</strong><small>需核对规格、币种和条件</small></div>
     </div>}
     <div className="commerce-tabs" role="tablist" aria-label="电商运营功能">
-      {([["operations", "经营工作台"], ["prices", "竞品价格"], ["inventory", "店铺库存"], ["connections", "店铺接入"]] as const).map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{name}</button>)}
+      {([["operations", "经营工作台"], ["prices", "竞品价格"], ["inventory", "店铺库存"], ["connections", "店铺接入"]] as const).filter(([id]) => canConnect || id !== "connections").map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{name}</button>)}
     </div>
     {tab === "operations" ? <CommerceOperationsView refreshVersion={refreshVersion + operationsRefresh} /> : loading ? <div className="commerce-empty"><Loader2 size={22} />正在读取电商工作台…</div> : <>
       {tab === "prices" && <>
@@ -177,7 +177,7 @@ export function CommerceView({ setNotice, refreshVersion = 0 }: { setNotice: (va
           {data.shops.length ? <><div className="commerce-filters"><select aria-label="选择店铺" value={shopId} onChange={e => setShopId(e.target.value)}>{data.shops.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select><input aria-label="筛选库存" value={query} onChange={e => setQuery(e.target.value)} placeholder="商品名称、ID、商家编码或规格" /><label className="commerce-check"><input type="checkbox" checked={lowOnly} onChange={e => setLowOnly(e.target.checked)} />数量 ≤ 10</label></div>
             <p className="commerce-muted">上次成功：{selectedShop?.last_sync_at ? formatTime(selectedShop.last_sync_at) : "暂无"} · 本次状态：{labels[selectedShop?.last_status || "not_connected"] || selectedShop?.last_status} {selectedShop?.last_error && `· ${selectedShop.last_error}`}</p>
             {stockError ? <div className="commerce-empty" role="alert"><p>{stockError}</p><button className="button secondary" onClick={() => void loadStock()}>重试读取</button></div> : stockLoading || !stock ? <div className="commerce-empty" role="status"><Loader2 size={22} />正在读取库存…</div> : !stock.shop.snapshot_id ? <div className="commerce-empty"><Package size={30} /><h3>等待商家授权和首次同步</h3><p>先在“店铺接入”配置连接。凭据齐全后，点击同步读取真实店铺数据。</p><button className="button secondary" onClick={() => setTab("connections")}>查看接入配置</button></div> : <><div className="table-wrap"><table><thead><tr><th>商品</th><th>SKU／商家编码</th><th>规格</th><th>数量</th><th>标价（CNY）</th><th>上架状态</th></tr></thead><tbody>{stock.rows.length === 0 && <tr><td colSpan={6}>当前筛选条件下没有商品记录。</td></tr>}{stock.rows.map(row => <tr key={`${row.item_id}-${row.sku_id}`}><td>{row.title}<small>{row.item_id}</small></td><td>{row.sku_id || "商品级"}<small>{row.outer_id || "无商家编码"}</small></td><td>{row.properties || "—"}</td><td><strong className={row.quantity !== null && row.quantity <= 10 ? "commerce-low" : ""}>{row.quantity ?? "未知"}</strong></td><td>{row.price ?? "未知"}</td><td>{row.listing_status === "onsale" ? "出售中" : "在仓库／未上架"}</td></tr>)}</tbody></table></div><div className="commerce-pagination"><span>共 {stock.total} 条 · 当前 {stock.offset + (stock.rows.length ? 1 : 0)}–{stock.offset + stock.rows.length}</span><button className="button secondary" disabled={stockLoading || stock.offset === 0} onClick={() => void action("page", () => loadStock(Math.max(0, stock.offset - 100)))}>上一页</button><button className="button secondary" disabled={stockLoading || stock.offset + stock.rows.length >= stock.total} onClick={() => void action("page", () => loadStock(stock.offset + 100))}>下一页</button></div></>}
-          </> : <div className="commerce-empty"><Store size={30} /><h3>尚未连接店铺</h3><p>支持淘宝／天猫官方开放平台商品与 SKU 读取接口。</p><button className="button primary" onClick={() => setTab("connections")}>添加店铺连接</button></div>}
+          </> : <div className="commerce-empty"><Store size={30} /><h3>尚未连接店铺</h3><p>支持淘宝／天猫官方开放平台商品与 SKU 读取接口。</p>{canConnect ? <button className="button primary" onClick={() => setTab("connections")}>添加店铺连接</button> : <p>请联系管理员添加店铺连接。</p>}</div>}
         </section>
       </>}
       {tab === "connections" && <div className="commerce-connect-grid">

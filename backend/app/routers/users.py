@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import ROLE_ADMIN, ROLE_USER, create_user_id, ensure_auth_schema, hash_password
+from ..departments import Department
 from ..database import get_conn, now_iso
 
 
@@ -14,6 +15,7 @@ router = APIRouter()
 
 
 class UserCreatePayload(BaseModel):
+    department: Department = ""
     username: str = ""
     password: str = ""
     role: str = ROLE_USER
@@ -21,6 +23,7 @@ class UserCreatePayload(BaseModel):
 
 
 class UserUpdatePayload(BaseModel):
+    department: Department | None = None
     username: str | None = None
     password: str | None = None
     role: str | None = None
@@ -78,17 +81,18 @@ def user_knowledge_base_ids(conn: sqlite3.Connection, user_id: str) -> list[str]
     ]
 
 
-def user_dict(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+def user_dict(conn: sqlite3.Connection, row: sqlite3.Row, hr=False) -> dict[str, Any]:
     return {
         "id": row["id"],
         "username": row["username"],
         "role": row["role"],
+        "department": row["department"],
         "enabled": bool(row["enabled"]),
         "avatar": row["avatar"] or "",
         "lastLoginAt": row["last_login_at"],
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
-        "knowledgeBaseIds": user_knowledge_base_ids(conn, str(row["id"])),
+        "knowledgeBaseIds": [] if hr else user_knowledge_base_ids(conn, str(row["id"])),
     }
 
 
@@ -128,8 +132,8 @@ def replace_user_knowledge_base_access(
 
 def clean_username(value: str) -> str:
     username = value.strip()
-    if len(username) < 3 or len(username) > 40:
-        raise HTTPException(status_code=400, detail="用户名长度需要在 3 到 40 个字符之间")
+    if len(username) < 2 or len(username) > 40:
+        raise HTTPException(status_code=400, detail="用户名长度需要在 2 到 40 个字符之间")
     return username
 
 
@@ -167,9 +171,32 @@ def ensure_admin_remains(conn: sqlite3.Connection, row: sqlite3.Row, next_role: 
         raise HTTPException(status_code=400, detail="必须至少保留一个启用的管理员")
 
 
+def account_manager(request: Request, payload=None):
+    if getattr(request.state, "user_role", "") == ROLE_ADMIN:
+        return False
+    if getattr(request.state, "department", "") != "hr":
+        raise HTTPException(403, "没有员工管理权限")
+    if payload and (payload.role not in (None, ROLE_USER) or payload.knowledgeBaseIds is not None
+                    and "knowledgeBaseIds" in payload.model_fields_set):
+        raise HTTPException(403, "人事只能维护员工账号，不能授予管理员或知识库权限")
+    return True
+
+
+def protect_target(conn, request, user_id, hr):
+    conn.execute("BEGIN IMMEDIATE")
+    if hr:
+        current = load_user(conn, request.state.user_id)
+        if not current["enabled"] or current["department"] != "hr" or current["role"] != ROLE_USER:
+            raise HTTPException(403, "人事权限已变更")
+    row = load_user(conn, user_id)
+    if hr and (row["role"] != ROLE_USER or user_id == request.state.user_id or user_id == "user_admin"):
+        raise HTTPException(403, "不能管理该账号")
+    return row
+
+
 @router.get("/api/admin/users")
 def list_users(request: Request, keyword: str = "") -> list[dict[str, Any]]:
-    require_admin(request)
+    hr = account_manager(request)
     with get_conn() as conn:
         ensure_user_knowledge_access_schema(conn)
         clean_keyword = keyword.strip()
@@ -184,44 +211,63 @@ def list_users(request: Request, keyword: str = "") -> list[dict[str, Any]]:
             ).fetchall()
         else:
             rows = conn.execute("SELECT * FROM users ORDER BY updated_at DESC").fetchall()
-        return [user_dict(conn, row) for row in rows]
+        return [user_dict(conn, row, hr) for row in rows if not hr or (row["role"] == ROLE_USER and row["id"] != "user_admin")]
 
 
 @router.post("/api/admin/users")
 def create_user(payload: UserCreatePayload, request: Request) -> dict[str, Any]:
-    require_admin(request)
+    hr = account_manager(request, payload)
     username = clean_username(payload.username)
     password = clean_password(payload.password)
     role = clean_role(payload.role)
+    if role == ROLE_ADMIN:
+        raise HTTPException(403, "仅保留现有管理员账号")
+    if hr and not payload.department:
+        raise HTTPException(400, "请选择员工部门")
     current = now_iso()
     with get_conn() as conn:
         ensure_user_knowledge_access_schema(conn)
+        if hr:
+            conn.execute("BEGIN IMMEDIATE")
+            actor = load_user(conn, request.state.user_id)
+            if not actor["enabled"] or actor["department"] != "hr" or actor["role"] != ROLE_USER:
+                raise HTTPException(403, "人事权限已变更")
         knowledge_base_ids = clean_knowledge_base_ids(conn, payload.knowledgeBaseIds)
         try:
             user_id = create_user_id()
             conn.execute(
                 """
                 INSERT INTO users (
-                    id, username, password_hash, role, enabled, avatar, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 1, '', ?, ?)
+                    id, username, password_hash, role, enabled, avatar, created_at, updated_at, department
+                ) VALUES (?, ?, ?, ?, 1, '', ?, ?, ?)
                 """,
-                (user_id, username, hash_password(password), role, current, current),
+                (user_id, username, hash_password(password), role, current, current, payload.department),
             )
             replace_user_knowledge_base_access(conn, user_id, role, knowledge_base_ids)
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="用户名已经存在") from exc
-        return user_dict(conn, load_user(conn, user_id))
+        return user_dict(conn, load_user(conn, user_id), hr)
 
 
 @router.put("/api/admin/users/{user_id}")
 def update_user(user_id: str, payload: UserUpdatePayload, request: Request) -> dict[str, Any]:
-    require_admin(request)
+    hr = account_manager(request, payload)
     current_user_id = getattr(request.state, "user_id", "")
     with get_conn() as conn:
         ensure_user_knowledge_access_schema(conn)
-        row = load_user(conn, user_id)
+        row = protect_target(conn, request, user_id, hr)
         username = clean_username(payload.username) if payload.username is not None else row["username"]
         role = clean_role(payload.role) if payload.role is not None else row["role"]
+        if user_id == current_user_id and role != row["role"]:
+            raise HTTPException(400, "不能变更自己的管理员身份")
+        if role != row["role"]:
+            raise HTTPException(403, "不允许变更管理员身份")
+        department = row["department"] if payload.department is None else payload.department
+        if role == ROLE_ADMIN:
+            department = ""
+        if hr and not department and payload.department is not None:
+            raise HTTPException(400, "请选择员工部门")
+        changed = department != row["department"]
         enabled = bool(payload.enabled) if payload.enabled is not None else bool(row["enabled"])
         if user_id == current_user_id and (role != ROLE_ADMIN or not enabled):
             raise HTTPException(status_code=400, detail="不能停用当前账号或移除自己的管理员角色")
@@ -232,31 +278,32 @@ def update_user(user_id: str, payload: UserUpdatePayload, request: Request) -> d
         knowledge_base_ids = (
             clean_knowledge_base_ids(conn, payload.knowledgeBaseIds)
             if payload.knowledgeBaseIds is not None
-            else user_knowledge_base_ids(conn, user_id)
+            else ([] if changed else user_knowledge_base_ids(conn, user_id))
         )
         try:
             conn.execute(
                 """
                 UPDATE users
-                SET username = ?, password_hash = ?, role = ?, enabled = ?, updated_at = ?
+                SET username = ?, password_hash = ?, role = ?, enabled = ?, updated_at = ?,
+                    department = ?, session_version = session_version + ?
                 WHERE id = ?
                 """,
-                (username, password_hash, role, int(enabled), now_iso(), user_id),
+                (username, password_hash, role, int(enabled), now_iso(), department, int(changed), user_id),
             )
             replace_user_knowledge_base_access(conn, user_id, role, knowledge_base_ids)
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="用户名已经存在") from exc
-        return user_dict(conn, load_user(conn, user_id))
+        return user_dict(conn, load_user(conn, user_id), hr)
 
 
 @router.delete("/api/admin/users/{user_id}")
 def delete_user(user_id: str, request: Request) -> dict[str, str]:
-    require_admin(request)
+    hr = account_manager(request)
     if user_id == getattr(request.state, "user_id", ""):
         raise HTTPException(status_code=400, detail="不能删除当前登录账号")
     with get_conn() as conn:
         ensure_user_knowledge_access_schema(conn)
-        row = load_user(conn, user_id)
+        row = protect_target(conn, request, user_id, hr)
         ensure_admin_remains(conn, row, ROLE_USER, False)
         chat_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chat_sessions'"

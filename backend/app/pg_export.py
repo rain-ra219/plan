@@ -32,6 +32,8 @@ def export(template, output):
                 for kind, name, ddl in objects:
                     if kind == "table":
                         out.execute(ddl)
+                from .departments import ensure_department
+                ensure_department(out)
                 for table in TABLES:
                     cols = [r[1] for r in out.execute(f'PRAGMA table_info("{table}")')]
                     placeholders = ",".join("?" for _ in cols)

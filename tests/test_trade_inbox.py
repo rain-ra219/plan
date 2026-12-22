@@ -27,6 +27,7 @@ def employees(monkeypatch, temp_db):
     with temp_db.get_conn() as conn:
         for user in ('alice', 'bob'):
             conn.execute("INSERT INTO users(id,username,password_hash,role,created_at,updated_at) VALUES (?,?,'hash','user','','')", (user, user))
+            conn.execute("UPDATE users SET department='commerce' WHERE id=?", (user,))
             client = TestClient(app)
             client.cookies.set('plan_session', create_session_token(user, user, 'user'))
             clients.append(client)

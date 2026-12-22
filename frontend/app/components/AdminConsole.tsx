@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Calculator,
   Activity,
   ArrowRight,
   ArrowRightLeft,
@@ -49,7 +50,7 @@ import { UserManagementView } from "../views/UserManagementView";
 import { XhsWeeklyReportView } from "../views/XhsWeeklyReportView";
 import { api } from "../lib/api";
 
-type ViewId = "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
+type ViewId = "finance" | "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 type Module = {
   id: string;
@@ -389,7 +390,7 @@ type ProductTask = {
 };
 
 type NavigationItem = { id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> };
-type NavigationGroupId = "overview" | "automation" | "rag" | "system" | "business" | "users";
+type NavigationGroupId = "finance" | "overview" | "automation" | "rag" | "system" | "business" | "users";
 type NavigationGroup = {
   id: NavigationGroupId;
   label: string;
@@ -398,6 +399,7 @@ type NavigationGroup = {
 };
 
 type AuthUser = {
+  department: "commerce" | "finance" | "hr" | "";
   authenticated: boolean;
   id: string;
   username: string;
@@ -416,6 +418,8 @@ const navigationGroups: NavigationGroup[] = [
     label: "电商业务",
     icon: ShoppingBag,
     items: [
+      { id: "acquisition", label: "内容获客", icon: Activity },
+      { id: "personalShop", label: "个人店试款", icon: ShoppingBag },
       { id: "migration", label: "一键搬家", icon: ArrowRightLeft },
       { id: "tradeInbox", label: "AI 智能客服", icon: MessageSquare },
       { id: "support", label: "模拟店铺接待", icon: MessageSquare },
@@ -425,6 +429,10 @@ const navigationGroups: NavigationGroup[] = [
       { id: "upload", label: "CSV 线索处理", icon: Upload },
       { id: "data", label: "业务数据", icon: Database }
     ]
+  },
+  {
+    id: "finance", label: "财务工具", icon: Calculator,
+    items: [{id:"finance",label:"财务工具",icon:Calculator}]
   },
   {
     id: "automation",
@@ -470,8 +478,14 @@ function initialView(): ViewId {
   if (typeof window === "undefined") return "dashboard";
   const value = new URLSearchParams(window.location.search).get("view") as ViewId | null;
   if ((value === "personalShop" || value === "acquisition") && value === process.env.NEXT_PUBLIC_LEGACY_PREVIEW) return value;
-  if (value === "personalShop") return "migration";
+
   return value && viewIds.has(value) ? value : "dashboard";
+}
+
+function groupsFor(user: AuthUser) {
+  if (user.role === "admin") return navigationGroups;
+  const id = { commerce:"business", finance:"finance", hr:"users", "":"" }[user.department];
+  return navigationGroups.filter(group => group.id === id);
 }
 
 export default function ConsolePage() {
@@ -543,8 +557,8 @@ export default function ConsolePage() {
     if (["mcp"].includes(targetView)) jobs.push(load<McpCallLog[]>("/api/mcp/call-logs", setMcpLogs));
     if (["mainImage"].includes(targetView)) jobs.push(load<ProductTask[]>("/api/product-tasks", setProductTasks));
     if (["workflows"].includes(targetView)) jobs.push(load<WorkflowDefinition[]>("/api/workflows", setWorkflows));
-    if (["runs", "xhsReport"].includes(targetView)) jobs.push(load<WorkflowRun[]>("/api/workflow-runs", setRuns));
-    if (["runs", "xhsReport"].includes(targetView)) jobs.push(load<TaskLog[]>("/api/task-logs", setLogs));
+    if (authUser?.role === "admin" && ["runs", "xhsReport"].includes(targetView)) jobs.push(load<WorkflowRun[]>("/api/workflow-runs", setRuns));
+    if (authUser?.role === "admin" && ["runs", "xhsReport"].includes(targetView)) jobs.push(load<TaskLog[]>("/api/task-logs", setLogs));
     if (["runs"].includes(targetView)) jobs.push(load<UploadHistory[]>("/api/upload-history", setUploadHistory));
     if (["intake"].includes(targetView)) jobs.push(load<FeishuBase[]>("/api/feishu/bases", setFeishuBases));
     if (["intake"].includes(targetView)) jobs.push(load<FeishuTableConfig[]>("/api/feishu/tables", setFeishuTables));
@@ -563,11 +577,13 @@ export default function ConsolePage() {
     const initialize = async () => {
       try {
         const user = await api<AuthUser>("/api/auth/me");
-        if (user.role !== "admin") {
+        if (user.role !== "admin" && !user.department) {
           window.location.replace("/chat");
           return;
         }
-        const requestedView = initialView();
+        const views = groupsFor(user).flatMap(group => group.items.map(item=>item.id));
+        const requestedView = views.includes(initialView()) ? initialView() :
+          user.department === "commerce" ? "commerce" : views[0];
         const activeGroup = navigationGroups.find((group) => group.items.length > 1 && group.items.some((item) => item.id === requestedView));
         setAuthUser(user);
         setView(requestedView);
@@ -592,6 +608,18 @@ export default function ConsolePage() {
     window.location.assign("/login");
   };
 
+  useEffect(() => {
+    if (!authUser) return;
+    const check = async () => {
+      if (document.hidden) return;
+      const me = await api<AuthUser>("/api/auth/me").catch(() => null);
+      if (!me || me.id !== authUser.id || me.department !== authUser.department || me.role !== authUser.role) window.location.reload();
+    };
+    document.addEventListener("visibilitychange",check);
+    return () => document.removeEventListener("visibilitychange",check);
+  }, [authUser]);
+  if (!authUser) return <main style={{padding:32}}>{notice || "正在加载工作台…"}</main>;
+  const roleLabel = authUser.role === "admin" ? "管理员" : {commerce:"电商部",finance:"财务部",hr:"人事部","":"员工"}[authUser.department];
   return (
     <main className="shell plan-console">
       {pendingShopView && <div className="ps-leave-overlay"><section role="alertdialog" aria-modal="true" aria-labelledby="ps-leave-title" className="ps-leave-dialog"><h2 id="ps-leave-title">还有未保存的填写内容</h2><p>离开{view === "acquisition" ? "内容获客" : "个人店试款"}会丢失未保存的内容；已经提交的任务会继续执行。</p><div><button autoFocus className="ps-button ps-primary" onClick={() => setPendingShopView(null)}>留下继续填写</button><button className="ps-button" onClick={() => { setView(pendingShopView); setPendingShopView(null); }}>放弃填写并离开</button></div></section></div>}
@@ -601,7 +629,7 @@ export default function ConsolePage() {
             <div className="brand-mark"><Sparkles size={18} /></div>
             <div>
               <strong>Plan AI</strong>
-              <span>电商运营控制台</span>
+              <span>{roleLabel}工作台</span>
             </div>
           </div>
           <button className="nav-mobile-toggle" aria-label="功能导航" aria-controls="console-nav" aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button>
@@ -612,7 +640,7 @@ export default function ConsolePage() {
           </a>
         </div>
         <nav id="console-nav" aria-label="后台功能" className={`nav-list${mobileNav ? " mobile-open" : ""}`}>
-          {navigationGroups.map((group) => {
+          {groupsFor(authUser).map((group) => {
             if (group.items.length === 1) {
               const item = group.items[0];
               const Icon = item.icon;
@@ -678,7 +706,7 @@ export default function ConsolePage() {
         <header className="topbar">
           <h1>{currentTitle}</h1>
           <div className="topbar-actions">
-            {view !== "users" ? (
+            {view !== "users" && view !== "finance" ? (
               <button className="button secondary" onClick={() => refreshAll()} disabled={loading}>
                 {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                 刷新
@@ -687,7 +715,7 @@ export default function ConsolePage() {
             <div className="user-profile">
               <div className="user-profile-copy">
                 <strong>{authUser?.username || "管理员"}</strong>
-                <span>管理员</span>
+                <span>{roleLabel}</span>
               </div>
               <div className="avatar">{(authUser?.username || "管").slice(0, 1).toUpperCase()}</div>
             </div>
@@ -705,6 +733,8 @@ export default function ConsolePage() {
           ) : null}
 
           <div className="view-stage" key={view}>
+            {view === "finance" && <iframe title="财务工作台" src="/api/finance/workspace"
+              sandbox="allow-scripts allow-downloads" style={{width:"100%",height:"calc(100dvh - 115px)",minHeight:510,border:0}}/>}
             {view === "migration" && <MigrationView refreshVersion={commerceRefreshVersion} />}
             {view === "personalShop" && <PersonalShopView onDirtyChange={setPersonalShopDirty} refreshVersion={commerceRefreshVersion} />}
             {view === "acquisition" && <AcquisitionView onDirtyChange={setAcquisitionDirty} refreshVersion={commerceRefreshVersion} />}
@@ -714,7 +744,7 @@ export default function ConsolePage() {
               changeView(target, waitingOnly);
               setExpandedGroup(navigationGroups.find(group => group.items.some(item => item.id === target))?.id ?? null);
             }} />}
-            {view === "commerce" && <CommerceView setNotice={setNotice} refreshVersion={commerceRefreshVersion} />}
+            {view === "commerce" && <CommerceView canConnect={authUser.role === "admin"} setNotice={setNotice} refreshVersion={commerceRefreshVersion} />}
             {view === "users" && <UserManagementView />}
             {view === "modules" && (
               <ModulesView modules={modules} capabilities={capabilities} tools={tools} busy={busy} setBusy={setBusy} refreshAll={refreshAll} setNotice={setNotice} />
@@ -741,7 +771,7 @@ export default function ConsolePage() {
               />
             )}
             {view === "xhsReport" && (
-              <XhsWeeklyReportView
+              <XhsWeeklyReportView canConfigure={authUser.role === "admin"}
                 runs={runs}
                 logs={logs}
                 busy={busy}

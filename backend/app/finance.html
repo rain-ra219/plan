@@ -1,0 +1,134 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>财务工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f8fa;color:#163345;font:14px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:auto;padding:clamp(12px,3vw,30px)}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:24px;margin:0}small,p{color:#577082}nav{justify-content:flex-start;margin:20px 0 0;border-bottom:1px solid #dae4ea}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid #c8d9e0;background:white;border-radius:8px;padding:8px 15px;font-weight:600}button:disabled{opacity:.5;cursor:default}nav button{background:none;border:none;border-bottom:3px solid transparent;border-radius:0}nav button[aria-pressed=true]{border-color:#06796d;color:#046b5f}
+.panel{background:white;border:1px solid #dae5ea;padding:20px;border-radius:14px;margin:16px 0}h2{font-size:16px;margin:0 0 10px}.files,.stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr))}.files label{display:grid;gap:9px;font-weight:600;background:#f5f8fa;border-radius:10px;padding:15px;overflow:hidden}input{min-width:0;max-width:100%;font-weight:400}input::file-selector-button,select,input[type=date]{background:white;border:1px solid #cfdee4;padding:7px;border-radius:6px}
+#go{background:#066e63;color:white;border:0}.stats div{padding:14px;border-left:3px solid #12897a;background:#edfaf7}.stats b{display:block;font-size:20px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.scroll{overflow:auto;max-height:390px}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:11px;border-bottom:1px solid #e4ebef}th{position:sticky;top:0;background:#eff4f7}#error{color:#a03d23}#privacy{color:#146756;border:1px solid #b9ddd1;padding:5px 9px;border-radius:20px}#output small{display:block;margin-top:12px}.warn{color:#a15016}button:focus-visible{outline:3px solid #45b0a2}#actions{margin-top:16px}
+</style>
+<main><header><h1>财务工作台</h1><span id="privacy">仅在此浏览器内计算 · 不上传文件</span></header>
+<nav><button id="reconcile" aria-pressed="true">收款对账</button><button id="aging" aria-pressed="false">应收账龄</button></nav>
+<section class="panel"><h2 id="heading"></h2><p id="description"></p>
+<div class="files" id="files"></div>
+<div id="actions" class="row"><label>文件编码 <select id="encoding"><option value="utf-8">UTF-8</option><option value="gb18030">GB18030 / GBK</option></select></label>
+<button id="go">开始核对</button></div>
+<p>仅支持 CSV，每份最多 10 MB、50,000 行。金额单位为元，最多两位小数。请用文本格式保留编号前导零，单次只处理同一币种。</p>
+<p id="error" role="alert"></p></section>
+<section id="output" hidden class="panel"><div class="stats" id="stats"></div>
+<div class="row" style="margin:18px 0"><h2>结果明细</h2><button id="export">导出全部 CSV</button></div>
+<div class="scroll"><table id="table"></table></div><small id="note"></small></section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const sources=[
+ ["订单明细",["订单号","应收金额"],["A001","100.00"],["A002","60.00"]],
+ ["收款流水",["订单号","实收金额"],["A001","70.00"],["A001","30.00"],["A002","55.00"]],
+ ["应收明细",["单据号","客户","到期日","应收金额","已收金额"],["AR001","示例客户","2026-01-10","800.00","350.00"]]
+];
+let mode=0,report=[],generation=0;
+function el(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+function download(name,rows){
+ const data=rows.map(row=>row.map(v=>{
+ let s=String(v);
+ if(/^[\s\uFEFF]*[=+@\-]/.test(s)&&!/^-[0-9]+(?:\.[0-9]{2})?$/.test(s))s="'"+s;
+ return '"'+s.replaceAll('"','""')+'"';
+ }).join(",")).join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF",data],{type:"text/csv;charset=utf-8"}));a.download=name+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function parseCSV(raw){
+ const out=[];let row=[],cell="",quoted=false,closed=false;
+ for(let i=0;i<=raw.length;i++){
+ const ch=i===raw.length?"\n":raw[i];
+ if(quoted){if(ch==='"'){if(raw[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}else cell+=ch;continue}
+ if(ch===","||ch==="\n"||ch==="\r"){
+ row.push(cell.trim());cell="";closed=false;
+ if(row.length>150)throw Error("CSV 列数过多，请只保留必要字段。");
+ if(ch!==","){if(row.some(Boolean))out.push(row);row=[];if(ch==="\r"&&raw[i+1]==="\n")i++}
+ if(out.length>50001)throw Error("数据超过 50,000 行。");continue}
+ if(closed)throw Error("引号后存在多余内容，请重新导出 CSV。");
+ if(ch==='"'){if(cell)throw Error("CSV 引号位置错误。");quoted=true}else cell+=ch;
+ }
+ if(quoted||out.length<2)throw Error("请检查 CSV 引号、表头及数据行。");
+ return out
+}
+function money(s,where){
+ if(!/^-?(?:\d{1,15}|\d{1,3}(?:,\d{3}){1,4})(?:\.\d{1,2})?$/.test(s))throw Error(where+"金额无效，请检查空值或小数位数。");
+ const [a,b=""]=s.replaceAll(",","").replace("-","").split(".");
+ return (BigInt(a)*100n+BigInt(b.padEnd(2,"0")))*(s.startsWith("-")?-1n:1n)
+}
+function fmt(n){return(n<0n?"-":"")+(n<0n?-n:n)/100n+"."+String((n<0n?-n:n)%100n).padStart(2,"0")}
+function date(s,where){
+ const t=Date.parse(s+"T00:00:00Z");
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==s)throw Error(where+"日期无效，请使用 YYYY-MM-DD。");
+ return t/86400000
+}
+async function read(i){
+ const f=$("file"+i).files[0], [name,fields]=sources[i];
+ if(!f||!f.name.toLowerCase().endsWith(".csv")||f.size>10485760)throw Error("请为"+name+"选择 10 MB 以内的 CSV 文件。");
+ const bytes=await f.arrayBuffer();let raw;
+ try{raw=new TextDecoder($("encoding").value,{fatal:true}).decode(bytes)}catch{throw Error("无法解码，请切换文件编码。")}
+ const [head,...rows]=parseCSV(raw.replace(/^\uFEFF/,""));
+ const positions=fields.map(k=>{if(!head.includes(k)||head.indexOf(k)!==head.lastIndexOf(k))throw Error(name+"需要唯一的「"+k+"」列。");return head.indexOf(k)});
+ return rows.map((r,j)=>{const where=name+"第 "+(j+1)+" 条数据：";if(r.length!==head.length||positions.some(p=>!r[p]))throw Error(where+"必填项为空或列数不一致。");return [...positions.map(p=>r[p]),where]})
+}
+function match(orders,payments){
+ const data=new Map();let expected=0n,actual=0n,bad=0;
+ for(const [id,s,w] of orders){if(data.has(id))throw Error(w+"订单号重复。请先合并订单行。");const amount=money(s,w);expected+=amount;data.set(id,{amount,sum:0n,count:0})}
+ for(const [id,s,w] of payments){const r=data.get(id)||{amount:null,sum:0n,count:0};const v=money(s,w);r.sum+=v;actual+=v;r.count++;data.set(id,r)}
+ const lines=[];
+ for(const [id,r] of data){
+ const diff=r.sum-(r.amount??0n),state=r.amount===null?"仅有流水":!r.count?"未匹配流水":diff>0n?"多收":diff<0n?"少收":"一致";
+ if(state!=="一致")bad++;
+ lines.push([id,fmt(r.amount??0n),fmt(r.sum),fmt(diff),r.count,state])
+ }
+ lines.sort((a,b)=>Number(a[5]==="一致")-Number(b[5]==="一致"));
+ return [[["应收合计",fmt(expected)],["实收净额",fmt(actual)],["净差额",fmt(actual-expected)],["需核对订单",bad]],[["订单号","应收金额","实收净额","差额","流水笔数","核对状态"],...lines]]
+}
+function age(rows,cutoff){
+ const asof=date(cutoff,"截止日"),seen=new Set(),totals=[0n,0n,0n,0n,0n],lines=[];
+ const labels=["未逾期","1–30 天","31–60 天","61–90 天","91 天以上"];
+ for(const [id,customer,due,billed,paid,w] of rows){
+ if(seen.has(id))throw Error(w+"单据号重复。");seen.add(id);
+ const a=money(billed,w),b=money(paid,w),days=Math.max(0,asof-date(due,w));
+ if(a<0n||b<0n||b>a)throw Error(w+"应收、已收不能为负，已收不能超过应收。");
+ const balance=a-b,idx=days===0?0:days<=30?1:days<=60?2:days<=90?3:4;
+ totals[idx]+=balance;
+ lines.push([id,customer,due,fmt(a),fmt(b),fmt(balance),balance?days:0,balance?labels[idx]:"已结清",cutoff])
+ }
+ lines.sort((a,b)=>b[6]-a[6]);
+ return [[["应收余额",fmt(totals.reduce((a,b)=>a+b))],...labels.map((l,i)=>[l,fmt(totals[i])])],[["单据号","客户","到期日","应收金额","已收金额","余额","逾期天数","账龄区间","截止日"],...lines]]
+}
+function clear(){generation++;report=[];$("go").disabled=false;$("output").hidden=true;$("table").replaceChildren();$("stats").replaceChildren();$("error").textContent=""}
+function select(next){
+ clear();mode=next;$("reconcile").setAttribute("aria-pressed",String(!mode));$("aging").setAttribute("aria-pressed",String(!!mode));
+ $("heading").textContent=mode?"按到期日计算未收余额":"逐单核对订单与银行或平台流水";
+ $("description").textContent=mode?"已收金额请填截至所选日期的累计实收。到期日当天不计逾期，次日记 1 天。":"订单号须唯一。多笔流水按订单号合并，退款填负数。差额 = 实收净额 − 应收金额。";
+ $("files").replaceChildren();
+ for(const i of mode?[2]:[0,1]){
+ const [name,fields,...samples]=sources[i],label=el("label",name),input=el("input",""),button=el("button","下载 "+name+" 模板");
+ input.type="file";input.accept=".csv";input.id="file"+i;input.onchange=clear;
+ button.onclick=e=>{e.preventDefault();download(name,[fields,...samples])};
+ const box=el("div","");label.append(input,el("small",fields.join(" · ")));box.append(label,button);$("files").append(box)
+ }
+ if(mode){const label=el("label","统计截止日"),input=el("input","");input.type="date";input.id="date";input.value=new Date(Date.now()+8*3600000).toISOString().slice(0,10);input.onchange=clear;label.append(input);$("files").append(label)}
+ $("go").textContent=mode?"计算账龄":"开始核对"
+}
+$("reconcile").onclick=()=>select(0);$("aging").onclick=()=>select(1);$("encoding").onchange=clear;
+$("go").onclick=async()=>{
+ clear();const token=generation;$("go").disabled=true;
+ try{
+ const [summary,rows]=mode?age(await read(2),$("date").value):match(...await Promise.all([read(0),read(1)]));
+ if(token!==generation)return;
+ report=rows;
+ for(const [key,val] of summary){const box=el("div",key);box.append(el("b",String(val)));$("stats").append(box)}
+ for(let i=0;i<Math.min(101,rows.length);i++){const tr=el("tr","");for(const c of rows[i])tr.append(el(i?"td":"th",String(c)));if(!mode&&i&&rows[i][5]!=="一致")tr.className="warn";$("table").append(tr)}
+ $("note").textContent="共 "+(rows.length-1)+" 条记录，预览前 100 条。导出包含全部明细。关闭页面即清空数据。";
+ $("output").hidden=false
+ }catch(e){if(token===generation)$("error").textContent=e.message}
+ finally{if(token===generation)$("go").disabled=false}
+};
+$("export").onclick=()=>download(mode?"应收账龄":"收款对账",report);
+select(0)
+</script></html>

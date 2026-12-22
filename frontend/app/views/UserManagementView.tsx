@@ -18,8 +18,10 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { api } from "../lib/api";
 
-type AuthUser = { id: string; username: string; role: "admin" | "user" };
+const departments: Record<string,string> = {commerce:"电商部",finance:"财务部",hr:"人事部","":"未分配 · 仅问答"};
+type AuthUser = { department: string; id: string; username: string; role: "admin" | "user" };
 type ManagedUser = {
+  department: string;
   id: string;
   username: string;
   role: "admin" | "user";
@@ -35,9 +37,9 @@ type PublicChatSettings = {
   knowledgeBases: ChatOption[];
   models: ChatOption[];
 };
-type UserForm = { id: string; username: string; password: string; role: "admin" | "user"; enabled: boolean; knowledgeBaseIds: string[] };
+type UserForm = { department: string; id: string; username: string; password: string; role: "admin" | "user"; enabled: boolean; knowledgeBaseIds: string[] };
 
-const emptyForm: UserForm = { id: "", username: "", password: "", role: "user", enabled: true, knowledgeBaseIds: [] };
+const emptyForm: UserForm = { department: "", id: "", username: "", password: "", role: "user", enabled: true, knowledgeBaseIds: [] };
 
 function formatDate(value?: string | null): string {
   if (!value) return "尚未登录";
@@ -46,6 +48,7 @@ function formatDate(value?: string | null): string {
 
 export function UserManagementView() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const isHR = currentUser?.department === "hr";
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [settings, setSettings] = useState<PublicChatSettings | null>(null);
   const [search, setSearch] = useState("");
@@ -57,18 +60,18 @@ export function UserManagementView() {
 
   const filteredUsers = useMemo(() => {
     const keyword = search.trim().toLowerCase();
-    return keyword ? users.filter((item) => `${item.username} ${item.role}`.toLowerCase().includes(keyword)) : users;
+    return keyword ? users.filter((item) => `${item.username} ${item.role} ${departments[item.department]}`.toLowerCase().includes(keyword)) : users;
   }, [search, users]);
 
   const load = async () => {
     const me = await api<AuthUser>("/api/auth/me");
-    if (me.role !== "admin") {
+    if (me.role !== "admin" && me.department !== "hr") {
       window.location.replace("/chat");
       return;
     }
     const [userRows, chatSettings] = await Promise.all([
       api<ManagedUser[]>("/api/admin/users"),
-      api<PublicChatSettings>("/api/admin/public-chat-settings")
+      me.role === "admin" ? api<PublicChatSettings>("/api/admin/public-chat-settings") : null
     ]);
     setCurrentUser(me);
     setUsers(userRows);
@@ -80,7 +83,7 @@ export function UserManagementView() {
   }, []);
 
   const openEdit = (user: ManagedUser) => {
-    setForm({ id: user.id, username: user.username, password: "", role: user.role, enabled: user.enabled, knowledgeBaseIds: user.knowledgeBaseIds });
+    setForm({ department:user.department, id: user.id, username: user.username, password: "", role: user.role, enabled: user.enabled, knowledgeBaseIds: user.knowledgeBaseIds });
   };
 
   const knowledgeBaseNames = (user: ManagedUser): string => {
@@ -100,9 +103,10 @@ export function UserManagementView() {
       const body = JSON.stringify({
         username: form.username,
         password: form.password || (form.id ? undefined : ""),
+        department:form.department,
         role: form.role,
         enabled: form.enabled,
-        knowledgeBaseIds: form.role === "user" ? form.knowledgeBaseIds : []
+        knowledgeBaseIds: isHR ? undefined : form.role === "user" ? form.knowledgeBaseIds : []
       });
       await api(form.id ? `/api/admin/users/${form.id}` : "/api/admin/users", {
         method: form.id ? "PUT" : "POST",
@@ -160,19 +164,19 @@ export function UserManagementView() {
     <>
       <section className="admin-users-main embedded">
         <header className="admin-page-header">
-          <div><p className="eyebrow">ACCESS CONTROL</p><h1>用户与访问权限</h1><p>创建员工账号，并为每位员工分配可阅读的知识库。</p></div>
+          <div><p className="eyebrow">ACCESS CONTROL</p><h1>用户与访问权限</h1><p>{isHR ? "管理员工账号、所属部门及登录状态。调岗后原知识库授权将清除。" : "创建员工账号，分配部门和知识库。调岗时请重新核对知识库授权。"}</p></div>
           <button className="button primary" onClick={() => setForm(emptyForm)}><Plus size={16} />新建用户</button>
         </header>
 
         {notice ? <div className="admin-inline-notice"><span>{notice}</span><button onClick={() => setNotice("")}><X size={14} /></button></div> : null}
 
-        <section className="admin-settings-card">
+        {currentUser?.role === "admin" && <section className="admin-settings-card">
           <div className="settings-card-title"><span><Settings2 size={18} /></span><div><h2>用户端回答模型</h2><p>员工不会看到或选择模型，系统统一使用以下限额模型。</p></div></div>
           <div className="settings-fields">
             <label><span>回答模型（建议使用限额 Key）</span><div className="select-wrap"><select value={settings?.modelProfileId || ""} onChange={(event) => setSettings((current) => current ? { ...current, modelProfileId: event.target.value } : current)}><option value="">请选择模型</option>{settings?.models.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.model}</option>)}</select><ChevronDown size={15} /></div></label>
             <button className="button secondary" onClick={saveSettings} disabled={settingsSaving || !settings?.modelProfileId}>{settingsSaving ? <Loader2 className="spin" size={15} /> : <Check size={15} />}保存模型</button>
           </div>
-        </section>
+        </section>}
 
         <section className="users-table-card">
           <div className="users-table-toolbar">
@@ -181,17 +185,17 @@ export function UserManagementView() {
           </div>
           <div className="users-table-wrap">
             <table className="users-table">
-              <thead><tr><th>用户</th><th>角色</th><th>可访问知识库</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
+              <thead><tr><th>用户</th><th>部门 / 角色</th>{!isHR && <th>可访问知识库</th>}<th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
               <tbody>
                 {filteredUsers.map((user) => (
                   <tr key={user.id}>
                     <td><div className="table-user"><span>{user.username.slice(0, 1).toUpperCase()}</span><div><strong>{user.username}</strong><small>{user.id === currentUser?.id ? "当前账号" : user.id}</small></div></div></td>
-                    <td><span className={`role-badge ${user.role}`}>{user.role === "admin" ? <ShieldCheck size={13} /> : <UserRound size={13} />}{user.role === "admin" ? "管理员" : "普通用户"}</span></td>
-                    <td><span className={user.role === "user" && !user.knowledgeBaseIds.length ? "knowledge-access-summary empty" : "knowledge-access-summary"} title={knowledgeBaseNames(user)}>{knowledgeBaseNames(user)}</span></td>
+                    <td><span className={`role-badge ${user.role}`}>{user.role === "admin" ? <ShieldCheck size={13} /> : <UserRound size={13} />}{user.role === "admin" ? "管理员" : departments[user.department]}</span></td>
+                    {!isHR && <td><span className={user.role === "user" && !user.knowledgeBaseIds.length ? "knowledge-access-summary empty" : "knowledge-access-summary"} title={knowledgeBaseNames(user)}>{knowledgeBaseNames(user)}</span></td>}
                     <td><button className={user.enabled ? "status-toggle on" : "status-toggle"} onClick={() => toggleUser(user)} disabled={user.id === currentUser?.id}><i /><span>{user.enabled ? "已启用" : "已停用"}</span></button></td>
                     <td>{formatDate(user.lastLoginAt)}</td>
                     <td>{formatDate(user.createdAt)}</td>
-                    <td><div className="table-actions"><button onClick={() => openEdit(user)} title="编辑"><Pencil size={15} /></button><button className="danger" onClick={() => removeUser(user)} disabled={user.id === currentUser?.id} title="删除"><Trash2 size={15} /></button></div></td>
+                    <td><div className="table-actions"><button disabled={isHR && currentUser?.id === user.id} onClick={() => openEdit(user)} title="编辑"><Pencil size={15} /></button><button className="danger" onClick={() => removeUser(user)} disabled={user.id === currentUser?.id} title="删除"><Trash2 size={15} /></button></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -206,10 +210,15 @@ export function UserManagementView() {
         <div className="modal-backdrop" onMouseDown={() => setForm(null)}>
           <form className="user-modal" onSubmit={saveUser} onMouseDown={(event) => event.stopPropagation()}>
             <header><div><span><KeyRound size={18} /></span><div><h2>{form.id ? "编辑用户" : "创建用户"}</h2><p>{form.id ? "修改账号信息，密码留空表示不重置。" : "创建后即可使用该账号登录知识问答端。"}</p></div></div><button type="button" onClick={() => setForm(null)}><X size={17} /></button></header>
-            <label><span>用户名</span><input value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="至少 3 个字符" autoComplete="off" autoFocus /></label>
+            <label><span>用户名</span><input value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="2–40 个字符" autoComplete="off" autoFocus /></label>
             <label><span>{form.id ? "重置密码（可选）" : "初始密码"}</span><input value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} type="password" placeholder="至少 8 个字符" autoComplete="new-password" /></label>
-            <label><span>账号角色</span><div className="role-options"><button type="button" className={form.role === "user" ? "active" : ""} onClick={() => setForm({ ...form, role: "user" })}><UserRound size={16} /><span><strong>普通用户</strong><small>仅使用 RAG 问答</small></span></button><button type="button" className={form.role === "admin" ? "active" : ""} onClick={() => setForm({ ...form, role: "admin" })}><ShieldCheck size={16} /><span><strong>管理员</strong><small>可访问完整后台</small></span></button></div></label>
-            {form.role === "user" ? (
+            {form.role === "user" && <label><span>所属部门</span>
+              <select required value={form.department} onChange={event => setForm({...form,department:event.target.value,knowledgeBaseIds:[]})}>
+                <option value="" disabled>请选择部门</option>
+                {Object.entries(departments).filter(([id])=>id).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>}
+            {form.role === "user" && !isHR ? (
               <fieldset className="knowledge-access-field">
                 <legend>可阅读知识库</legend>
                 <p>员工登录后自动检索已授权知识库，不会看到选择入口。</p>

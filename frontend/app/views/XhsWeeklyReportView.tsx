@@ -49,6 +49,7 @@ export function XhsWeeklyReportView({
   setBusy,
   setNotice,
   refreshAll,
+  canConfigure = true,
   readOnly = false
 }: {
   runs: WorkflowRun[];
@@ -57,6 +58,7 @@ export function XhsWeeklyReportView({
   setBusy: (value: string) => void;
   setNotice: (value: string) => void;
   refreshAll: () => Promise<void>;
+  canConfigure?: boolean;
   readOnly?: boolean;
 }) {
   const [keyword, setKeyword] = useState("");
@@ -185,7 +187,7 @@ export function XhsWeeklyReportView({
         </div>
       </section> : null}
 
-      {!readOnly ? <details className="panel advanced-panel">
+      {!readOnly && canConfigure ? <details className="panel advanced-panel">
         <summary className="panel-head advanced-summary">
           <h2>高级设置：提示词配置</h2>
           <span>保存后对周报和单条链接分析生效</span>

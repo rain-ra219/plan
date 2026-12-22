@@ -24,7 +24,7 @@ import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
 
-type AuthUser = { id: string; username: string; role: "admin" | "user"; avatar?: string };
+type AuthUser = { department?: string; id: string; username: string; role: "admin" | "user"; avatar?: string };
 type ChatSession = {
   id: string;
   title: string;
@@ -268,7 +268,8 @@ export default function PublicChatPage() {
             </span>
           </div>
           <div className="public-top-actions">
-            <a href="/trade-inbox">AI 智能客服</a>
+            {(user?.role === "admin" || user?.department === "commerce") && <a href="/trade-inbox">AI 智能客服</a>}
+            {user?.department && <a href="/admin">部门工作台</a>}
             {user?.role === "admin" ? <a href="/admin">管理后台<ExternalLink size={14} /></a> : null}
           </div>
         </header>

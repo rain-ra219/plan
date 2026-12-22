@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from ..database import get_conn, task_queue_dict
 from ..task_queue import list_task_queue
@@ -17,9 +17,14 @@ def get_task_queue(limit: int = 100) -> list[dict[str, Any]]:
 
 
 @router.get("/api/task-queue/{task_id}")
-def get_queue_task(task_id: str) -> dict[str, Any]:
+def get_queue_task(task_id: str, request: Request) -> dict[str, Any]:
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM task_queue WHERE id=?", (task_id,)).fetchone()
+        if row and request.state.user_role != "admin" and (row["source"] != "admin" or row["workflow_id"] not in {
+            "lead-import-to-feishu", "product-main-image", "product-main-detail", "xhs-weekly-report",
+            "commerce-inventory-sync", "commerce-price-capture",
+        }):
+            raise HTTPException(403, "无权查看此任务")
         if not row:
             raise HTTPException(status_code=404, detail="任务不存在")
         result = task_queue_dict(row)

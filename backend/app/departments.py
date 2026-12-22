@@ -12,7 +12,10 @@ COLUMN = "TEXT NOT NULL DEFAULT '' CHECK (department IN ('','commerce','finance'
 
 
 def ensure_department(conn):
-    if not any(r[1] == "department" for r in conn.execute("PRAGMA table_info(users)")):
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+    if "tool_usage_json" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN tool_usage_json TEXT NOT NULL DEFAULT '{}'")
+    if "department" not in columns:
         conn.execute("ALTER TABLE users ADD COLUMN department " + COLUMN)
 
 

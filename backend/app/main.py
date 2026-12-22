@@ -16,6 +16,7 @@ from .departments import allowed, router as department_router
 from .auth import COOKIE_NAME, BOOTSTRAP_ADMIN_ID, ROLE_ADMIN, ROLE_USER, authentication_ready, get_session_user
 from .routers.chat import router as chat_router
 from .routers.auth import router as auth_router
+from .routers.account import router as account_router
 from .routers.dashboard import router as dashboard_router
 from .routers.data import router as data_router
 from .routers.feishu import router as feishu_router
@@ -132,6 +133,7 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
 
 
 app.include_router(auth_router)
+app.include_router(account_router)
 app.include_router(department_router)
 app.include_router(knowledge_router)
 app.include_router(chat_router)

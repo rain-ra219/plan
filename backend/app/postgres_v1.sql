@@ -159,6 +159,7 @@ CREATE TABLE chat_request_usage (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, cre
 CREATE TABLE users (
             id TEXT PRIMARY KEY,
             username CITEXT NOT NULL UNIQUE,
+            tool_usage_json TEXT NOT NULL DEFAULT '{}',
             department TEXT NOT NULL DEFAULT '' CHECK (department IN ('','commerce','finance','hr')),
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL CHECK(role IN ('admin', 'user')),

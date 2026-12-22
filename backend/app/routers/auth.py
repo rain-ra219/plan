@@ -63,7 +63,8 @@ def login(payload: LoginPayload, request: Request) -> JSONResponse:
 
     next_path = safe_next_path(payload.next)
     if identity["role"] != ROLE_ADMIN and identity.get("department"):
-        next_path = "/admin" if next_path != "/trade-inbox" or identity["department"] != "commerce" else next_path
+        if next_path != "/admin?view=account":
+            next_path = "/admin" if next_path != "/trade-inbox" or identity["department"] != "commerce" else next_path
     elif identity["role"] != ROLE_ADMIN and next_path.startswith("/admin"):
         next_path = "/chat"
     response = JSONResponse({"ok": True, "next": next_path, "user": identity})

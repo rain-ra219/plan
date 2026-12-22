@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CircleUserRound,
   Calculator,
   Activity,
   ArrowRight,
@@ -46,11 +47,12 @@ import { McpView } from "../views/McpView";
 import { ModulesView } from "../views/ModulesView";
 import { RunsView, WorkflowCatalogView } from "../views/RunsView";
 import { UploadView } from "../views/UploadView";
+import { AccountView } from "../views/AccountView";
 import { UserManagementView } from "../views/UserManagementView";
 import { XhsWeeklyReportView } from "../views/XhsWeeklyReportView";
 import { api } from "../lib/api";
 
-type ViewId = "finance" | "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
+type ViewId = "account" | "finance" | "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 type Module = {
   id: string;
@@ -390,7 +392,7 @@ type ProductTask = {
 };
 
 type NavigationItem = { id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> };
-type NavigationGroupId = "finance" | "overview" | "automation" | "rag" | "system" | "business" | "users";
+type NavigationGroupId = "account" | "finance" | "overview" | "automation" | "rag" | "system" | "business" | "users";
 type NavigationGroup = {
   id: NavigationGroupId;
   label: string;
@@ -468,6 +470,10 @@ const navigationGroups: NavigationGroup[] = [
     label: "用户管理",
     icon: Users,
     items: [{ id: "users", label: "用户管理", icon: Users }]
+  },
+  {
+    id: "account", label: "账号信息", icon: CircleUserRound,
+    items: [{id:"account",label:"账号信息",icon:CircleUserRound}]
   }
 ];
 
@@ -485,7 +491,7 @@ function initialView(): ViewId {
 function groupsFor(user: AuthUser) {
   if (user.role === "admin") return navigationGroups;
   const id = { commerce:"business", finance:"finance", hr:"users", "":"" }[user.department];
-  return navigationGroups.filter(group => group.id === id);
+  return navigationGroups.filter(group => group.id === id || group.id === "account");
 }
 
 export default function ConsolePage() {
@@ -509,6 +515,7 @@ export default function ConsolePage() {
     setView(next);
   };
   const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(null);
+  const recorded = useRef("");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
@@ -598,7 +605,15 @@ export default function ConsolePage() {
   }, []);
 
   useEffect(() => {
-    if (authUser) { setNotice(""); void refreshAll(view); }
+    if (!authUser) return;
+    setNotice("");
+    void refreshAll(view);
+    const token = authUser.id + ":" + view;
+    if (recorded.current === token) return;
+    recorded.current = token;
+    if (view !== "dashboard" && view !== "account") {
+      void api("/api/auth/account/open/" + view, { method:"POST" }).catch(() => undefined);
+    }
   }, [view, authUser?.id]);
 
   const currentTitle = navigation.find((item) => item.id === view)?.label ?? "仪表盘";
@@ -706,7 +721,7 @@ export default function ConsolePage() {
         <header className="topbar">
           <h1>{currentTitle}</h1>
           <div className="topbar-actions">
-            {view !== "users" && view !== "finance" ? (
+            {view !== "users" && view !== "finance" && view !== "account" ? (
               <button className="button secondary" onClick={() => refreshAll()} disabled={loading}>
                 {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                 刷新
@@ -733,6 +748,14 @@ export default function ConsolePage() {
           ) : null}
 
           <div className="view-stage" key={view}>
+            {view === "account" && <AccountView open={key => {
+              if (key === "assistant") { window.location.assign("/chat"); return; }
+              const group = groupsFor(authUser).find(g => g.items.some(item => item.id === key));
+              if (group) {
+                setExpandedGroup(group.items.length > 1 ? group.id : null);
+                changeView(key as ViewId);
+              }
+            }}/>}
             {view === "finance" && <iframe title="财务工作台" src="/api/finance/workspace"
               sandbox="allow-scripts allow-downloads" style={{width:"100%",height:"calc(100dvh - 115px)",minHeight:510,border:0}}/>}
             {view === "migration" && <MigrationView refreshVersion={commerceRefreshVersion} />}

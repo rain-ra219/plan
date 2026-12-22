@@ -30,7 +30,7 @@ export default function LoginPage() {
       .then((user) => {
         const next = requestedNext();
         window.location.replace(next === "/trade-inbox" && (user.role === "admin" || user.department === "commerce")
-          ? next : user.department ? "/admin" : user.role === "admin" && next.startsWith("/admin") ? next : "/chat");
+          ? next : user.department ? (next === "/admin?view=account" ? next : "/admin") : user.role === "admin" && next.startsWith("/admin") ? next : "/chat");
       })
       .catch(() => setChecking(false));
   }, []);

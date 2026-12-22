@@ -245,6 +245,7 @@ export default function PublicChatPage() {
           {accountOpen ? (
             <div className="account-popover">
               {user?.role === "admin" ? <a href="/admin"><ExternalLink size={15} />管理后台</a> : null}
+              {(user?.department || user?.role === "admin") && <a href="/admin?view=account"><UserRound size={15}/>账号信息</a>}
               <button onClick={logout}><LogOut size={15} />退出登录</button>
             </div>
           ) : null}

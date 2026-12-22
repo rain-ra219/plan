@@ -1,0 +1,49 @@
+.account {display:grid;gap:18px;color:#172e48;max-width:1240px;margin:0 auto;font-size:14px;line-height:1.55}
+.account * {box-sizing:border-box}
+.card,.profile {border:1px solid #dae3ec;border-radius:16px;background:#fff;padding:clamp(16px,2.1vw,26px);min-width:0}
+.profile,.identity,.heading,.refresh,.tool button {display:flex;align-items:center;gap:12px}
+.profile,.heading {justify-content:space-between;flex-wrap:wrap}
+.profile {background:linear-gradient(110deg,#f1f7ff,#fff 72%);gap:20px}
+.identity {min-width:180px}
+.identity h2,.card h3 {margin:0;font-weight:650;letter-spacing:.01em}
+.identity h2 {font-size:22px;overflow-wrap:anywhere}
+.card h3 {font-size:17px}
+.profile small,.tool small {display:block}
+.account small,.identity div span,.card p,.numbers dt,.labels {color:#586d83;font-size:13px}
+.profile strong {display:block;margin-top:5px}
+.avatar {display:grid;place-items:center;height:52px;width:52px;flex:none;background:#e0edff;color:#235fbd;border-radius:16px}
+.refresh,.tool button {border:1px solid #cfdef0;background:white;padding:8px 12px;border-radius:9px;color:#235fbd;cursor:pointer;font:inherit;gap:5px;white-space:nowrap}
+.refresh:hover,.tool button:hover {background:#eef5ff}
+.usage {display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.numbers {display:grid;grid-template-columns:1fr 1fr;gap:14px 26px;margin:18px 0}
+.numbers dd {font-size:25px;font-weight:650;margin:0;font-variant-numeric:tabular-nums}
+.bars {display:flex;justify-content:space-around;gap:5px;margin:18px 0}
+.bars>div {display:grid;text-align:center;gap:6px;justify-items:center}
+.track {position:relative;height:90px;width:clamp(12px,2.2vw,28px);background:#f0f4fa;border-radius:5px;overflow:hidden}
+.track i {position:absolute;inset:auto 0 0;background:#5388e5;border-radius:5px 5px 0 0}
+.bars>div:last-child i {background:#0f8779}
+.heading h3 span {display:inline-block;margin-left:5px;padding:1px 8px;color:#315f9f;background:#ecf3fd;font-size:13px;border-radius:10px}
+.card p {margin:6px 0 18px}
+.labels,.tool {display:grid;grid-template-columns:minmax(175px,2fr) minmax(80px,1fr) .8fr minmax(140px,1.2fr) 68px;gap:12px;align-items:center;padding:14px 10px}
+.labels {background:#f5f8fc;border-radius:8px;padding-block:9px}
+.tool {border-bottom:1px solid #eaf0f6}
+.tool:last-child {border:0;padding-bottom:0}
+.tool button {font-size:13px;padding:6px 10px;justify-content:center}
+.good,.pending,.off {width:max-content;border-radius:8px;font-size:12px;font-weight:600;padding:4px 9px}
+.good {color:#046859;background:#e3f6ef}
+.pending {color:#8a530a;background:#fff2d8}
+.off {color:#53667d;background:#edf1f6}
+.num {font-variant-numeric:tabular-nums}
+.num em {display:none}
+@media(max-width:980px) {
+.usage {grid-template-columns:1fr}
+.labels {display:none}
+.tool {grid-template-columns:1fr auto;gap:8px;padding:14px 0}
+.num {font-size:12px;color:#586d83}
+.num em {display:inline;font-style:normal}
+.tool .last {grid-column:1;grid-row:3;font-size:12px}
+.tool button {grid-column:2;grid-row:2/4}
+.bars small {font-size:11px}
+.profile {gap:14px}
+.identity {width:100%}
+}

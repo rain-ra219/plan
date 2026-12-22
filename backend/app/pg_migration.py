@@ -28,6 +28,8 @@ def copy_all(source, target):
         meta = target.execute("""SELECT column_name,is_identity FROM information_schema.columns
             WHERE table_schema='plan_business' AND table_name=%s""", (table,)).fetchall()
         optional = {"department"} if table == "users" and "department" not in columns else set()
+        if table == "users" and "tool_usage_json" not in columns:
+            optional.add("tool_usage_json")
         if set(columns) != {r[0] for r in meta} - {"_plan_order"} - optional:
             raise ValueError(f"Column mismatch: {table}")
         names = identifiers(columns)

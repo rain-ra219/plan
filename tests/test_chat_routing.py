@@ -171,3 +171,18 @@ def test_invalid_parameters_are_rejected_before_transport(routing_env, monkeypat
         result = service.ask_knowledge_base(conn, kb, "查询发票", user_id="user_admin")
     assert result["assistant_message"]["sources"][0]["status"] == "failed"
     assert "业务工具查询失败" in result["assistant_message"]["content"]
+
+
+def test_department_center_preserves_both_mcp_switches(routing_env):
+    from app.routers.agents import overview
+    db, _ = routing_env
+    def enabled():
+        return next(r["enabled"] for r in overview()["mcp"] if r["server"] == "erp" and r["name"] == "invoice")
+    assert enabled()
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mcp_tool_mappings SET enabled=0 WHERE server_id='erp'")
+    assert not enabled()
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mcp_tool_mappings SET enabled=1 WHERE server_id='erp'")
+        conn.execute("UPDATE mcp_servers SET enabled=0 WHERE id='erp'")
+    assert not enabled()

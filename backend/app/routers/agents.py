@@ -137,11 +137,16 @@ def overview():
             )
         mcp = [
             dict(
-                server=r[0],
-                name=r[1],
-                enabled=bool(r[2] and r[3] and r[4] and r[5] == "healthy"),
+                server=r["server_id"],
+                name=r["tool_name"],
+                enabled=bool(
+                    r["mapping_enabled"]
+                    and r["chat_enabled"]
+                    and r["server_enabled"]
+                    and r["status"] == "healthy"
+                ),
             )
-            for r in conn.execute("""SELECT m.server_id,m.tool_name,m.enabled,m.chat_enabled,s.enabled,s.status
+            for r in conn.execute("""SELECT m.server_id,m.tool_name,m.enabled AS mapping_enabled,m.chat_enabled,s.enabled AS server_enabled,s.status
              FROM mcp_tool_mappings m JOIN mcp_servers s ON s.id=m.server_id WHERE m.read_only=1""")
         ]
         return dict(

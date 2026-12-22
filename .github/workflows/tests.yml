@@ -8,6 +8,22 @@ jobs:
   backend-tests:
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: plan
+          POSTGRES_DB: plan
+          POSTGRES_PASSWORD: ci-postgres-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U plan -d plan"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
       qdrant:
         image: qdrant/qdrant:v1.15.5
         ports:
@@ -31,6 +47,19 @@ jobs:
         env:
           RUN_QDRANT_TEST: "1"
           QDRANT_TEST_URL: http://127.0.0.1:6333
+
+      - name: Verify shared admission and rollback
+        run: python scripts/check_shared_admission.py
+        env:
+          PYTHONPATH: backend
+          PLAN_TEST_ISOLATED: "yes"
+          PLAN_CHAT_STORE: shared
+          PLAN_DATA_DIR: /tmp/check-admission
+          PLAN_STORAGE_DIR: /tmp/check-storage
+          PLAN_PG_HOST: 127.0.0.1
+          PLAN_PG_PASSWORD: ci-postgres-only
+          PLAN_REDIS_HOST: 127.0.0.1
+          PLAN_REDIS_PASSWORD: ""
 
       - name: Validate evaluation harness
         run: python scripts/evaluate_rag.py --split test

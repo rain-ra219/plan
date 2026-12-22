@@ -97,7 +97,7 @@ export function SupportView({ initialFilter = "all" }: { initialFilter?: "all" |
   const queue = data?.status_filter === filter && data.offset === offset ? data : null;
   const sessions = queue?.sessions || [];
   return <div className="support-workbench">
-    <div className="support-title"><div><h2><Headphones size={24} /> 智能客服</h2><p>AI 解答日常咨询，人工接续复杂问题</p></div><span className="support-tag">虚拟店铺 · 演示环境</span></div>
+    <div className="support-title"><div><h2><Headphones size={24} /> 模拟店铺接待</h2><p>AI 解答日常咨询，人工接续复杂问题</p></div><a className="secondary-button" href="/trade-inbox">打开 AI 智能客服</a></div>
     <div className="support-banner"><strong>{data?.shop || "青禾生活 · 虚拟演示店"}</strong><span>店铺、商品和规则均为虚构。本页模拟收发消息，未连接淘宝、天猫或小红书；“呼叫人工”会加入本页待接待队列，不拨打电话。</span></div>
     {error && <div className="support-error" role="alert">{error}<button onClick={() => setError("")}>关闭</button></div>}
     {data && !data.model_ready && <div className="support-error">文本模型尚未配置，咨询将转人工。请在配置中心设置文本模型后新建会话。</div>}

@@ -268,6 +268,7 @@ export default function PublicChatPage() {
             </span>
           </div>
           <div className="public-top-actions">
+            <a href="/trade-inbox">AI 智能客服</a>
             {user?.role === "admin" ? <a href="/admin">管理后台<ExternalLink size={14} /></a> : null}
           </div>
         </header>

@@ -32,6 +32,7 @@ import { DataView } from "../views/DataView";
 import { ChatView } from "../views/ChatView";
 import { ConfigView } from "../views/ConfigView";
 import { SupportView } from "../views/SupportView";
+import TradeInbox from "../trade-inbox/TradeInbox";
 import { AcquisitionView } from "../views/AcquisitionView";
 import { PersonalShopView } from "../views/PersonalShopView";
 import { CommerceView } from "../views/CommerceView";
@@ -48,7 +49,7 @@ import { UserManagementView } from "../views/UserManagementView";
 import { XhsWeeklyReportView } from "../views/XhsWeeklyReportView";
 import { api } from "../lib/api";
 
-type ViewId = "migration" | "acquisition" | "personalShop" | "support" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
+type ViewId = "migration" | "acquisition" | "personalShop" | "support" | "tradeInbox" | "dashboard" | "commerce" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "chat" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 type Module = {
   id: string;
@@ -416,7 +417,8 @@ const navigationGroups: NavigationGroup[] = [
     icon: ShoppingBag,
     items: [
       { id: "migration", label: "一键搬家", icon: ArrowRightLeft },
-      { id: "support", label: "智能客服", icon: MessageSquare },
+      { id: "tradeInbox", label: "AI 智能客服", icon: MessageSquare },
+      { id: "support", label: "模拟店铺接待", icon: MessageSquare },
       { id: "commerce", label: "电商运营", icon: ShoppingBag },
       { id: "xhsReport", label: "小红书洞察", icon: Search },
       { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
@@ -707,6 +709,7 @@ export default function ConsolePage() {
             {view === "personalShop" && <PersonalShopView onDirtyChange={setPersonalShopDirty} refreshVersion={commerceRefreshVersion} />}
             {view === "acquisition" && <AcquisitionView onDirtyChange={setAcquisitionDirty} refreshVersion={commerceRefreshVersion} />}
             {view === "support" && <SupportView initialFilter={supportFilter} />}
+            {view === "tradeInbox" && <TradeInbox embedded />}
             {view === "dashboard" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target, waitingOnly) => {
               changeView(target, waitingOnly);
               setExpandedGroup(navigationGroups.find(group => group.items.some(item => item.id === target))?.id ?? null);

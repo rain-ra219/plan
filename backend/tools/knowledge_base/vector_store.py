@@ -43,8 +43,8 @@ def upsert_chunks(
     if len(chunks) != len(vectors):
         raise VectorStoreError("文本片段与向量数量不一致")
     points = []
+    version = int(document.get("index_version", 0))
     for chunk, vector in zip(chunks, vectors):
-        version = int(document.get("index_version", 0))
         point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document['id']}:v{version}:{chunk['index']}"))
         points.append(
             {
@@ -61,13 +61,11 @@ def upsert_chunks(
                 },
             }
         )
-    for start in range(0, len(points), 64):
-        request_json(
-            base_url,
-            "PUT",
-            f"/collections/{collection}/points?wait=true",
-            {"points": points[start : start + 64]},
-        )
+        if len(points) == 64:
+            request_json(base_url, "PUT", f"/collections/{collection}/points?wait=true", {"points": points})
+            points = []
+    if points:
+        request_json(base_url, "PUT", f"/collections/{collection}/points?wait=true", {"points": points})
 
 
 def search_chunks(
@@ -122,7 +120,7 @@ def list_document_chunks(
         payload: dict[str, Any] = {
             "filter": document_version_filter(document_id, version),
             "limit": 256,
-            "with_payload": True,
+            "with_payload": ["chunk_index", "page", "text"],
             "with_vector": False,
         }
         if offset is not None:

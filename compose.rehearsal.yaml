@@ -1,0 +1,29 @@
+name: plan-rehearsal
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: plan_lab
+      POSTGRES_PASSWORD: ${PLAN_LAB_PASSWORD:?Set a separate rehearsal password}
+    volumes:
+      - lab_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "plan_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+networks:
+  default:
+    internal: true
+volumes:
+  lab_db: {}

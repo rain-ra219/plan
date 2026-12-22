@@ -1,4 +1,5 @@
 FROM node:22-alpine AS base
+ENV NEXT_TELEMETRY_DISABLED=1
 
 FROM base AS deps
 
@@ -16,7 +17,7 @@ ENV https_proxy=$HTTPS_PROXY
 ENV no_proxy=$NO_PROXY
 
 COPY frontend/package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+RUN npm ci --no-audit --no-fund
 
 FROM base AS builder
 
@@ -53,6 +54,8 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 
+RUN mkdir -p .next/cache && chown node:node .next/cache
+USER node
 EXPOSE 3000
 
 CMD ["node", "server.js"]

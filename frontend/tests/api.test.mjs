@@ -40,3 +40,26 @@ test("existing callers still wait for their job result", async () => {
     assert.deepEqual(paths, ["/api/workflow", "/api/task-queue/q2"]);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimer; }
 });
+
+
+test("polls back off, disable cache, and stop after cancellation", async () => {
+  const original = globalThis.fetch, timer = globalThis.setTimeout;
+  const delays = [];
+  const controller = new AbortController();
+  let calls = 0;
+  globalThis.setTimeout = (fn, ms) => {
+    delays.push(ms);
+    queueMicrotask(() => delays.length === 4 ? controller.abort() : fn());
+    return 0;
+  };
+  globalThis.fetch = async (_, options) => {
+    assert.equal(options.cache, "no-store");
+    calls++;
+    return new Response(JSON.stringify({ job_id:"a", poll_url:"/api/task-queue/a", status:"pending" }), {status:202});
+  };
+  try {
+    await assert.rejects(api("/api/workflow", {signal:controller.signal}), {name:"AbortError"});
+    assert.deepEqual(delays,[1000,1500,2000,2500]);
+    assert.equal(calls,4);
+  } finally { globalThis.fetch = original; globalThis.setTimeout = timer; }
+});

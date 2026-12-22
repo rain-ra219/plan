@@ -6,6 +6,17 @@ import uuid
 from contextlib import contextmanager
 
 
+class StorageUnavailable(RuntimeError):
+    pass
+
+
+def shared_enabled():
+    mode = os.getenv("PLAN_CHAT_STORE", "local")
+    if mode not in {"local", "shared"}:
+        raise RuntimeError("Invalid PLAN_CHAT_STORE")
+    return mode == "shared"
+
+
 class ChatLimitError(ValueError):
     pass
 
@@ -13,6 +24,11 @@ class ChatLimitError(ValueError):
 @contextmanager
 def chat_slot(conn, user_id: str):
     """SQLite admission applies across API processes. Crash leases expire."""
+    if shared_enabled():
+        from .shared_admission import shared_slot
+        with shared_slot(conn, user_id):
+            yield
+        return
     now = time.time()
     token = uuid.uuid4().hex
     if not conn.in_transaction:

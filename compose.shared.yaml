@@ -1,0 +1,66 @@
+services:
+  backend:
+    environment:
+      PLAN_CHAT_STORE: shared
+      PLAN_PG_HOST: admission-db
+      PLAN_REDIS_HOST: admission-cache
+      PLAN_PG_PASSWORD: ${PLAN_PG_PASSWORD:?missing database password}
+      PLAN_REDIS_PASSWORD: ${PLAN_REDIS_PASSWORD:?missing cache password}
+    networks:
+      default: {}
+      admission: {}
+    depends_on:
+      admission-db:
+        condition: service_healthy
+      admission-cache:
+        condition: service_healthy
+
+  admission-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 384m
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_DB: plan
+      POSTGRES_USER: plan
+      POSTGRES_PASSWORD: ${PLAN_PG_PASSWORD:?missing database password}
+    volumes:
+      - admission_data:/var/lib/postgresql/data
+    networks: [admission]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "plan", "-d", "plan"]
+      interval: 5s
+      timeout: 4s
+      retries: 36
+      start_period: 180s
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "2"}
+
+  admission-cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      REDISCLI_AUTH: ${PLAN_REDIS_PASSWORD:?missing cache password}
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        printf 'requirepass "%s"\n' "$$REDISCLI_AUTH" > /tmp/plan.conf
+        exec redis-server /tmp/plan.conf --maxmemory 64mb --maxmemory-policy noeviction --save ""
+    user: redis
+    networks: [admission]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    logging: *logs
+
+networks:
+  admission:
+    internal: true
+volumes:
+  admission_data: {}

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import ROLE_USER
-from ..chat_limits import ChatLimitError
+from ..chat_limits import ChatLimitError, StorageUnavailable
 from ..database import get_conn
 from .users import public_chat_settings_dict, resolve_public_chat_settings, user_knowledge_base_ids
 from tools.rag_chat.service import (
@@ -167,6 +167,8 @@ def post_chat_message(payload: ChatRequest, request: Request) -> dict[str, Any]:
             )
     except HTTPException:
         raise
+    except StorageUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ChatLimitError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except PermissionError as exc:

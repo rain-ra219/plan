@@ -3,12 +3,13 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
+
+from .sqlite_runtime import sqlite_session
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -36,24 +37,9 @@ def from_json(value: str | None, fallback: Any = None) -> Any:
         return fallback
 
 
-@contextmanager
-def get_conn() -> Iterator[sqlite3.Connection]:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+def get_conn() -> AbstractContextManager[sqlite3.Connection]:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=30)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA synchronous = NORMAL")
-    conn.execute("PRAGMA busy_timeout = 30000")
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    return sqlite_session(DB_PATH)
 
 
 def init_db() -> None:
@@ -445,6 +431,8 @@ def init_db() -> None:
         ensure_commerce_schema(conn)
         from tools.customer_service.service import ensure_schema as ensure_support_schema
         ensure_support_schema(conn)
+        from tools.customer_service.sales_assistant import ensure_schema as ensure_sales_demo_schema
+        ensure_sales_demo_schema(conn)
         from tools.personal_shop.schema import ensure_schema as ensure_personal_shop_schema
         ensure_personal_shop_schema(conn)
         from tools.personal_shop.media import ensure_schema as ensure_personal_shop_media_schema
@@ -459,10 +447,18 @@ def migrate_db(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS chat_request_slots (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS chat_request_usage (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at REAL NOT NULL)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_usage_user_time ON chat_request_usage(user_id, created_at)")
+    # Expiry sweeps have no user/scope predicate, so compound indexes cannot serve them.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_login_expiry ON login_attempts(created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_usage_expiry ON chat_request_usage(created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_slot_expiry ON chat_request_slots(expires_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_slot_owner ON chat_request_slots(user_id)")
     ensure_columns(conn, "task_queue", {
         "lease_owner": "TEXT",
         "lease_expires_at": "TEXT",
     })
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_queue_running_lease ON task_queue(lease_expires_at) WHERE status='running'")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_runs_started ON workflow_runs(started_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_logs_started ON task_logs(started_at)")
     ensure_columns(
         conn,
         "leads",

@@ -1,6 +1,8 @@
 # Plan AI · 企业知识问答与业务查询助手（RAG + MCP）
 
-面向员工查询制度、客户和订单的 AI 应用。知识库提供可引用的资料，MCP 只读工具提供业务数据，后端负责授权、输入校验、状态与故障处理。FastAPI + Next.js + SQLite + Qdrant。
+[统一需求基线 V1.0](docs/plan-baseline.md) · [技术栈与迁移说明](docs/stack-transition.md)
+
+面向员工查询制度、客户和订单的 AI 应用。知识库提供可引用的资料，MCP 只读工具提供业务数据，后端负责授权、输入校验、状态与故障处理。FastAPI + Next.js + SQLite + Qdrant。共享部署增加 PostgreSQL 问答额度与 Redis 并发控制，使用方式见技术栈说明。
 
 核心演示问题：**“查询张三最近订单，并结合售后制度判断是否仍在退货期内。”** ERP 和离线回放使用明确标记的合成数据，未宣称真实企业业务收益。
 

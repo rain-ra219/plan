@@ -29,7 +29,7 @@ export default function LoginPage() {
     api<AuthUser>("/api/auth/me")
       .then((user) => {
         const next = requestedNext();
-        window.location.replace(user.role === "admin" && next.startsWith("/admin") ? next : "/chat");
+        window.location.replace(next === "/trade-inbox" || (user.role === "admin" && next.startsWith("/admin")) ? next : "/chat");
       })
       .catch(() => setChecking(false));
   }, []);

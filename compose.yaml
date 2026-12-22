@@ -64,6 +64,9 @@ services:
       TAOBAO_APP_KEY: ${TAOBAO_APP_KEY:-}
       TAOBAO_APP_SECRET: ${TAOBAO_APP_SECRET:-}
       TAOBAO_SHOP_SESSION: ${TAOBAO_SHOP_SESSION:-}
+      ALIBABA_IM_APP_KEY: ${ALIBABA_IM_APP_KEY:-}
+      ALIBABA_IM_APP_SECRET: ${ALIBABA_IM_APP_SECRET:-}
+      ALIBABA_IM_BINDINGS: ${ALIBABA_IM_BINDINGS:-}
     volumes:
       - backend_data:/app/data
       - backend_storage:/app/storage
@@ -87,6 +90,12 @@ services:
 
   frontend:
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 6s
+      start_period: 15s
+      retries: 3
     build:
       context: .
       dockerfile: frontend/Dockerfile

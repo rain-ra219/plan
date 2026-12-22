@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .database import get_conn, init_db
+from .chat_limits import shared_enabled
 from .auth import COOKIE_NAME, BOOTSTRAP_ADMIN_ID, ROLE_ADMIN, ROLE_USER, authentication_ready, get_session_user
 from .routers.chat import router as chat_router
 from .routers.auth import router as auth_router
@@ -28,6 +29,7 @@ from .routers.commerce import router as commerce_router
 from .routers.commerce_operations import router as commerce_operations_router
 from .routers.migration import router as migration_router
 from .routers.customer_service import router as customer_service_router
+from .routers.trade_inbox import router as trade_inbox_router
 from .routers.personal_shop import router as personal_shop_router
 from .routers.personal_shop_assets import router as personal_shop_assets_router
 from .routers.acquisition import router as acquisition_router
@@ -66,6 +68,10 @@ def request_admin_token(request: Request) -> str:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
+    if shared_enabled():
+        from .shared_admission import initialize
+        with get_conn() as conn:
+            initialize(conn)
     start_registered_tool_runtimes()
     start_manual_workers()
     yield
@@ -117,7 +123,10 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         if request.state.user_role == ROLE_USER and not request.url.path.startswith(("/api/auth/", "/api/chat/")):
             return JSONResponse({"detail": "普通用户无权访问管理接口"}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    if protected_api:
+        response.headers.setdefault("Cache-Control", "private, no-store")
+    return response
 
 
 app.include_router(auth_router)
@@ -132,6 +141,7 @@ app.include_router(product_router)
 app.include_router(commerce_router)
 app.include_router(commerce_operations_router)
 app.include_router(customer_service_router)
+app.include_router(trade_inbox_router)
 app.include_router(migration_router)
 app.include_router(personal_shop_router)
 app.include_router(personal_shop_assets_router)
@@ -147,4 +157,14 @@ app.include_router(users_router)
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
+    try:
+        with get_conn() as conn:
+            conn.execute("SELECT 1 FROM users LIMIT 1")
+        if shared_enabled():
+            from .shared_admission import ready
+            if not ready():
+                raise RuntimeError()
+    except Exception:
+        from fastapi import HTTPException
+        raise HTTPException(503, "Service not ready") from None
     return {"status": "ok"}

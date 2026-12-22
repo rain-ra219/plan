@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter
@@ -23,9 +24,9 @@ def dashboard() -> dict[str, Any]:
                 COUNT(duration_ms) AS timed_runs,
                 AVG(duration_ms) AS avg_duration
             FROM workflow_runs
-            WHERE started_at LIKE ?
+            WHERE started_at >= ? AND started_at < ?
             """,
-            (f"{today}%",),
+            (today, (date.fromisoformat(today) + timedelta(days=1)).isoformat()),
         ).fetchone()
         abnormal_modules = conn.execute(
             """

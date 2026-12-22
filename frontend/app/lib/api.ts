@@ -24,8 +24,24 @@ export function apiErrorMessage(body: unknown, status: number): string {
   return `请求失败（HTTP ${status}）`;
 }
 
+function waitForPoll(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    function cancel() {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
+
 export async function api<T>(path: string, init?: RequestInit, options: { waitForJob?: boolean } = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    cache: "no-store",
     ...init,
     credentials: "include",
     headers: apiHeaders(init)
@@ -42,10 +58,12 @@ export async function api<T>(path: string, init?: RequestInit, options: { waitFo
   const data = await res.json();
   if (options.waitForJob !== false && res.status === 202 && typeof data.job_id === "string" && data.poll_url === `/api/task-queue/${data.job_id}`) {
     const deadline = Date.now() + 30 * 60 * 1000;
+    let delay = 1000;
     while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await waitForPoll(delay, init?.signal);
+      delay = Math.min(5000, delay + 500);
       if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const job = await api<{ status: string; output: T; error_message?: string }>(data.poll_url, { signal: init?.signal });
+      const job = await api<{ status: string; output: T; error_message?: string }>(data.poll_url, { signal: init?.signal }, { waitForJob: false });
       if (["success", "partial_success"].includes(job.status)) return job.output;
       if (["failed", "skipped"].includes(job.status)) throw new Error(job.error_message || "任务未完成");
     }

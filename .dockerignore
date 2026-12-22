@@ -7,6 +7,10 @@ docs
 samples
 scripts
 tests
+tmp
+tmp_*
+shopstudio
+service-desk
 test_outputs
 **/__pycache__
 **/*.pyc

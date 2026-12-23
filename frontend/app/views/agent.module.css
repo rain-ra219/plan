@@ -1,5 +1,8 @@
 .page{display:grid;gap:16px;min-width:0;align-content:start;color:#182f49;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
 .page *{box-sizing:border-box}
+.resolved{margin-top:16px;padding:14px;border-radius:10px;background:#f4f8ff;border:1px solid #deebfc}
+.prompt{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:13px;background:white;padding:12px;border-radius:8px}
+.page [hidden]{display:none}
 .panel,.grid article,.teams button{border:1px solid #dbe4ec;background:#fff;border-radius:15px;padding:20px;min-width:0;overflow-wrap:anywhere}
 .panel h3,.row,.tabs,.pair,.tick,.primary,.secondary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .panel h3{margin:0 0 10px;font-size:17px;line-height:1.45}

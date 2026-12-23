@@ -9,6 +9,7 @@ import re
 from fastapi import HTTPException
 from .catalog import TEAMS, REGISTRY, available, policy, team_for, load
 from .database import get_model_profile_config_by_id
+from .enterprise import published, compose
 
 PRODUCTS = json.loads(Path(__file__).with_name("demo_products.json").read_text("utf8"))
 
@@ -31,6 +32,7 @@ def agent_info(conn, uid):
     if team not in TEAMS:
         return None
     rules = policy(conn, team)
+    company = published(conn)
     tools = tools_for(conn, team, rules)
     from .routers.users import user_knowledge_base_ids
 
@@ -38,6 +40,8 @@ def agent_info(conn, uid):
         rules.get("cloudBases", [])
     )
     return dict(
+        enterpriseName=company["name"],
+        enterpriseVersion=company["version"],
         name=rules["name"],
         version=rules["version"],
         planning=rules.get("planning", False),
@@ -72,9 +76,14 @@ def agent_info(conn, uid):
     )
 
 
-def guard(conn, uid, team, revision, scope=()):
+def guard(conn, uid, team, revision, scope=(), *, enterprise_version=None):
     from .routers.users import user_knowledge_base_ids
 
+    if (
+        enterprise_version is not None
+        and published(conn)["version"] != enterprise_version
+    ):
+        raise PermissionError("企业助手已更新，请重新提问")
     if team_for(conn, uid) != team or policy(conn, team)["version"] != revision:
         raise PermissionError("部门或助手权限已更新，请重新提问")
     if scope and not set(scope).issubset(user_knowledge_base_ids(conn, uid)):
@@ -100,9 +109,17 @@ def attach_agent(conn, uid, model, scope):
     if team not in TEAMS:
         return "", lambda: None
     rules = policy(conn, team)
+    company = published(conn)
 
     def check():
-        guard(conn, uid, team, rules["version"], scope)
+        guard(
+            conn,
+            uid,
+            team,
+            rules["version"],
+            scope,
+            enterprise_version=company["version"],
+        )
         current = policy(conn, team)
         if (
             not current["cloud"]
@@ -118,14 +135,7 @@ def attach_agent(conn, uid, model, scope):
         raise PermissionError("当前资料未获云端问答授权，请使用部门助手")
     check()
     tools = tools_for(conn, team, rules)
-    instruction = "\n".join(
-        [
-            rules["name"],
-            rules["persona"],
-            "以下只表示可提供操作指引的部门技能，绝不能声称已执行。只有路由器提供的只读工具可实际查询。",
-            *[t.name + "：" + t.skill for t in tools],
-        ]
-    )
+    instruction = compose(company, rules, tools, "cloud")
 
     def fallback():
         check()
@@ -265,7 +275,7 @@ def run_local(conn, team, rules, text, preview=False, selected=None):
     return dict(answer=answer, tool=dict(key=cap.key, name=cap.name, mode=cap.mode))
 
 
-def plan_skill(conn, uid, team, rules, text):
+def plan_skill(conn, uid, team, rules, text, company):
     from tools.model_provider.service import generate_text, ModelProviderError
     from .routers.users import public_chat_settings_dict
     from .chat_limits import chat_slot, ChatLimitError, StorageUnavailable
@@ -290,8 +300,11 @@ def plan_skill(conn, uid, team, rules, text):
         raise HTTPException(503, "未配置对话模型")
     config = get_model_profile_config_by_id(conn, mid)
 
+    def check():
+        guard(conn, uid, team, rules["version"], enterprise_version=company["version"])
+
     def fallback():
-        guard(conn, uid, team, rules["version"])
+        check()
         target = load(conn, "fallback", {}).get(mid)
         if target and target != mid:
             backup = get_model_profile_config_by_id(conn, target)
@@ -301,23 +314,17 @@ def plan_skill(conn, uid, team, rules, text):
 
     config["_fallback"] = fallback
     config["_skill_planning"] = True
-    system = (
-        rules["name"]
-        + "。"
-        + rules["persona"]
-        + "。只做技能路由。将问题拆成最多三个必要步骤，按依赖顺序仅输出工具编号的 JSON 数组。"
-        + "依赖具体商品时先选 products。每个编号只能出现一次。无匹配输出 []，不得生成参数、工具结果或执行动作。"
-    )
+    system = compose(company, rules, tools, "planning")
     menu = [dict(id=c.key, skill=c.skill) for c in tools]
     try:
         with chat_slot(conn, uid):
-            guard(conn, uid, team, rules["version"])
+            check()
             value = generate_text(
                 json.dumps(dict(tools=menu, question=text), ensure_ascii=False),
                 config=config,
                 system=system,
             ).strip()
-            guard(conn, uid, team, rules["version"])
+            check()
             # Accept a legacy single id. Never interpret model-provided arguments.
             allowed = {c.key for c in tools}
             try:
@@ -335,7 +342,7 @@ def plan_skill(conn, uid, team, rules, text):
                 else []
             )
             conn.execute("BEGIN IMMEDIATE")
-            guard(conn, uid, team, rules["version"])
+            check()
             history = load(conn, "decision." + uid, [])
             save(
                 conn,
@@ -343,6 +350,7 @@ def plan_skill(conn, uid, team, rules, text):
                 [
                     dict(
                         department=team,
+                        enterpriseVersion=company["version"],
                         version=rules["version"],
                         at=now_iso(),
                         tool=selected[0] if selected else None,
@@ -370,9 +378,17 @@ def local_request(conn, request, text, planning=False, context=None, mcp=None):
         turn = Turn(conn, uid, team, rules)
         if planning and mcp:
             raise HTTPException(400, "模型选择和手动 MCP 查询请分开执行")
-        selected = plan_skill(conn, uid, team, rules, text) if planning else None
+        selected = (
+            plan_skill(conn, uid, team, rules, text, turn.company) if planning else None
+        )
         result = turn.run(text, selected, context, mcp)
-        guard(conn, uid, team, rules["version"])
+        turn.check()
     except PermissionError as exc:
         raise HTTPException(409, str(exc)) from exc
-    return dict(**result, name=rules["name"], version=rules["version"])
+    return dict(
+        **result,
+        name=rules["name"],
+        version=rules["version"],
+        enterpriseName=turn.company["name"],
+        enterpriseVersion=turn.company["version"],
+    )

@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from .agents import guard, matching_products, run_local, tools_for
 from .catalog import policy
+from .enterprise import published
 from .workflow_registry import WorkflowRegistryError, ensure_workflow_available
 
 MAX_STEPS = 5
@@ -19,6 +20,7 @@ CODE = re.compile(r"(?<!\d)\d{3}(?:-[a-z0-9]+)?(?!\d)", re.I)
 class Turn:
     def __init__(self, conn, uid, team, rules):
         self.conn, self.uid, self.team, self.rules = conn, uid, team, rules
+        self.company = published(conn)
         self.deadline = time.monotonic() + TURN_SECONDS
         self.seen = set()
         self.steps = []
@@ -29,7 +31,13 @@ class Turn:
     def check(self):
         if time.monotonic() >= self.deadline:
             raise HTTPException(504, "本次处理超时，已停止后续步骤。请缩小查询范围。")
-        guard(self.conn, self.uid, self.team, self.rules["version"])
+        guard(
+            self.conn,
+            self.uid,
+            self.team,
+            self.rules["version"],
+            enterprise_version=self.company["version"],
+        )
 
     def allowed(self):
         self.check()
@@ -99,7 +107,11 @@ class Turn:
         ordinal = ORDINAL.search(text)
         query = text
         if context and not CODE.search(text) and not matching_products(text):
-            if context.owner != self.uid or context.version != self.rules["version"]:
+            if (
+                context.owner != self.uid
+                or context.version != self.rules["version"]
+                or context.enterpriseVersion != self.company["version"]
+            ):
                 raise PermissionError("账号或授权已变化，请重新指定产品编号")
             query = context.code if ordinal else context.sku or context.code
         rows = self.execute(
@@ -108,7 +120,11 @@ class Turn:
         if not rows:
             return "未匹配虚拟产品，请提供三位编号，如 001。"
         self.context = dict(
-            owner=self.uid, version=self.rules["version"], code=rows[0]["code"], sku=""
+            owner=self.uid,
+            version=self.rules["version"],
+            enterpriseVersion=self.company["version"],
+            code=rows[0]["code"],
+            sku="",
         )
         if ordinal:
             value = ordinal[1]

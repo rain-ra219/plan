@@ -34,7 +34,7 @@ type ChatSession = {
   updated_at: string;
 };
 type Source = { filename: string; page: number; text: string; rerank_score?: number; source_type?: string; status?: string; input_fields?: ToolField[] };
-type ProductContext = {owner:string;version:number;code:string;sku:string};
+type ProductContext = {owner:string;version:number;enterpriseVersion:number;code:string;sku:string};
 type Step = {kind:string;label:string;ms:number};
 type ReadTool = {server:string;name:string;label:string;fields:string[]};
 type ChatMessage = {
@@ -47,7 +47,7 @@ type ChatMessage = {
   created_at: string;
 };
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
-type Agent = {name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string}[]};
+type Agent = {enterpriseName:string;enterpriseVersion:number;name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string}[]};
 type ChatAccess = {
   agent?:Agent;
   hasKnowledgeBaseAccess: boolean;
@@ -363,9 +363,9 @@ export default function PublicChatPage() {
           {!messages.length && !pendingQuestion ? (
             <section className="chat-welcome">
               <div className="welcome-icon"><Sparkles size={23} /></div>
-              <p className="eyebrow">{agent?"部门智能助手":"KNOWLEDGE ASSISTANT"}</p>
-              <h1>{agent?.name || "今天想查询什么？"}</h1>
-              <p className="welcome-subtitle">{agent ? "V"+agent.version+" · 仅装配当前部门授权的技能。点击下方技能查看操作指引。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
+              <p className="eyebrow">{agent?agent.name+" · 岗位 V"+agent.version:"KNOWLEDGE ASSISTANT"}</p>
+              <h1>{agent?.enterpriseName || agent?.name || "今天想查询什么？"}</h1>
+              <p className="welcome-subtitle">{agent ? "企业 V"+agent.enterpriseVersion+" · 已按你的岗位装配 "+agent.tools.length+" 项技能。点击下方技能查看操作指引。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
               <div className="suggestion-grid">
                 {(agent ? agent.tools.map(t=>t.name) : suggestions).map((item) => <button onClick={() => send(item)} disabled={!canAsk} key={item}><span>{item}</span><Send size={14} /></button>)}
               </div>
@@ -376,7 +376,7 @@ export default function PublicChatPage() {
                 <article className={`public-message ${message.role}`} key={message.id}>
                   <div className="message-identity">{message.role === "assistant" ? <Sparkles size={16} /> : <UserRound size={16} />}</div>
                   <div className="message-content">
-                    <div className="message-label">{message.role === "assistant" ? agent?.name || "Plan AI" : user?.username || "我"}</div>
+                    <div className="message-label">{message.role === "assistant" ? agent ? agent.enterpriseName+" · "+agent.name : "Plan AI" : user?.username || "我"}</div>
                     {!!message.steps?.length && <details style={{color:"#49617c",fontSize:13,marginBottom:8}}>
                       <summary style={{cursor:"pointer"}}>{message.steps.length} 步 · {message.steps.map(s=>s.label).join(" → ")}</summary>
                       <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>

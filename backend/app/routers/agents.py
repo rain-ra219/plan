@@ -5,7 +5,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..agents import PRODUCTS, local_request, run_local
+from ..agents import PRODUCTS, local_request, run_local, tools_for
+from .. import enterprise
 from ..catalog import (
     TEAMS,
     ITEMS,
@@ -28,7 +29,24 @@ admin = APIRouter(prefix="/api/admin/agents", dependencies=[Depends(require_admi
 Team = Literal["commerce", "finance", "hr"]
 
 
+class Overrides(BaseModel):
+    model_config = {"extra": "forbid", "str_strip_whitespace": True}
+    routing: str = Field(default="", max_length=600)
+    knowledge: str = Field(default="", max_length=600)
+    answer: str = Field(default="", max_length=600)
+
+
+class Company(Overrides):
+    name: str = Field(min_length=1, max_length=30)
+    identity: str = Field(min_length=1, max_length=1200)
+    routing: str = Field(min_length=1, max_length=600)
+    knowledge: str = Field(min_length=1, max_length=600)
+    answer: str = Field(min_length=1, max_length=600)
+    version: int = Field(ge=1)
+
+
 class Config(BaseModel):
+    overrides: Overrides = Field(default_factory=Overrides)
     name: str = Field(min_length=1, max_length=30)
     persona: str = Field(min_length=1, max_length=1600)
     manual: list[str]
@@ -44,6 +62,7 @@ class Config(BaseModel):
 
 
 class ProductContext(BaseModel):
+    enterpriseVersion: int = Field(default=1, ge=1)
     owner: str = Field(max_length=128)
     version: int
     code: str = Field(pattern=r"^[0-9]{3}$")
@@ -166,6 +185,12 @@ def overview():
              FROM mcp_tool_mappings m JOIN mcp_servers s ON s.id=m.server_id WHERE m.read_only=1""")
         ]
         return dict(
+            enterprise=dict(
+                active=enterprise.published(conn),
+                draft=load(conn, "enterprise.draft", None),
+                versions=load(conn, "enterprise.history", []),
+                defaults=enterprise.BASE,
+            ),
             teams=teams,
             items=[t.public() for t in ITEMS],
             mcp=mcp,
@@ -205,6 +230,64 @@ def fallback(payload: Backup, request: Request):
         save(conn, "fallback", routes)
         audit(conn, request, "更改对话备选", payload.primary)
         return routes
+
+
+@admin.put("/enterprise/{action}")
+def save_enterprise(
+    action: Literal["draft", "publish"], payload: Company, request: Request
+):
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        current = enterprise.published(conn)
+        if current["version"] != payload.version:
+            raise HTTPException(409, "其他窗口已发布新版本，请刷新后重新核对")
+        data = payload.model_dump()
+        if action == "publish":
+            data["version"] += 1
+            save(
+                conn,
+                "enterprise.history",
+                [current, *load(conn, "enterprise.history", [])][:10],
+            )
+            save(conn, "enterprise.active", data)
+            save(conn, "enterprise.draft", None)
+        else:
+            save(conn, "enterprise.draft", data)
+        audit(
+            conn,
+            request,
+            "发布企业助手" if action == "publish" else "保存企业草稿",
+            f"企业助手 V{data['version']}",
+        )
+        return data
+
+
+class Composition(BaseModel):
+    company: Company | None = None
+    department: Config | None = None
+
+
+@admin.post("/{team}/effective")
+def effective(team: Team, payload: Composition):
+    with get_conn() as conn:
+        company = (
+            payload.company.model_dump()
+            if payload.company
+            else enterprise.published(conn)
+        )
+        rules = (
+            check_config(conn, team, payload.department)
+            if payload.department
+            else policy(conn, team)
+        )
+        return dict(
+            **enterprise.preview(company, rules, tools_for(conn, team, rules)),
+            planningEnabled=rules.get("planning", False),
+            cloudEnabled=rules.get("cloud", False),
+            bases=rules.get("bases"),
+            cloudBases=rules.get("cloudBases", []),
+            simulation=bool(payload.company or payload.department),
+        )
 
 
 @admin.post("/{team}/preview")

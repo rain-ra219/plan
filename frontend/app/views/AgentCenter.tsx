@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { Bot, Boxes, Activity, ShieldCheck, History, SlidersHorizontal, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import s from "./agent.module.css";
+import { EnterpriseAssistant, Effective, fields, slots, type Enterprise, type Overrides } from "./EnterpriseAssistant";
 
-type Rules={daily?:number;concurrent?:number;name:string;persona:string;manual:string[];agent:string[];bases:string[]|null;mcp:string[][]|null;cloud:boolean;planning?:boolean;cloudBases?:string[];version:number};
+type Rules={overrides?:Overrides;daily?:number;concurrent?:number;name:string;persona:string;manual:string[];agent:string[];bases:string[]|null;mcp:string[][]|null;cloud:boolean;planning?:boolean;cloudBases?:string[];version:number};
 type Cap={key:string;name:string;team:string;skill:string;mode:string;scope:string;workflows:string[]};
 type Model={id:string;name:string;model:string;purpose:string;eligible:boolean;failures:number;seconds:number;status:string};
 type Overview={
+  enterprise:Enterprise;
   items:Cap[];teams:Record<string,{active:Rules;draft:Rules|null;versions:Rules[]}>;
   bases:{id:string;name:string}[];mcp:{server:string;name:string;enabled:boolean}[];
   models:Model[];fallback:Record<string,string>;audit:{at:string;operation:string;detail:string;actor:string}[];
@@ -22,7 +24,7 @@ export function AgentCenter(){
   const [team,setTeam]=useState("commerce");
   const [data,setData]=useState<Overview>();
   const [rule,setRule]=useState<Rules>();
-  const [tab,setTab]=useState(0);
+  const [tab,setTab]=useState(4);
   const [prompt,setPrompt]=useState(examples.commerce);
   const [answer,setAnswer]=useState("");
   const [notice,setNotice]=useState("");
@@ -51,11 +53,16 @@ export function AgentCenter(){
     await load();setNotice(action==="publish"?"新版本已发布，下一轮请求使用新权限。":"草稿已保存，员工仍使用发布版。");
   });
   return <div className={s.page}>
-    <nav className={s.tabs}>{["部门助手","能力目录","模型运行","变更记录"].map((label,i)=>{
-      const Icon=[Bot,Boxes,Activity,History][i];
+    <nav className={s.tabs}>{[4,0,1,2,3].map(i=>{
+      const label=["部门助手","能力目录","模型运行","变更记录","企业主助手"][i];
+      const Icon=[Bot,Boxes,Activity,History,SlidersHorizontal][i];
       return <button key={label} disabled={busy} aria-pressed={tab===i} onClick={()=>{setTab(i);setNotice("")}}><Icon size={16}/>{label}</button>
     })}</nav>
     {notice&&<div role="status" className={s.notice}>{notice}</div>}
+    <div hidden={tab!==4}>
+      <EnterpriseAssistant value={data.enterprise} names={names} bases={data.bases} work={work} busy={busy}
+        onChange={(enterprise,message)=>{setData({...data,enterprise});setNotice(message)}}/>
+    </div>
     {tab===0&&<>
       <div className={s.teams}>{Object.entries(names).map(([key,title])=>
         <button disabled={busy} key={key} aria-pressed={team===key} onClick={()=>{choose(data,key);setNotice("")}}>
@@ -65,9 +72,17 @@ export function AgentCenter(){
       <fieldset disabled={busy} className={s.columns}>
         <section className={s.panel}>
           <h3><SlidersHorizontal size={17}/>岗位与工具</h3>
-          <label>助手名称<input value={rule.name} maxLength={30} onChange={e=>patch({name:e.target.value})}/></label>
+          <p>继承 {data.enterprise.active.name} · V{data.enterprise.active.version}。岗位指令始终补充企业身份。</p>
+          <label>岗位名称<input value={rule.name} maxLength={30} onChange={e=>patch({name:e.target.value})}/></label>
           <label>岗位指令<textarea value={rule.persona} maxLength={1600} rows={4} onChange={e=>patch({persona:e.target.value})}/></label>
           <p>发布后，手动权限控制员工导航和接口。岗位指令用于模型选技能和云端问答。本地技能按固定业务规则运行。</p>
+          <details><summary>部门规则 · {slots.filter(k=>rule.overrides?.[k]?.trim()).length} 项覆盖</summary>
+            <p>留空时沿用企业规则，填写后只替换对应项。清空并发布即可恢复继承。</p>
+            {slots.map(k=><label key={k}>{fields[k]} · {rule.overrides?.[k]?.trim()?"部门覆盖":"继承企业"}
+              <textarea rows={3} value={rule.overrides?.[k]||""} placeholder={data.enterprise.active[k]} maxLength={600}
+                onChange={e=>patch({overrides:{...rule.overrides,[k]:e.target.value}})}/>
+            </label>)}
+          </details>
           <div className={s.line}><strong>部门能力</strong><span>手动</span><span>助手</span></div>
           {caps.map(c=><div className={s.line} key={c.key}><div><strong>{c.name}</strong><small>{c.skill}</small></div>
             <input type="checkbox" aria-label={c.name+"手动权限"} checked={rule.manual.includes(c.key)} onChange={()=>{const manual=toggle(rule.manual,c.key);patch({manual,agent:rule.agent.filter(k=>manual.includes(k))})}}/>
@@ -105,11 +120,13 @@ export function AgentCenter(){
             })}>试用当前配置</button>
             {answer&&<div className={s.notice}>{answer}</div>}
           </section>
+          <Effective key={JSON.stringify([team,rule,data.enterprise.active.version,active.version])}
+            team={team} edit={{department:rule}} bases={data.bases}/>
           <section className={s.panel}><h3>版本管理</h3>
             <p>当前生效 V{active.version}。可将旧版本载入编辑区后重新发布。切换部门前请保存草稿。</p>
             <div className={s.row}>
               <button className={s.secondary} onClick={()=>setRule(active)}>载入发布版</button>
-              {data.teams[team].versions.map(r=><button className={s.secondary} key={r.version} onClick={()=>patch({...r,version:active.version})}>载入 V{r.version}</button>)}
+              {data.teams[team].versions.map(r=><button className={s.secondary} key={r.version} onClick={()=>{setRule({...r,version:active.version});setAnswer("")}}>载入 V{r.version}</button>)}
             </div>
             <div className={s.row}><button className={s.secondary} onClick={()=>save("draft")}>保存草稿</button>
               <button className={s.primary} onClick={()=>{if(confirm("确认发布"+names[team]+"的新配置和权限？"))void save("publish")}}>发布到{names[team]}</button></div>

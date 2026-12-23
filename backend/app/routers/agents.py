@@ -43,7 +43,23 @@ class Config(BaseModel):
     version: int = Field(ge=1)
 
 
+class ProductContext(BaseModel):
+    owner: str = Field(max_length=128)
+    version: int
+    code: str = Field(pattern=r"^[0-9]{3}$")
+    sku: str = Field(default="", max_length=32)
+
+
+class ReadQuery(BaseModel):
+    server: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=128)
+    arguments: dict
+    confirmed: Literal[True]
+
+
 class Question(BaseModel):
+    context: ProductContext | None = None
+    mcp: ReadQuery | None = None
     planning: bool = False
     content: str = Field(min_length=1, max_length=1500)
 
@@ -252,7 +268,14 @@ def products(request: Request):
 @router.post("/api/chat/agent")
 def ask(payload: Question, request: Request):
     with get_conn() as conn:
-        return local_request(conn, request, payload.content, payload.planning)
+        return local_request(
+            conn,
+            request,
+            payload.content,
+            payload.planning,
+            payload.context,
+            payload.mcp,
+        )
 
 
 @router.get("/api/auth/my-runs")

@@ -131,4 +131,5 @@ $("go").onclick=async()=>{
 };
 $("export").onclick=()=>download(mode?"应收账龄":"收款对账",report);
 select(0)
+window.parent.postMessage("plan:finance:ready", "*")
 </script></html>

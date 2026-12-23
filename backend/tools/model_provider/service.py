@@ -64,7 +64,8 @@ def generate_text(
     if config.get("_skill_planning"):
         payload["max_tokens"]=256
     try:
-        body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode)
+        options = {"timeout": 12} if config.get("_skill_planning") else {}
+        body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode, **options)
     except CircuitOpen:
         fallback = config.get("_fallback")
         if not callable(fallback) or images:
@@ -92,14 +93,14 @@ def describe_images(images: list[str], question: str, config: dict[str, str] | N
     return generate_text(question, config=config, images=images)
 
 
-def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mode: str) -> bytes:
+def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mode: str, *, timeout: int = 120) -> bytes:
     _request_origin(endpoint_url)
     key = identity(endpoint_url, str(payload.get("model","")))
     with attempt(key):
-        return _send(endpoint_url,payload,api_key,auth_mode)
+        return _send(endpoint_url,payload,api_key,auth_mode,timeout=timeout)
 
 
-def _send(endpoint_url, payload, api_key, auth_mode):
+def _send(endpoint_url, payload, api_key, auth_mode, *, timeout=120):
     request = urllib.request.Request(
         endpoint_url,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -112,7 +113,7 @@ def _send(endpoint_url, payload, api_key, auth_mode):
     )
     started = time.perf_counter()
     try:
-        with urllib.request.build_opener(_SameOriginRedirect()).open(request, timeout=120) as response:
+        with urllib.request.build_opener(_SameOriginRedirect()).open(request, timeout=timeout) as response:
             return response.read()
     except urllib.error.HTTPError as exc:
         exc.close()

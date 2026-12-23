@@ -17,23 +17,24 @@ function timestamp(value: string | null, dateOnly = false) {
   }).format(new Date(value));
 }
 
-export function AccountView({ open }: { open: (key: string) => void }) {
+export function AccountView({ open, active=true }: { open: (key: string) => void; active?: boolean }) {
   const [runs,setRuns]=useState<{id:string;name:string;created_at:string;status:string;attempt_count:number}[]>([]);
   const [data, setData] = useState<Account>();
   const [revision, refresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!active) return;
     const abort = new AbortController();
     setLoading(true);
     setError("");
-    api<typeof runs>("/api/auth/my-runs",{signal:abort.signal}).then(v=>{if(!abort.signal.aborted)setRuns(v)}).catch(()=>setRuns([]));
+    api<typeof runs>("/api/auth/my-runs",{signal:abort.signal}).then(v=>{if(!abort.signal.aborted)setRuns(v)}).catch(()=>{if(!abort.signal.aborted)setRuns([])});
     api<Account>("/api/auth/account", {signal:abort.signal})
       .then(value => { if (!abort.signal.aborted) setData(value); })
       .catch(() => { if (!abort.signal.aborted) setError("暂时无法读取账号信息，请重试。"); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [revision]);
+  }, [revision,active]);
   const reload = <button className={styles.refresh} disabled={loading} onClick={()=>refresh(n=>n+1)}>
     <RefreshCw size={14} className={loading ? "spin" : ""}/> 刷新数据</button>;
   if (!data) return <div className={styles.card} role="status">{error || "正在读取账号信息…"} {reload}</div>;

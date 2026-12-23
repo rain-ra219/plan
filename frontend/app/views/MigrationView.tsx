@@ -27,7 +27,7 @@ function offerId(input: string) {
     return /^\d{6,18}$/.test(id) ? id : "";
   } catch { return ""; }
 }
-export function MigrationView({ refreshVersion }: { refreshVersion: number }) {
+export function MigrationView({ refreshVersion, visible=true }: { refreshVersion: number; visible?:boolean }) {
   const [source, setSource] = useState("");
   const [markup, setMarkup] = useState("30");
   const [stock, setStock] = useState("10");
@@ -51,15 +51,15 @@ export function MigrationView({ refreshVersion }: { refreshVersion: number }) {
     }
   }, []);
   useEffect(() => {
-    void read();
+    if(visible) void read();
     return () => { sequence.current++; };
-  }, [refreshVersion, read]);
+  }, [visible,refreshVersion, read]);
   const processing = job?.busy || job?.status === "running";
   useEffect(() => {
-    if (job?.status === "local_only") return;
+    if (!visible || job?.status === "local_only") return;
     const timer = window.setInterval(read, processing ? 1300 : 3500);
     return () => window.clearInterval(timer);
-  }, [read, processing, job?.status]);
+  }, [visible,read, processing, job?.status]);
   const ready = job?.status === "ready" && !!job.offerId;
   const reviewKey = ready ? JSON.stringify([job.offerId, job.title, job.canSubmit, job.missingProperties, job.warnings]) : "";
   useEffect(() => { setReviewed(""); }, [reviewKey]);

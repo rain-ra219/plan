@@ -26,7 +26,7 @@ function Price({ value }: { value: Observation | null }) {
   return <strong className="commerce-price">{value.price !== null ? `${value.currency} ${value.price}` : value.low_price !== null ? `${value.currency} ${value.low_price} – ${value.high_price}` : "—"}</strong>;
 }
 
-export function CommerceView({ setNotice, canConnect = true, refreshVersion = 0 }: { canConnect?: boolean; setNotice: (value: string) => void; refreshVersion?: number }) {
+export function CommerceView({ setNotice, canConnect = true, refreshVersion = 0, visible=true }: { visible?:boolean; canConnect?: boolean; setNotice: (value: string) => void; refreshVersion?: number }) {
   const [tab, setTab] = useState<"operations" | "prices" | "inventory" | "connections">("operations");
   const [operationsRefresh, setOperationsRefresh] = useState(0);
   const [data, setData] = useState<Overview>({ shops: [], competitors: [], jobs: [] });
@@ -76,13 +76,14 @@ export function CommerceView({ setNotice, canConnect = true, refreshVersion = 0 
     }
   }, [shopId, query, lowOnly, stockKey]);
 
-  useEffect(() => { void reload().catch(e => { setNotice(String(e.message)); setLoading(false); }); }, [refreshVersion, reload, setNotice]);
+  useEffect(() => { if(visible) void reload().catch(e => { setNotice(String(e.message)); setLoading(false); }); }, [visible, refreshVersion, reload, setNotice]);
   useEffect(() => {
+    if (!visible) return;
     const timer = setInterval(() => { void reload().catch(e => setNotice(e.message)); }, active ? 3000 : 60000);
     return () => clearInterval(timer);
-  }, [active, reload, setNotice]);
+  }, [visible, active, reload, setNotice]);
   useEffect(() => { if (!shopId && data.shops[0]) setShopId(data.shops[0].id); }, [data.shops, shopId]);
-  useEffect(() => { void loadStock(); return () => stockRequest.current?.abort(); }, [loadStock]);
+  useEffect(() => { if(visible) void loadStock(); return () => stockRequest.current?.abort(); }, [visible,loadStock]);
 
   const action = async (name: string, fn: () => Promise<void>) => {
     if (actionRunning.current) return;

@@ -12,7 +12,7 @@ const labels: Record<string, string> = { bot: "AI 接待中", waiting: "等待�
 const roles: Record<string, string> = { customer: "模拟顾客", ai: "AI 自动回复", human: "人工客服", system: "系统记录" };
 const samples = ["一般多久发货？", "晴空随行杯的容量和材质是什么？", "如何申请退换货？", "我要找人工客服", "我的订单怎么还没发货？", "这个杯子有检测认证吗？"];
 
-export function SupportView({ initialFilter = "all" }: { initialFilter?: "all" | "waiting" }) {
+export function SupportView({ initialFilter = "all", visible=true }: { initialFilter?: "all" | "waiting"; visible?:boolean }) {
   const [data, setData] = useState<Overview | null>(null);
   const [selected, setSelected] = useState("");
   const [session, setSession] = useState<Session | null>(null);
@@ -45,14 +45,15 @@ export function SupportView({ initialFilter = "all" }: { initialFilter?: "all" |
   }, []);
 
   useEffect(() => {
+    if (!visible) return;
     let alive = true;
     const tick = () => { if (alive) void refresh().catch(e => { if (alive) setError(String(e.message || e)); }); };
-    tick();
     const timer = window.setInterval(tick, 5000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [refresh]);
+  }, [visible,refresh]);
+  useEffect(() => {setFilter(initialFilter);setOffset(0);},[initialFilter]);
   useEffect(() => { setSession(null); setCustomer(""); setReply(""); }, [selected]);
-  useEffect(() => { void refresh().catch(e => setError(e.message)); }, [selected, filter, offset, refresh]);
+  useEffect(() => { if(visible) void refresh().catch(e => setError(e.message)); }, [visible,selected, filter, offset, refresh]);
   useEffect(() => { const el = transcript.current; if (el) el.scrollTop = el.scrollHeight; }, [session?.messages?.length]);
 
   function showQueue(status: string, start = 0) {

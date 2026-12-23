@@ -34,7 +34,12 @@ type ChatSession = {
   updated_at: string;
 };
 type Source = { filename: string; page: number; text: string; rerank_score?: number; source_type?: string; status?: string; input_fields?: ToolField[] };
+type ProductContext = {owner:string;version:number;code:string;sku:string};
+type Step = {kind:string;label:string;ms:number};
+type ReadTool = {server:string;name:string;label:string;fields:string[]};
 type ChatMessage = {
+  steps?: Step[];
+  plain?: boolean;
   id: string;
   role: "user" | "assistant";
   content: string;
@@ -42,7 +47,7 @@ type ChatMessage = {
   created_at: string;
 };
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
-type Agent = {name:string; version:number; cloud:boolean; planning?:boolean; tools:{key:string;name:string;skill:string}[]};
+type Agent = {name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string}[]};
 type ChatAccess = {
   agent?:Agent;
   hasKnowledgeBaseAccess: boolean;
@@ -72,6 +77,8 @@ export default function PublicChatPage() {
   const [access, setAccess] = useState<ChatAccess | null>(null);
   const [planning,setPlanning]=useState(false);
   const [cloud,setCloud]=useState(false);
+  const [remote,setRemote]=useState<ReadTool>();
+  const productContext = useRef<ProductContext | null>(null);
   const [shortcut,setShortcut]=useState<{key:string;name:string}>();
   const agent=access?.agent;
   const canAsk=!!agent || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured);
@@ -125,7 +132,39 @@ export default function PublicChatPage() {
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages, pendingQuestion, sending]);
 
+  useEffect(() => {
+    if(!user || !agent) return;
+    let disposed=false, checking=false;
+    const recheck=async()=>{
+      if(document.hidden || checking) return;
+      checking=true;
+      try {
+        const [me,next]=await Promise.all([api<AuthUser>("/api/auth/me"),api<ChatAccess>("/api/chat/access")]);
+        if(!disposed && (me.id!==user.id || me.department!==user.department || me.role!==user.role ||
+            JSON.stringify(next.agent)!==JSON.stringify(agent))){
+          requestVersion.current++;
+          productContext.current=null;
+          setMessages([]);
+          setAccess(null);
+          window.location.reload();
+        }
+      } catch { if(!disposed) setNotice("未能更新助手授权，请检查连接"); }
+      finally {checking=false;}
+    };
+    document.addEventListener("visibilitychange",recheck);
+    window.addEventListener("pageshow",recheck);
+    const timer=window.setInterval(recheck,30000);
+    return ()=>{
+      disposed=true;
+      document.removeEventListener("visibilitychange",recheck);
+      window.removeEventListener("pageshow",recheck);
+      window.clearInterval(timer);
+    };
+  },[user,agent]);
+
   const newChat = () => {
+    productContext.current=null;
+    setRemote(undefined);
     setShortcut(undefined);setCloud(false);setPlanning(false);
     requestVersion.current++;
     setSending(false);
@@ -137,6 +176,8 @@ export default function PublicChatPage() {
   };
 
   const openSession = async (session: ChatSession) => {
+    productContext.current=null;
+    setRemote(undefined);
     setShortcut(undefined);setCloud(false);setPlanning(false);
     const version = ++requestVersion.current;
     setSending(false);
@@ -155,6 +196,18 @@ export default function PublicChatPage() {
   const send = async (value = content, toolInputs?: Record<string, unknown>, cancelTool = false) => {
     const question = value.trim();
     if (!question || sending || !canAsk) return;
+    let mcp;
+    if(remote){
+      try{
+        const args=JSON.parse(question);
+        if(!args || typeof args!=="object" || Array.isArray(args)) throw new Error();
+        mcp={server:remote.server,name:remote.name,arguments:args,confirmed:true};
+      } catch {
+        setNotice("请填写 JSON 对象。无需参数时填写 {}。");
+        return;
+      }
+      if(!window.confirm("将所填参数发送至只读工具 "+remote.label+"，不发送给模型。确认查询？"))return;
+    }
     if (agent && (planning || cloud) && !window.confirm(cloud ? "本次将发送问题、相关对话、检索内容和获准工具结果到已配置的模型服务。请确认均为公开或虚拟数据。" : "本次将发送问题、岗位指令与授权技能说明到已配置的模型服务。请确认只包含公开或虚拟内容。")) return;
     const version = ++requestVersion.current;
     setSending(true);
@@ -165,17 +218,20 @@ export default function PublicChatPage() {
       setShortcut(undefined);
       setPlanning(false);
       if(agent && !cloud){
-        const reply=await api<{answer:string;tool?:{key:string;name:string}}>("/api/chat/agent",{
-          method:"POST",body:JSON.stringify({content:question,planning})
+        const reply=await api<{answer:string;tool?:{key:string;name:string};context?:ProductContext;steps:Step[]}>("/api/chat/agent",{
+          method:"POST",body:JSON.stringify({content:mcp?"只读查询":question,planning,context:productContext.current,mcp})
         });
         if(version!==requestVersion.current)return;
+        productContext.current=reply.context??null;
+        setRemote(undefined);
         const created_at=new Date().toISOString();
         setMessages(old=>[...(sessionId?[]:old),
-          {id:"q"+version,role:"user",content:question,sources:[],created_at},
-          {id:"a"+version,role:"assistant",content:reply.answer,sources:[],created_at}]);
+          {id:"q"+version,role:"user",content:remote?"查询 "+remote.label:question,sources:[],created_at},
+          {id:"a"+version,role:"assistant",content:reply.answer,steps:reply.steps,plain:!!remote,sources:[],created_at}]);
         setSessionId("");setShortcut(reply.tool);return;
       }
       setCloud(false);
+      productContext.current=null;
       const result = await api<ChatResponse>("/api/chat/messages", {
         method: "POST",
         body: JSON.stringify({ content: question, sessionId, toolInputs, cancelTool, cloudConsent:cloud })
@@ -321,7 +377,11 @@ export default function PublicChatPage() {
                   <div className="message-identity">{message.role === "assistant" ? <Sparkles size={16} /> : <UserRound size={16} />}</div>
                   <div className="message-content">
                     <div className="message-label">{message.role === "assistant" ? agent?.name || "Plan AI" : user?.username || "我"}</div>
-                    <ChatContent content={message.content} messageId={message.id} />
+                    {!!message.steps?.length && <details style={{color:"#49617c",fontSize:13,marginBottom:8}}>
+                      <summary style={{cursor:"pointer"}}>{message.steps.length} 步 · {message.steps.map(s=>s.label).join(" → ")}</summary>
+                      <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>
+                    </details>}
+                    {message.plain ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> : <ChatContent content={message.content} messageId={message.id} />}
                     {message === messages[messages.length - 1] ? message.sources?.filter((source) => source.status === "input_required" && source.input_fields).map((source, index) => <ToolInputForm key={index} fields={source.input_fields!} disabled={sending} onSubmit={(values) => void send("已补充查询参数", values)} onCancel={() => void send("取消工具查询", undefined, true)} />) : null}
                     {message.role === "assistant" ? <button className="copy-answer" onClick={() => copyAnswer(message)}><Copy size={14} />复制</button> : null}
                     {message.sources?.length ? (
@@ -352,8 +412,15 @@ export default function PublicChatPage() {
         <footer className="public-composer-wrap">
           {shortcut&&<a style={{display:"block",color:"#1256ae",marginBottom:8}} href={"/admin?view="+encodeURIComponent(shortcut.key)}>打开{shortcut.name} →</a>}
           {agent && <div style={{marginBottom:8,fontSize:13,color:"#385778"}}>{agent.name} · 本地技能不保存对话，请勿填入真实敏感资料。
-            {agent.planning&&!cloud&&<label><input type="checkbox" checked={planning} onChange={e=>setPlanning(e.target.checked)}/> 本次允许模型选择技能，仅发送公开问题与技能说明</label>}
-            {agent.cloud&&!planning&&<label><input type="checkbox" checked={cloud} onChange={e=>setCloud(e.target.checked)}/> 本次允许云端问答，仅发送已审核资料和公开问题</label>}
+            {!!agent.mcp?.length && !planning && !cloud && <div>
+              <select aria-label="只读查询" disabled={sending} value={remote?agent.mcp.indexOf(remote):""} onChange={e=>setRemote(e.target.value===""?undefined:agent.mcp?.[Number(e.target.value)])}>
+                <option value="">部门技能</option>
+                {agent.mcp.map((t,i)=><option key={i} value={i}>只读 · {t.label}</option>)}
+              </select>
+              {remote && <span> 参数填 JSON 对象 · {remote.fields.join("、")||"无参数时填 {}"}</span>}
+            </div>}
+            {agent.planning&&!cloud&&!remote&&<label><input type="checkbox" checked={planning} onChange={e=>setPlanning(e.target.checked)}/> 本次允许模型选择技能，仅发送公开问题与技能说明</label>}
+            {agent.cloud&&!planning&&!remote&&<label><input type="checkbox" checked={cloud} onChange={e=>setCloud(e.target.checked)}/> 本次允许云端问答，仅发送已审核资料和公开问题</label>}
           </div>}
           <div className="public-composer">
             <textarea

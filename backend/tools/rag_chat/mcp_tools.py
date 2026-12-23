@@ -119,6 +119,7 @@ def collect_mcp_sources(
     session_id: str = "",
     tool_inputs: dict[str, Any] | None = None,
     cancel_tool: bool = False,
+    timeout: int | None = None,
 ) -> list[dict[str, Any]]:
     pending = pending_tool(conn, session_id) if session_id else {}
     if cancel_tool:
@@ -187,6 +188,7 @@ def collect_mcp_sources(
             protocol_version=selected["protocol_version"],
             protocol_mode=selected["protocol_mode"],
             auth_token=selected["auth_token"],
+            **({"timeout": timeout} if timeout is not None else {}),
             **continuation,
         )
         status = "failed" if result.get("isError") else "input_required" if result.get("resultType") == "input_required" else "success"

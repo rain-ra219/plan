@@ -50,6 +50,7 @@ import { ModulesView } from "../views/ModulesView";
 import { RunsView, WorkflowCatalogView } from "../views/RunsView";
 import { UploadView } from "../views/UploadView";
 import { AccountView } from "../views/AccountView";
+import { FinanceWorkspace } from "../views/FinanceWorkspace";
 import { AgentCenter } from "../views/AgentCenter";
 import { Products } from "../views/Products";
 import { UserManagementView } from "../views/UserManagementView";
@@ -489,6 +490,7 @@ const navigationGroups: NavigationGroup[] = [
 
 const navigation = navigationGroups.flatMap((group) => group.items);
 const viewIds = new Set<ViewId>(navigation.map((item) => item.id));
+const retained = new Set<ViewId>(["account","products","finance","commerce","migration","support"]);
 
 function initialView(): ViewId {
   if (typeof window === "undefined") return "dashboard";
@@ -530,6 +532,22 @@ export default function ConsolePage() {
   const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(null);
   const recorded = useRef("");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [warm, setWarm] = useState<ViewId[]>([]);
+  const permittedViews = authUser ? groupsFor(authUser).flatMap(g=>g.items.map(i=>i.id)) : [];
+  const keep = (id:ViewId) => permittedViews.includes(id) && (view === id || warm.includes(id));
+  const prepare = (id: ViewId) => {
+    if (!retained.has(id) || !permittedViews.includes(id)) return;
+    setWarm(old => old.includes(id) ? old : [...old, id]);
+  };
+  useEffect(() => {
+    if (!authUser) return;
+    prepare(view);
+    const timer = window.setTimeout(() => {
+      prepare("products");
+      prepare("finance");
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [authUser, view]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
@@ -596,12 +614,12 @@ export default function ConsolePage() {
   useEffect(() => {
     const initialize = async () => {
       try {
-        const user = await api<AuthUser>("/api/auth/me");
+        const [user,access] = await Promise.all([api<AuthUser>("/api/auth/me"),api<Record<string,string>>("/api/auth/capabilities")]);
         if (user.role !== "admin" && !user.department) {
           window.location.replace("/chat");
           return;
         }
-        user.access = await api<Record<string,string>>("/api/auth/capabilities");
+        user.access = access;
         const views = groupsFor(user).flatMap(group => group.items.map(item=>item.id));
         const requestedView = views.includes(initialView()) ? initialView() :
           user.department === "commerce" && views.includes("commerce") ? "commerce" : views[0];
@@ -633,21 +651,38 @@ export default function ConsolePage() {
   const currentTitle = navigation.find((item) => item.id === view)?.label ?? "仪表盘";
 
   const logout = async () => {
+    setAuthUser(null);
+    setWarm([]);
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);
     window.location.assign("/login");
   };
 
   useEffect(() => {
     if (!authUser) return;
+    let checking=false, disposed=false;
     const check = async () => {
-      if (document.hidden) return;
-      const me = await api<AuthUser>("/api/auth/me").catch(() => null);
-      if (!me || me.id !== authUser.id || me.department !== authUser.department || me.role !== authUser.role) {window.location.reload(); return;}
-      const next = await api<Record<string,string>>("/api/auth/capabilities").catch(()=>null);
-      if(next && JSON.stringify(next)!==JSON.stringify(authUser.access)) window.location.reload();
+      if (document.hidden || checking) return;
+      checking=true;
+      try {
+        const [me,next]=await Promise.all([api<AuthUser>("/api/auth/me"),api<Record<string,string>>("/api/auth/capabilities")]);
+        if (!disposed && (me.id !== authUser.id || me.department !== authUser.department ||
+            me.role !== authUser.role || JSON.stringify(next)!==JSON.stringify(authUser.access))) {
+          setAuthUser(null);
+          setWarm([]);
+          window.location.reload();
+        }
+      } catch { if(!disposed) setNotice("暂时无法更新权限，请检查网络。"); }
+      finally { checking=false; }
     };
+    const timer=window.setInterval(check,30000);
     document.addEventListener("visibilitychange",check);
-    return () => document.removeEventListener("visibilitychange",check);
+    window.addEventListener("pageshow",check);
+    return () => {
+      disposed=true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",check);
+      window.removeEventListener("pageshow",check);
+    };
   }, [authUser]);
   if (!authUser) return <main style={{padding:32}}>{notice || "正在加载工作台…"}</main>;
   const roleLabel = authUser.role === "admin" ? "管理员" : {commerce:"电商部",finance:"财务部",hr:"人事部","":"员工"}[authUser.department];
@@ -678,6 +713,7 @@ export default function ConsolePage() {
               return (
                 <button
                   key={group.id}
+                  onPointerEnter={()=>prepare(item.id)} onFocus={()=>prepare(item.id)}
                   className={view === item.id ? "nav-item nav-overview active" : "nav-item nav-overview"}
                   onClick={() => {
                     changeView(item.id);
@@ -716,6 +752,7 @@ export default function ConsolePage() {
                 return (
                   <button
                     key={item.id}
+                    onPointerEnter={()=>prepare(item.id)} onFocus={()=>prepare(item.id)}
                     className={view === item.id ? "nav-item active" : "nav-item"}
                     onClick={() => changeView(item.id)}
                     tabIndex={isOpen ? 0 : -1}
@@ -763,29 +800,28 @@ export default function ConsolePage() {
             </div>
           ) : null}
 
-          <div className="view-stage" key={view}>
-            {view === "account" && <AccountView open={key => {
+          <div key={authUser.id} className="view-stage">
+            {keep("account") && <div hidden={view!=="account"}><AccountView active={view==="account"} open={key => {
               if (key === "assistant") { window.location.assign("/chat"); return; }
               const group = groupsFor(authUser).find(g => g.items.some(item => item.id === key));
               if (group) {
                 setExpandedGroup(group.items.length > 1 ? group.id : null);
                 changeView(key as ViewId);
               }
-            }}/>}
-            {view === "finance" && <iframe title="财务工作台" src="/api/finance/workspace"
-              sandbox="allow-scripts allow-downloads" style={{width:"100%",height:"calc(100dvh - 115px)",minHeight:510,border:0}}/>}
-            {view === "products" && <Products employee={authUser.role!=="admin"}/>}
+            }}/></div>}
+            {keep("finance") && <div hidden={view!=="finance"}><FinanceWorkspace/></div>}
+            {keep("products") && <div hidden={view!=="products"}><Products employee={authUser.role!=="admin"}/></div>}
             {view === "agents" && <AgentCenter/>}
-            {view === "migration" && <MigrationView refreshVersion={commerceRefreshVersion} />}
+            {keep("migration") && <div hidden={view!=="migration"}><MigrationView visible={view==="migration"} refreshVersion={commerceRefreshVersion} /></div>}
             {view === "personalShop" && <PersonalShopView onDirtyChange={setPersonalShopDirty} refreshVersion={commerceRefreshVersion} />}
             {view === "acquisition" && <AcquisitionView onDirtyChange={setAcquisitionDirty} refreshVersion={commerceRefreshVersion} />}
-            {view === "support" && <SupportView initialFilter={supportFilter} />}
+            {keep("support") && <div hidden={view!=="support"}><SupportView visible={view==="support"} initialFilter={supportFilter} /></div>}
             {view === "tradeInbox" && <TradeInbox embedded />}
             {view === "dashboard" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target, waitingOnly) => {
               changeView(target, waitingOnly);
               setExpandedGroup(navigationGroups.find(group => group.items.some(item => item.id === target))?.id ?? null);
             }} />}
-            {view === "commerce" && <CommerceView canConnect={authUser.role === "admin"} setNotice={setNotice} refreshVersion={commerceRefreshVersion} />}
+            {keep("commerce") && <div hidden={view!=="commerce"}><CommerceView visible={view==="commerce"} canConnect={authUser.role === "admin"} setNotice={setNotice} refreshVersion={commerceRefreshVersion} /></div>}
             {view === "users" && <UserManagementView />}
             {view === "modules" && (
               <ModulesView modules={modules} capabilities={capabilities} tools={tools} busy={busy} setBusy={setBusy} refreshAll={refreshAll} setNotice={setNotice} />

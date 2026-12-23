@@ -25,6 +25,8 @@ def tools_for(conn, team, rules):
 
 
 def agent_info(conn, uid):
+    from tools.rag_chat.mcp_tools import list_chat_tools
+
     team = team_for(conn, uid)
     if team not in TEAMS:
         return None
@@ -47,7 +49,26 @@ def agent_info(conn, uid):
                 for k, v in document_versions(conn, eligible).items()
             )
         ),
-        tools=[dict(key=t.key, name=t.name, skill=t.skill) for t in tools],
+        tools=[
+            dict(
+                key=t.key,
+                name=t.name,
+                skill=t.skill,
+                mode=t.mode,
+                workflows=t.workflows,
+            )
+            for t in tools
+        ],
+        mcp=[
+            dict(
+                server=t["server_id"],
+                name=t["name"],
+                label=t["server_name"] + " / " + t["name"],
+                fields=list(t["inputSchema"].get("properties", {}))[:15],
+            )
+            for t in list_chat_tools(conn, uid)
+            if isinstance(t["inputSchema"], dict)
+        ],
     )
 
 
@@ -121,13 +142,18 @@ def attach_agent(conn, uid, model, scope):
     return instruction, check
 
 
-def product_answer(text):
+def matching_products(text):
     sku = re.search(r"(?<!\d)(\d{3}(?:-[a-z0-9]+)?)(?!\d)", text, re.I)
     if sku:
         query = sku.group().upper()
         items = [p for p in PRODUCTS if query in (p["sku"], p["code"])]
     else:
         items = [p for p in PRODUCTS if p["name"] in text or p["name"][-3:] in text]
+    return items
+
+
+def product_answer(text):
+    items = matching_products(text)
     if not items:
         return "虚拟产品库未匹配具体规格。请输入三位编号，例如 001、002、003 或 004。"
     return "以下均为虚拟资料，不可作为真实商品承诺。\n" + "\n".join(
@@ -279,7 +305,8 @@ def plan_skill(conn, uid, team, rules, text):
         rules["name"]
         + "。"
         + rules["persona"]
-        + "。只做技能路由。只输出一个下列工具编号，无匹配输出 none。不得执行动作或输出其他文字。"
+        + "。只做技能路由。将问题拆成最多三个必要步骤，按依赖顺序仅输出工具编号的 JSON 数组。"
+        + "依赖具体商品时先选 products。每个编号只能出现一次。无匹配输出 []，不得生成参数、工具结果或执行动作。"
     )
     menu = [dict(id=c.key, skill=c.skill) for c in tools]
     try:
@@ -291,7 +318,22 @@ def plan_skill(conn, uid, team, rules, text):
                 system=system,
             ).strip()
             guard(conn, uid, team, rules["version"])
-            selected = next((c.key for c in tools if c.key == value), None)
+            # Accept a legacy single id. Never interpret model-provided arguments.
+            allowed = {c.key for c in tools}
+            try:
+                proposed = [value] if value in allowed else json.loads(value)
+            except ValueError:
+                proposed = []
+            selected = (
+                proposed
+                if (
+                    isinstance(proposed, list)
+                    and len(proposed) <= 3
+                    and all(isinstance(k, str) and k in allowed for k in proposed)
+                    and len(set(proposed)) == len(proposed)
+                )
+                else []
+            )
             conn.execute("BEGIN IMMEDIATE")
             guard(conn, uid, team, rules["version"])
             history = load(conn, "decision." + uid, [])
@@ -303,7 +345,8 @@ def plan_skill(conn, uid, team, rules, text):
                         department=team,
                         version=rules["version"],
                         at=now_iso(),
-                        tool=selected,
+                        tool=selected[0] if selected else None,
+                        plan=selected,
                     ),
                     *history,
                 ][:100],
@@ -315,15 +358,20 @@ def plan_skill(conn, uid, team, rules, text):
         raise HTTPException(503, "模型暂不可用，可关闭模型选择后使用本地技能") from None
 
 
-def local_request(conn, request, text, planning=False):
+def local_request(conn, request, text, planning=False, context=None, mcp=None):
+    from .agent_turn import Turn
+
     uid = request.state.user_id
     team = team_for(conn, uid)
     if team not in TEAMS:
         raise HTTPException(403, "请使用已分配部门的员工账号")
     rules = policy(conn, team)
     try:
+        turn = Turn(conn, uid, team, rules)
+        if planning and mcp:
+            raise HTTPException(400, "模型选择和手动 MCP 查询请分开执行")
         selected = plan_skill(conn, uid, team, rules, text) if planning else None
-        result = run_local(conn, team, rules, text, selected=selected)
+        result = turn.run(text, selected, context, mcp)
         guard(conn, uid, team, rules["version"])
     except PermissionError as exc:
         raise HTTPException(409, str(exc)) from exc

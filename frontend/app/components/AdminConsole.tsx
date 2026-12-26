@@ -684,7 +684,7 @@ export default function ConsolePage() {
       window.removeEventListener("pageshow",check);
     };
   }, [authUser]);
-  if (!authUser) return <main style={{padding:32}}>{notice || "正在加载工作台…"}</main>;
+  if (!authUser) return <main style={{padding:32}}>{notice || "正在加载工作台…"}{notice&&<button className="button secondary" onClick={()=>location.reload()}>重新加载</button>}</main>;
   const roleLabel = authUser.role === "admin" ? "管理员" : {commerce:"电商部",finance:"财务部",hr:"人事部","":"员工"}[authUser.department];
   return (
     <main className="shell plan-console">
@@ -876,6 +876,7 @@ export default function ConsolePage() {
             {view === "workflows" && <WorkflowCatalogView workflows={workflows} />}
             {view === "runs" && (
               <RunsView
+                admin={authUser?.role==="admin"}
                 runs={runs}
                 logs={logs}
                 uploadHistory={uploadHistory}

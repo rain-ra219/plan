@@ -1,6 +1,7 @@
 """Resolve company guidance for one department. No policy grants are stored here."""
 
 from .catalog import load
+from .prompt_library import render
 
 BASE = dict(
     name="Plan AI 企业助手",
@@ -27,6 +28,7 @@ def compose(company, rules, tools, mode):
     slots = resolve(company, rules)
     parts = [
         "企业助手 · " + company["name"],
+        render(company, "AGENT_MAIN"),
         company["identity"],
         "当前岗位 · " + rules["name"],
         rules["persona"],
@@ -48,7 +50,7 @@ def compose(company, rules, tools, mode):
         )
     else:
         raise ValueError("Unsupported mode")
-    return "\n".join([*parts, BOUNDARY])
+    return "\n".join(filter(None, [*parts, BOUNDARY]))
 
 
 def preview(company, rules, tools):

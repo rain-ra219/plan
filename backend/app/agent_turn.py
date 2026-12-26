@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from .agents import guard, matching_products, run_local, tools_for
 from .catalog import policy
 from .enterprise import published
+from . import skill_guides
 from .workflow_registry import WorkflowRegistryError, ensure_workflow_available
 
 MAX_STEPS = 5
@@ -17,10 +18,71 @@ ORDINAL = re.compile(r"第([一二三四五六七八九1-9])(?:个|款|种|项|�
 CODE = re.compile(r"(?<!\d)\d{3}(?:-[a-z0-9]+)?(?!\d)", re.I)
 
 
+def explain_intent(text, tools, guides, selected=None, context=None):
+    """Shared by live local turns and the administrator's offline exercise."""
+    text = text.strip().lower()
+    matches = {
+        k: list(
+            dict.fromkeys(
+                word
+                for word in (
+                    cap.name,
+                    *cap.triggers,
+                    guides[k]["title"],
+                    *guides[k]["triggers"],
+                )
+                if word and word.casefold() in text.casefold()
+            )
+        )
+        for k, cap in tools.items()
+    }
+    keys = [k for k, cap in tools.items() if matches[k]]
+    if selected:
+        keys = list(dict.fromkeys([k for k in selected if k in tools] + keys))
+    follow = context and re.search(
+        "第.|这个|这款|它|上一款|用法|怎么用|能发|注意事项|补充装", text
+    )
+    resume = (
+        context
+        and context.pendingImage
+        and ORDINAL.search(text)
+        and "mainImage" in tools
+        and "products" in tools
+        and context.imageVersion == guides["mainImage"]["version"]
+    )
+    if resume and "mainImage" not in keys:
+        keys.append("mainImage")
+    if "products" in tools and (
+        "products" in keys or CODE.search(text) or follow or "mainImage" in keys
+    ):
+        keys = ["products"] + [k for k in keys if k != "products"]
+        if "commerce" in keys and not re.search("店铺|竞品|经营|同步|电商运营", text):
+            keys.remove("commerce")
+    result = []
+    for k in keys:
+        reasons = list(matches[k])
+        if selected and k in selected:
+            reasons.append("模型选择")
+        if k == "products":
+            if CODE.search(text):
+                reasons.append("款号 " + CODE.search(text)[0])
+            if follow:
+                reasons.append("沿用本轮商品上下文")
+            if "mainImage" in keys:
+                reasons.append("主图需要先确认规格")
+        if k == "mainImage" and resume:
+            reasons.append("继续上次主图请求")
+        result.append(dict(key=k, name=tools[k].name, reasons=reasons))
+    return result
+
+
 class Turn:
     def __init__(self, conn, uid, team, rules):
         self.conn, self.uid, self.team, self.rules = conn, uid, team, rules
         self.company = published(conn)
+        self.guides = skill_guides.index(conn, team)
+        self.loaded = []
+        self.intent = []
         self.deadline = time.monotonic() + TURN_SECONDS
         self.seen = set()
         self.steps = []
@@ -29,6 +91,8 @@ class Turn:
         self.answers = []
 
     def check(self):
+        if self.guides != skill_guides.index(self.conn, self.team):
+            raise PermissionError("技能手册已更新，请重新提问")
         if time.monotonic() >= self.deadline:
             raise HTTPException(504, "本次处理超时，已停止后续步骤。请缩小查询范围。")
         guard(
@@ -109,6 +173,7 @@ class Turn:
         if context and not CODE.search(text) and not matching_products(text):
             if (
                 context.owner != self.uid
+                or context.guideVersion != self.guides["products"]["version"]
                 or context.version != self.rules["version"]
                 or context.enterpriseVersion != self.company["version"]
             ):
@@ -121,6 +186,7 @@ class Turn:
             return "未匹配虚拟产品，请提供三位编号，如 001。"
         self.context = dict(
             owner=self.uid,
+            guideVersion=self.guides["products"]["version"],
             version=self.rules["version"],
             enterpriseVersion=self.company["version"],
             code=rows[0]["code"],
@@ -184,22 +250,8 @@ class Turn:
                 raise HTTPException(503, "查询准入暂不可用") from None
             return dict(answer=answer, steps=self.steps, tool=None, context=None)
         text = text.strip().lower()
-        keys = [
-            k
-            for k, cap in tools.items()
-            if cap.name.lower() in text or any(t.lower() in text for t in cap.triggers)
-        ]
-        if selected:
-            keys = list(dict.fromkeys([k for k in selected if k in tools] + keys))
-        follow = context and re.search(
-            "第.|这个|这款|它|上一款|用法|怎么用|能发|注意事项|补充装", text
-        )
-        if "products" in tools and ("products" in keys or CODE.search(text) or follow):
-            keys = ["products"] + [k for k in keys if k != "products"]
-            if "commerce" in keys and not re.search(
-                "店铺|竞品|经营|同步|电商运营", text
-            ):
-                keys.remove("commerce")
+        self.intent = explain_intent(text, tools, self.guides, selected, context)
+        keys = [item["key"] for item in self.intent]
         for key in keys:
             cap = tools[key]
             workflow = cap.workflows and (
@@ -212,8 +264,39 @@ class Turn:
             if len(self.steps) + cost > MAX_STEPS:
                 self.answers.append("已到本轮步骤上限，请将其余任务单独提问。")
                 break
+            if key not in self.allowed():
+                raise PermissionError("工具已停用，请重新提问")
+            guide = skill_guides.active(self.conn, key)
+            if not guide["enabled"] or guide["version"] != self.guides[key]["version"]:
+                raise PermissionError("技能手册已更新，请重新提问")
+            self.loaded.append(
+                dict(
+                    key=key,
+                    title=guide["title"],
+                    version=guide["version"],
+                    steps=guide["steps"],
+                )
+            )
+            if key == "mainImage" and (not self.context or not self.context["sku"]):
+                self.answers.append("请先核对具体商品规格，尚未提交图片任务。")
+                break
             if key == "products":
                 answer = self.product(text, context)
+                if (
+                    self.context
+                    and "mainImage" in keys
+                    and not self.context["sku"]
+                    and len(keys) <= 2
+                ):
+                    self.context.update(
+                        pendingImage=True,
+                        imageVersion=self.guides["mainImage"]["version"],
+                    )
+                    self.answers.append(
+                        answer
+                        + "\n请回复第几个规格，例如「第二个」。确认规格后再检查图片流程，未提交任务。"
+                    )
+                    break
                 if not self.context or answer.startswith("仅匹配"):
                     self.answers.append(answer)
                     break

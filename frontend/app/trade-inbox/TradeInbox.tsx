@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, Globe2, MessageSquareText, Sparkles } from "lucide-react";
+import { ArrowLeft, Globe2, MessageSquareText, PanelsTopLeft, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import SalesExample from "./SalesExample";
+import Simulation from "./Simulation";
 import "./style.css";
 
 type Conversation = { id: string; time: number; ticket: string };
@@ -86,7 +87,7 @@ function Inbox({ cursor, setCursor }: { cursor: number; setCursor: (n: number) =
 }
 
 export default function TradeInbox({ embedded = false }: { embedded?: boolean }) {
-  const [demo, setDemo] = useState(true);
+  const [mode, setMode] = useState<"dual" | "solo" | "live">("dual");
   const [cursor, setCursor] = useState(0);
   const Container = embedded ? "section" : "main";
 
@@ -99,14 +100,15 @@ export default function TradeInbox({ embedded = false }: { embedded?: boolean })
       <header className="ti-page-heading">
         <div>
           {!embedded && <h1>AI 智能客服</h1>}
-          <p>{demo ? "用虚构询盘体验收件、查资料和拟稿。" : "最新会话每 30 秒刷新，核对建议后在国际站发送。"}</p>
+          <p>{mode === "dual" ? "打开买家窗口发一条询盘，业务员在这里核对并回复。" : mode === "solo" ? "用虚构询盘体验收件、查资料和拟稿。" : "最新会话每 30 秒刷新，核对建议后在国际站发送。"}</p>
         </div>
         <div className="ti-tabs" role="group" aria-label="会话模式">
-          <button aria-pressed={demo} onClick={() => { setDemo(true); setCursor(0); }}><Sparkles size={15} />示例体验</button>
-          <button aria-pressed={!demo} onClick={() => { setDemo(false); setCursor(0); }}><Globe2 size={15} />我的国际站</button>
+          <button aria-pressed={mode === "dual"} onClick={() => setMode("dual")}><PanelsTopLeft size={15} />双窗演示</button>
+          <button aria-pressed={mode === "solo"} onClick={() => setMode("solo")}><Sparkles size={15} />单窗体验</button>
+          <button aria-pressed={mode === "live"} onClick={() => { setMode("live"); setCursor(0); }}><Globe2 size={15} />我的国际站</button>
         </div>
       </header>
-      {demo ? <SalesExample /> : <Inbox key={cursor} cursor={cursor} setCursor={setCursor} />}
+      {mode === "dual" ? <Simulation /> : mode === "solo" ? <SalesExample /> : <Inbox key={cursor} cursor={cursor} setCursor={setCursor} />}
     </Container>
   );
 }

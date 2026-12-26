@@ -1,0 +1,28 @@
+.studio{display:grid;gap:14px;color:#183451;min-width:0}
+.studio p,.studio small{color:#556b83;font-size:13px;margin:0;line-height:1.7}
+.studio h3,.heading,.actions,.line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0}
+.heading{justify-content:space-between}
+.heading span{color:#315caf;background:#eff4ff;padding:4px 10px;border-radius:16px;font-size:12px}
+.layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:14px}
+.layout aside,.layout section,.exercise,.learn{background:white;border:1px solid #dae4f1;border-radius:14px;padding:18px;min-width:0}
+.layout section{display:grid;align-content:start;gap:12px}
+.layout aside{padding:12px}
+.layout strong{font-size:12px;color:#64788e;display:block;padding:12px 8px 6px}
+.studio button{border:1px solid #dce6ef;background:white;color:#294769;border-radius:8px;padding:7px 12px;display:inline-flex;gap:6px;align-items:center}
+.layout aside button{width:100%;border-color:transparent;text-align:left;padding:9px 7px}
+.studio button:hover,.studio button[aria-pressed=true]{background:#edf2ff;color:#254ac1;border-color:#dbe3fc}
+.studio button.solid{background:#2154ce;color:white}
+.studio i{width:7px;height:7px;background:#cdd8e4;border-radius:50%}
+.studio i[data-live=true]{background:#0c9d77}
+.studio em{font-size:11px;color:#ad5506;margin-left:auto}
+.layout aside small{display:block;margin:26px 6px 8px}
+.studio code{display:inline-block;color:#2b569b;padding:2px 6px;background:#f2f6fc;margin:3px;font-size:12px}
+.studio code[data-error=true]{color:#aa3429}
+.layout section textarea{min-height:390px;margin:0;line-height:1.85;font-size:14px;padding:16px;tab-size:2}
+.layout section textarea:read-only{background:#f9fbfe}
+.learn summary{cursor:pointer;font-weight:600}
+.learn p,.exercise p{margin:10px 0}
+.exercise fieldset{margin:0;padding:0;min-width:0;border:none}
+.line input{flex:1;min-width:130px}
+.result{padding:14px;line-height:2;background:#eff6ff;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.layout aside button{width:auto}.layout aside small{margin-top:8px}.studio section{padding:12px}}

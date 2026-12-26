@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import hmac
+import threading
 import os
 from typing import Any
 
@@ -23,6 +24,8 @@ from .routers.dashboard import router as dashboard_router
 from .routers.data import router as data_router
 from .routers.feishu import router as feishu_router
 from .routers.intake import router as intake_router
+from .operations import record as record_operation
+from time import monotonic
 from .routers.logs import router as logs_router
 from .routers.knowledge import router as knowledge_router
 from .routers.mcp import router as mcp_router
@@ -34,6 +37,8 @@ from .routers.commerce_operations import router as commerce_operations_router
 from .routers.migration import router as migration_router
 from .routers.customer_service import router as customer_service_router
 from .routers.trade_inbox import router as trade_inbox_router
+from .routers.inquiry import router as inquiry_router, BUYER_PATHS
+from tools.customer_service.inquiry import run_worker
 from .routers.personal_shop import router as personal_shop_router
 from .routers.personal_shop_assets import router as personal_shop_assets_router
 from .routers.acquisition import router as acquisition_router
@@ -76,9 +81,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         from .shared_admission import initialize
         with get_conn() as conn:
             initialize(conn)
+    record_operation("backend", "started")
     start_registered_tool_runtimes()
     start_manual_workers()
-    yield
+    stop = threading.Event()
+    worker = threading.Thread(target=run_worker, args=(stop,), name='inquiry-worker', daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=1)
 
 
 app = FastAPI(title="AI 自动化控制台 Lite", version="0.1.0", lifespan=lifespan)
@@ -94,7 +107,7 @@ app.add_middleware(
 @app.middleware("http")
 async def admin_token_middleware(request: Request, call_next: Any) -> Any:
     expected = admin_token()
-    public_api_paths = {"/api/health", "/api/auth/login"}
+    public_api_paths = {"/api/health", "/api/auth/login", *BUYER_PATHS}
     optional_auth_paths = {"/api/auth/check"}
     protected_api = (
         request.method != "OPTIONS"
@@ -142,6 +155,23 @@ async def admin_token_middleware(request: Request, call_next: Any) -> Any:
     return response
 
 
+@app.middleware("http")
+async def operational_events(request: Request, call_next: Any) -> Any:
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    started = monotonic()
+    component = "chat" if request.url.path.startswith("/api/chat/") else "api"
+    try:
+        response = await call_next(request)
+    except Exception:
+        record_operation(component, 500, monotonic()-started)
+        raise
+    elapsed = monotonic()-started
+    if response.status_code >= 500 or response.status_code == 429 or elapsed >= 10:
+        record_operation(component, response.status_code, elapsed)
+    return response
+
+
 app.include_router(auth_router)
 app.include_router(account_router)
 app.include_router(agent_router)
@@ -158,6 +188,7 @@ app.include_router(commerce_router)
 app.include_router(commerce_operations_router)
 app.include_router(customer_service_router)
 app.include_router(trade_inbox_router)
+app.include_router(inquiry_router)
 app.include_router(migration_router)
 app.include_router(personal_shop_router)
 app.include_router(personal_shop_assets_router)

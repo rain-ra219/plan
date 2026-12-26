@@ -53,6 +53,8 @@ def init_db() -> None:
         if getattr(conn, "postgres", False):
             from .pg_runtime import verify_schema
             verify_schema(conn)
+            from tools.customer_service.inquiry import ensure_schema as ensure_inquiry_schema
+            ensure_inquiry_schema(conn)
             from .departments import ensure_department
             ensure_department(conn)
             from .auth import bootstrap_admin
@@ -449,6 +451,8 @@ def init_db() -> None:
         ensure_support_schema(conn)
         from tools.customer_service.sales_assistant import ensure_schema as ensure_sales_demo_schema
         ensure_sales_demo_schema(conn)
+        from tools.customer_service.inquiry import ensure_schema as ensure_inquiry_schema
+        ensure_inquiry_schema(conn)
         from tools.personal_shop.schema import ensure_schema as ensure_personal_shop_schema
         ensure_personal_shop_schema(conn)
         from tools.personal_shop.media import ensure_schema as ensure_personal_shop_media_schema

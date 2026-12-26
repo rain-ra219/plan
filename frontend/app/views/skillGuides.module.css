@@ -1,0 +1,12 @@
+.layout{display:grid;grid-template-columns:minmax(205px,270px) minmax(0,1fr);gap:18px;align-items:start}
+.group small{margin:14px 0 5px;color:#54708a}
+.group button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:none;background:transparent;border-radius:8px;color:#28425c}
+.group button:hover{background:#f4f7fc}
+.group button[aria-pressed=true]{background:#e9f1ff;color:#174ea8;font-weight:600}
+.editor{border:0;margin:0;padding:0;min-width:0}
+.editor>label{display:block;margin-top:14px;font-weight:550}
+.editor label input,.editor label textarea{font-weight:400!important}
+.result{background:#f1f7ff;border-radius:12px;margin-top:14px;padding:14px}
+.result ol{padding-left:20px}
+.result li{margin-bottom:6px}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.group button{width:auto;display:inline-flex}.group svg{display:none}}

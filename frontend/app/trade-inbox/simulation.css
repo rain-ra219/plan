@@ -1,0 +1,77 @@
+.sim-bar, .sim-bar > div, .sim-record, .sim-buyer-brand, .sim-buyer-card > header, .sim-progress, .sim-quick {
+  display: flex; align-items: center; gap: 10px;
+}
+.ti-tabs { flex-wrap: wrap; }
+.sim-bar { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.sim-bar > div { color: var(--sales-muted); font-size: 13px; flex-wrap: wrap; }
+.sim-bar strong { color: var(--sales-ink); }
+.sim-dot, .sim-wait { width: 7px; height: 7px; border-radius: 50%; background: #36976c; }
+.sim-wait { background: #d6511d; }
+.sim-seller .sales-workspace { position: relative; border: 0; background: transparent; box-shadow: none; }
+.sim-seller .sales-workspace::before { content: ""; position: absolute; inset: 0; grid-column: 1/-1; grid-row: 1/2; background: white; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 1px var(--sales-border),0 6px 24px #17203309; }
+.sim-seller .sales-workspace > * { position: relative; }
+.sim-seller .sales-inbox { max-height: var(--sales-workspace-height); overflow-y: auto; scrollbar-width: thin; }
+.sim-seller .sales-chat { background: white; }
+.sim-seller .sales-assistant { background: white; }
+.sim-seller .sales-contact { overflow-wrap: anywhere; }
+.sim-seller .sales-chat-header { padding-block: 9px; }
+.sim-seller .sales-message div, .sim-buyer-page .sales-message div { overflow-wrap: anywhere; }
+.sim-seller .sales-assistant-content { min-width: 0; }
+.sim-muted, .sim-hint, .sim-record, .sim-profile-strip, .sim-foot, .sim-editor small { color: var(--sales-muted); font-size: 12px; line-height: 1.6; }
+.sim-seller .sim-muted, .sim-buyer-page .sim-profile-strip { padding: 10px 16px; overflow-wrap: anywhere; }
+.sim-hint, .sim-editor small { display: block; margin-top: 10px; }
+.sim-seller .sim-summary { font-size: 13px; line-height: 1.55; margin-bottom: 12px; overflow-wrap: anywhere; }
+.sim-summary strong { display: block; font-size: 12px; margin-bottom: 4px; color: var(--sales-muted); }
+.sim-record { padding: 13px 20px; border-top: 1px solid var(--sales-border); }
+.sim-record svg { color: #358664; }
+.sim-seller .sim-start { grid-column: 2/-1; min-height: 330px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 30px 16px; gap: 13px; }
+.sim-start > svg { color: var(--sales-orange); }
+.sim-start p, .sim-buyer-card header p { font-size: 13px; line-height: 1.75; color: var(--sales-muted); }
+.sim-start h2 { font-size: 20px; }
+.sim-flow { grid-column: 1/-1; }
+.ti-shell .sim-error, .ti-shell .sim-link, .sim-failure { margin: 6px 0 12px; padding: 10px; border-radius: 8px; color: #923710; background: #fff0e8; font-size: 13px; overflow-wrap: anywhere; }
+.sim-link a { color: var(--sales-indigo); text-decoration: underline; }
+.sim-failure button, .sim-editor .sales-text-button { margin: 7px 0; }
+.ti-shell .sim-progress { color: var(--sales-indigo); font-size: 13px; margin: 0 0 12px; }
+.ti-shell.sim-buyer-page { max-width: 760px; padding: 18px 20px; }
+.sim-buyer-brand { margin-bottom: 15px; font-size: 15px; }
+.sim-buyer-brand span { color: var(--sales-muted); font-size: 13px; }
+.sim-buyer-card { background: white; border: 1px solid var(--sales-border); border-radius: 16px; overflow: hidden; box-shadow: 0 14px 44px #2737560b; }
+.sim-buyer-card > header { padding: 16px 18px; border-bottom: 1px solid var(--sales-border); }
+.sim-buyer-card h1 { font-size: 17px; line-height: 1.45; }
+.sim-buyer-card .sales-chat-scroll { height: clamp(220px, calc(100dvh - 505px), 500px); }
+.sim-profile-fields { padding: 12px 18px; display: grid; grid-template-columns: 1fr 1.3fr .8fr; gap: 8px; }
+.sim-profile-fields label { color: var(--sales-muted); font-size: 12px; }
+.sim-profile-fields input { border: 1px solid var(--sales-border); padding: 8px; width: 100%; margin-top: 4px; border-radius: 7px; color: var(--sales-ink); font-size: 13px; }
+.sim-buyer-card .sales-composer { padding: 16px 18px; }
+.sim-buyer-card .sales-composer textarea { margin-block: 10px; }
+.sim-buyer-page .sim-foot { margin-top: 12px; text-align: center; }
+.sim-quick { flex-wrap: wrap; gap: 6px; }
+.sim-quick .sim-burst { color: #9b3e1b; background: #fff0e8; font-weight: 650; }
+.sim-batch { display: grid; gap: 4px; background: #f3f1ff; color: var(--sales-indigo); padding: 11px 13px; margin-bottom: 12px; border-radius: 8px; font-size: 13px; }
+.sim-batch span { font-size: 12px; }
+.sim-memory { margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--sales-border); font-size: 12px; }
+.sim-memory summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 650; color: var(--sales-indigo); }
+.sim-memory summary::after { content: '展开'; margin-left: auto; font-weight: 400; }
+.sim-memory[open] summary::after { content: '收起'; }
+.sim-memory p, .sim-memory small { color: var(--sales-muted); display: block; margin: 7px 0; line-height: 1.55; }
+.sim-memory > div { border-top: 1px solid var(--sales-border); padding: 8px 0; }
+.sim-memory strong { overflow-wrap: anywhere; margin-left: 10px; }
+.sim-memory input { display: block; width: 100%; border-radius: 6px; border: 1px solid var(--sales-border); padding: 6px; margin-top: 4px; }
+.sim-memory footer { display: flex; gap: 8px; }
+@container (max-width: 900px) {
+  .sim-seller .sales-assistant { box-shadow: 0 0 0 1px var(--sales-border); }
+  .sim-seller .sales-chat { border-top-right-radius: 14px; }
+  .sim-seller .sales-buyer { grid-template-columns: auto minmax(0, 1fr); }
+  .sim-seller .sales-buyer > svg, .sim-seller .sim-wait { display: none; }
+}
+@container (max-width: 560px) {
+  .sim-seller .sim-start { grid-column: 1/-1; min-height: 240px; background: white; border-radius: 0 0 14px 14px; }
+  .sim-seller .sales-chat { border-radius: 0; height: 370px; }
+  .sim-seller .sales-buyer-list li { flex-basis: 147px; }
+  .sim-seller .sales-chat-header { flex-wrap: wrap; }
+  .sim-seller .sales-contact { min-width: 100px; }
+  .sim-profile-fields { grid-template-columns: 1fr 1fr; }
+  .sim-profile-fields label:nth-child(2) { order: 3; grid-column: 1/-1; }
+  .ti-tabs button { padding: 7px; }
+}

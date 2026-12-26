@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import {ConversationActions} from "./ConversationActions";
 import { api } from "../lib/api";
 import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
@@ -34,10 +35,14 @@ type ChatSession = {
   updated_at: string;
 };
 type Source = { filename: string; page: number; text: string; rerank_score?: number; source_type?: string; status?: string; input_fields?: ToolField[] };
-type ProductContext = {owner:string;version:number;enterpriseVersion:number;code:string;sku:string};
+type ProductContext = {owner:string;version:number;enterpriseVersion:number;guideVersion:number;code:string;sku:string;pendingImage?:boolean;imageVersion?:number};
+type LoadedGuide = {key:string;version:number;title:string;steps:string[]};
 type Step = {kind:string;label:string;ms:number};
 type ReadTool = {server:string;name:string;label:string;fields:string[]};
+type Intent={key:string;name:string;reasons:string[]};
 type ChatMessage = {
+  intent?:Intent[];
+  guides?:LoadedGuide[];
   steps?: Step[];
   plain?: boolean;
   id: string;
@@ -47,7 +52,7 @@ type ChatMessage = {
   created_at: string;
 };
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
-type Agent = {enterpriseName:string;enterpriseVersion:number;name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string}[]};
+type Agent = {extras?:string[];enterpriseName:string;enterpriseVersion:number;name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string}[]};
 type ChatAccess = {
   agent?:Agent;
   hasKnowledgeBaseAccess: boolean;
@@ -81,7 +86,9 @@ export default function PublicChatPage() {
   const productContext = useRef<ProductContext | null>(null);
   const [shortcut,setShortcut]=useState<{key:string;name:string}>();
   const agent=access?.agent;
-  const canAsk=!!agent || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured);
+  const [opening,setOpening]=useState(false);
+  const [failedSession,setFailedSession]=useState<ChatSession>();
+  const canAsk=!opening && !failedSession && (!!agent || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured));
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -96,11 +103,16 @@ export default function PublicChatPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const requestVersion = useRef(0);
 
-  const filteredSessions = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return keyword ? sessions.filter((item) => item.title.toLowerCase().includes(keyword)) : sessions;
-  }, [search, sessions]);
-
+  type Cursor={before:string; before_id:string};
+  const [next,setNext]=useState<Cursor|null>(null);
+  const [historyBusy,setHistoryBusy]=useState(false);
+  const [historyError,setHistoryError]=useState("");
+  const [initError,setInitError]=useState(false);
+  const historyVersion=useRef(0);
+  const currentSearch=useRef("");
+  const restoreKey=user ? "plan:last:"+user.id : "";
+  const restored=useRef(false);
+  const filteredSessions=sessions;
   const groupedSessions = useMemo(() => {
     const groups = new Map<string, ChatSession[]>();
     filteredSessions.forEach((session) => {
@@ -110,22 +122,46 @@ export default function PublicChatPage() {
     return groups;
   }, [filteredSessions]);
 
-  const loadSessions = async () => {
-    const rows = await api<ChatSession[]>("/api/chat/sessions");
-    setSessions(rows);
-    return rows;
+  const loadSessions = async (cursor?:Cursor|null) => {
+    const token=++historyVersion.current;
+    const params={q:currentSearch.current.trim(),...cursor};
+    setHistoryBusy(true);
+    setHistoryError("");
+    try {
+      const data=await api<{items:ChatSession[];next:Cursor|null}>("/api/chat/sessions/search",{method:"POST",body:JSON.stringify(params),signal:AbortSignal.timeout(15000)});
+      if(token!==historyVersion.current)return;
+      setSessions(old=>cursor ? [...old,...data.items.filter(item=>!old.some(prev=>prev.id===item.id))] : data.items);
+      setNext(data.next);
+    } catch {
+      if(token===historyVersion.current){
+        if(!cursor){setSessions([]);setNext(null)}
+        setHistoryError("历史记录暂时无法加载");
+      }
+    } finally {if(token===historyVersion.current)setHistoryBusy(false)}
   };
 
+  useEffect(()=>{
+    if(!user)return;
+    currentSearch.current=search;
+    setSessions([]);setNext(null);setHistoryBusy(true);setHistoryError("");
+    const timer=setTimeout(()=>void loadSessions(),search?280:0);
+    return ()=>{clearTimeout(timer); historyVersion.current++};
+  },[search,user]);
+
   useEffect(() => {
-    Promise.all([api<AuthUser>("/api/auth/me"), api<ChatAccess>("/api/chat/access"), loadSessions()])
+    let active=true;
+    const get=<T,>(path:string)=>api<T>(path,{signal:AbortSignal.timeout(15000)});
+    Promise.all([get<AuthUser>("/api/auth/me"), get<ChatAccess>("/api/chat/access")])
       .then(([currentUser, chatAccess]) => {
+        if(!active)return;
         setUser(currentUser);
         setAccess(chatAccess);
         const sku=new URLSearchParams(location.search).get("sku");
         if (sku && /^\d{3}-[A-Z0-9]+$/.test(sku)) setContent("请查询虚拟产品 "+sku+" 的规格和注意事项");
       })
-      .catch((error) => setNotice(error instanceof Error ? error.message : "加载失败"))
-      .finally(() => setLoading(false));
+      .catch(()=>{if(active)setInitError(true)})
+      .finally(()=>{if(active)setLoading(false)});
+    return ()=>{active=false};
   }, []);
 
   useEffect(() => {
@@ -133,7 +169,7 @@ export default function PublicChatPage() {
   }, [messages, pendingQuestion, sending]);
 
   useEffect(() => {
-    if(!user || !agent) return;
+    if(!user || !access) return;
     let disposed=false, checking=false;
     const recheck=async()=>{
       if(document.hidden || checking) return;
@@ -141,7 +177,7 @@ export default function PublicChatPage() {
       try {
         const [me,next]=await Promise.all([api<AuthUser>("/api/auth/me"),api<ChatAccess>("/api/chat/access")]);
         if(!disposed && (me.id!==user.id || me.department!==user.department || me.role!==user.role ||
-            JSON.stringify(next.agent)!==JSON.stringify(agent))){
+            JSON.stringify(next)!==JSON.stringify(access))){
           requestVersion.current++;
           productContext.current=null;
           setMessages([]);
@@ -160,9 +196,15 @@ export default function PublicChatPage() {
       window.removeEventListener("pageshow",recheck);
       window.clearInterval(timer);
     };
-  },[user,agent]);
+  },[user,access]);
 
+  function remember(id:string){
+    if(!restoreKey)return;
+    try {if(id)sessionStorage.setItem(restoreKey,id);else sessionStorage.removeItem(restoreKey)}catch{}
+  }
   const newChat = () => {
+    remember("");
+    setFailedSession(undefined);setOpening(false);setNotice("");
     productContext.current=null;
     setRemote(undefined);
     setShortcut(undefined);setCloud(false);setPlanning(false);
@@ -183,15 +225,26 @@ export default function PublicChatPage() {
     setSending(false);
     setPendingQuestion("");
     setMessages([]);
+    setSessionId("");setOpening(true);setFailedSession(undefined);setNotice("");setContent("");
     try {
-      setSessionId(session.id);
-      const result = await api<ChatMessage[]>(`/api/chat/sessions/${session.id}/messages`);
-      if (version === requestVersion.current) setMessages(result);
-      setSidebarOpen(false);
+      const result = await api<ChatMessage[]>("/api/chat/sessions/"+encodeURIComponent(session.id)+"/messages",{signal:AbortSignal.timeout(15000)});
+      if(version!==requestVersion.current)return;
+      setSessionId(session.id);setMessages(result);remember(session.id);setSidebarOpen(false);
     } catch (error) {
+      if(version!==requestVersion.current)return;
+      remember("");setFailedSession(session);
       setNotice(error instanceof Error ? error.message : "对话记录加载失败");
-    }
+    } finally {if(version===requestVersion.current)setOpening(false)}
   };
+
+  useEffect(()=>{
+    if(!restoreKey||restored.current)return;
+    restored.current=true;
+    if(new URLSearchParams(location.search).has("sku"))return;
+    let id:string|null=null;
+    try{id=sessionStorage.getItem(restoreKey)}catch{}
+    if(id)void openSession({id,title:"知识问答",created_at:"",updated_at:""});
+  },[restoreKey]);
 
   const send = async (value = content, toolInputs?: Record<string, unknown>, cancelTool = false) => {
     const question = value.trim();
@@ -209,6 +262,7 @@ export default function PublicChatPage() {
       if(!window.confirm("将所填参数发送至只读工具 "+remote.label+"，不发送给模型。确认查询？"))return;
     }
     if (agent && (planning || cloud) && !window.confirm(cloud ? "本次将发送问题、相关对话、检索内容和获准工具结果到已配置的模型服务。请确认均为公开或虚拟数据。" : "本次将发送问题、岗位指令与授权技能说明到已配置的模型服务。请确认只包含公开或虚拟内容。")) return;
+    if(agent && !cloud && sessionId && !window.confirm("本地技能将开启临时对话，已保存的问答仍可从历史中打开。继续吗？"))return;
     const version = ++requestVersion.current;
     setSending(true);
     setPendingQuestion(question);
@@ -218,7 +272,7 @@ export default function PublicChatPage() {
       setShortcut(undefined);
       setPlanning(false);
       if(agent && !cloud){
-        const reply=await api<{answer:string;tool?:{key:string;name:string};context?:ProductContext;steps:Step[]}>("/api/chat/agent",{
+        const reply=await api<{answer:string;intent?:Intent[];tool?:{key:string;name:string};context?:ProductContext;steps:Step[];guides?:LoadedGuide[]}>("/api/chat/agent",{
           method:"POST",body:JSON.stringify({content:mcp?"只读查询":question,planning,context:productContext.current,mcp})
         });
         if(version!==requestVersion.current)return;
@@ -227,8 +281,8 @@ export default function PublicChatPage() {
         const created_at=new Date().toISOString();
         setMessages(old=>[...(sessionId?[]:old),
           {id:"q"+version,role:"user",content:remote?"查询 "+remote.label:question,sources:[],created_at},
-          {id:"a"+version,role:"assistant",content:reply.answer,steps:reply.steps,plain:!!remote,sources:[],created_at}]);
-        setSessionId("");setShortcut(reply.tool);return;
+          {id:"a"+version,role:"assistant",content:reply.answer,intent:reply.intent,steps:reply.steps,guides:reply.guides,plain:!!remote,sources:[],created_at}]);
+        remember("");setSessionId("");setShortcut(reply.tool);return;
       }
       setCloud(false);
       productContext.current=null;
@@ -237,14 +291,14 @@ export default function PublicChatPage() {
         body: JSON.stringify({ content: question, sessionId, toolInputs, cancelTool, cloudConsent:cloud })
       });
       if (version !== requestVersion.current) return;
-      setSessionId(result.session.id);
-      setMessages((current) => [...current, result.user_message, result.assistant_message]);
+      remember(result.session.id);setSessionId(result.session.id);
+      setMessages((current) => [...(sessionId?current:[]), result.user_message, result.assistant_message]);
       await refreshAfterChatSuccess(loadSessions, (message) => {
         if (version === requestVersion.current) setNotice(message);
       });
     } catch (error) {
       if (version !== requestVersion.current) return;
-      setNotice(error instanceof Error ? error.message : "回答生成失败");
+      setNotice(error instanceof TypeError ? "网络中断，请先查看历史确认是否生成，避免重复提交。" : error instanceof Error ? error.message : "回答生成失败");
       setContent(question);
     } finally {
       if (version === requestVersion.current) {
@@ -277,6 +331,7 @@ export default function PublicChatPage() {
   };
 
   const logout = async () => {
+    remember("");
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);
     window.location.assign("/login");
   };
@@ -295,9 +350,9 @@ export default function PublicChatPage() {
           <button className="mobile-close" onClick={() => setSidebarOpen(false)}><X size={18} /></button>
         </div>
         <button className="new-chat-button" onClick={newChat}><MessageSquarePlus size={17} />新建对话</button>
-        <label className="chat-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索历史对话" /></label>
+        <label className="chat-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} placeholder="搜索全部历史标题" /></label>
         <div className="public-session-groups">
-          {loading ? <div className="session-loading"><Loader2 className="spin" size={16} />加载对话</div> : null}
+          {loading || historyBusy ? <div className="session-loading"><Loader2 className="spin" size={16} />加载对话</div> : null}
           {["今天", "7 天内", "30 天内", "更早"].map((group) => {
             const items = groupedSessions.get(group) || [];
             if (!items.length) return null;
@@ -316,7 +371,9 @@ export default function PublicChatPage() {
               </section>
             );
           })}
-          {!loading && !filteredSessions.length ? <div className="session-empty">还没有历史对话</div> : null}
+          {historyError && <div role="alert" className="session-empty">{historyError} <button onClick={()=>void loadSessions(next)}>重试</button></div>}
+          {!historyBusy&&!historyError&&next&&<button className="history-more" onClick={()=>void loadSessions(next)}>加载更早的对话</button>}
+          {!loading && user && !historyBusy && !historyError && !filteredSessions.length && <div className="session-empty">{search?"没有匹配的标题":"还没有已保存的对话"}</div>}
         </div>
         <div className="public-account">
           <button onClick={() => setAccountOpen((value) => !value)}>
@@ -357,6 +414,9 @@ export default function PublicChatPage() {
           </div>
         </header>
 
+        {initError&&<div className="public-notice" role="alert">账号或权限加载失败，已暂停问答。<button onClick={()=>location.reload()}>重新加载</button></div>}
+        {opening&&<div className="public-notice">正在核对权限并恢复对话…</div>}
+        {failedSession&&<div className="public-notice"><button onClick={()=>void openSession(failedSession)}>重试读取对话</button><button onClick={newChat}>新建对话</button></div>}
         {notice ? <div className="public-notice"><span>{notice}</span><button onClick={() => setNotice("")}><X size={14} /></button></div> : null}
 
         <div className={messages.length || pendingQuestion ? "public-chat-content has-messages" : "public-chat-content"}>
@@ -382,7 +442,16 @@ export default function PublicChatPage() {
                       <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>
                     </details>}
                     {message.plain ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> : <ChatContent content={message.content} messageId={message.id} />}
+                    {message.guides?.map(g=><details key={g.key} className="skill-guide">
+                      <summary>操作手册 · {g.title}　V{g.version}</summary>
+                      <ol>{g.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+                    </details>)}
                     {message === messages[messages.length - 1] ? message.sources?.filter((source) => source.status === "input_required" && source.input_fields).map((source, index) => <ToolInputForm key={index} fields={source.input_fields!} disabled={sending} onSubmit={(values) => void send("已补充查询参数", values)} onCancel={() => void send("取消工具查询", undefined, true)} />) : null}
+                    {!!message.intent?.length&&<details><summary>为什么选择这些技能？</summary>
+                      {message.intent.map(i=><div key={i.key}>{i.name} · {i.reasons.join("、")}</div>)}
+                    </details>}
+                    {message.role==="assistant"&&message===messages[messages.length-1]&&sessionId&&agent?.cloud&&!!agent.extras?.length&&!sending&&
+                      <ConversationActions key={message.id} keys={agent.extras} version={agent.enterpriseVersion} session={sessionId} last={message.id} fill={q=>{setContent(q);setCloud(true);setPlanning(false);setRemote(undefined)}}/>}
                     {message.role === "assistant" ? <button className="copy-answer" onClick={() => copyAnswer(message)}><Copy size={14} />复制</button> : null}
                     {message.sources?.length ? (
                       <div className="public-sources">
@@ -411,7 +480,7 @@ export default function PublicChatPage() {
 
         <footer className="public-composer-wrap">
           {shortcut&&<a style={{display:"block",color:"#1256ae",marginBottom:8}} href={"/admin?view="+encodeURIComponent(shortcut.key)}>打开{shortcut.name} →</a>}
-          {agent && <div style={{marginBottom:8,fontSize:13,color:"#385778"}}>{agent.name} · 本地技能不保存对话，请勿填入真实敏感资料。
+          {agent && <div style={{marginBottom:8,fontSize:13,color:"#385778"}}>{agent.name} · {cloud?"云端问答会保存，临时对话不会随问题上传。":"本地技能仅本页可见，刷新或切换后清空。"}请勿填入敏感资料。
             {!!agent.mcp?.length && !planning && !cloud && <div>
               <select aria-label="只读查询" disabled={sending} value={remote?agent.mcp.indexOf(remote):""} onChange={e=>setRemote(e.target.value===""?undefined:agent.mcp?.[Number(e.target.value)])}>
                 <option value="">部门技能</option>

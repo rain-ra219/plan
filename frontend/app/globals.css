@@ -2947,6 +2947,9 @@ tbody tr:hover td {
   overflow-y: auto;
 }
 
+.skill-guide {margin-top:12px;padding:10px 14px;border:1px solid #dbe6f4;border-radius:12px;color:#254766;background:#f7faff;font-size:14px;overflow-wrap:anywhere}
+.skill-guide summary {cursor:pointer;font-weight:550}
+.skill-guide ol {margin:8px 0 0;padding-left:20px;line-height:1.8}
 .chat-welcome {
   display: flex;
   width: min(760px, calc(100% - 40px));
@@ -4573,3 +4576,8 @@ tbody tr:hover td {
 .support-workbench .primary-button:hover:not(:disabled) { background: #1d4ed8; }
 .support-workbench .secondary-button { color: #334155; border: 1px solid #cbd5e1; background: white; }
 .support-workbench .secondary-button:hover:not(:disabled) { background: #f1f5f9; }
+
+.ops-panel {grid-column:1/-1;padding:16px;overflow:auto;max-height:340px}
+.ops-panel p,.ops-panel summary{font-size:13px;margin:10px 0}
+.ops-panel summary,.ops-panel button,.history-more,.public-session-groups .session-empty button{cursor:pointer;color:#285ea5}
+.history-more{width:100%;border:0;background:transparent;padding:12px}

@@ -3,11 +3,14 @@ import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from .. import prompt_library
 
 from ..agents import PRODUCTS, local_request, run_local, tools_for
 from .. import enterprise
+from .. import skill_guides
 from ..catalog import (
+    available,
     TEAMS,
     ITEMS,
     REGISTRY,
@@ -37,6 +40,13 @@ class Overrides(BaseModel):
 
 
 class Company(Overrides):
+    prompts: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("prompts")
+    @classmethod
+    def check_prompts(cls, values):
+        return prompt_library.validate(values)
+
     name: str = Field(min_length=1, max_length=30)
     identity: str = Field(min_length=1, max_length=1200)
     routing: str = Field(min_length=1, max_length=600)
@@ -62,6 +72,9 @@ class Config(BaseModel):
 
 
 class ProductContext(BaseModel):
+    guideVersion: int = Field(default=1, ge=1)
+    pendingImage: bool = False
+    imageVersion: int | None = None
     enterpriseVersion: int = Field(default=1, ge=1)
     owner: str = Field(max_length=128)
     version: int
@@ -85,6 +98,8 @@ class Question(BaseModel):
 
 class Preview(Question):
     config: Config
+    trialKey: str = Field(default="", max_length=80)
+    trialWord: str = Field(default="", max_length=24)
 
 
 class Backup(BaseModel):
@@ -190,6 +205,7 @@ def overview():
                 draft=load(conn, "enterprise.draft", None),
                 versions=load(conn, "enterprise.history", []),
                 defaults=enterprise.BASE,
+                library=prompt_library.catalog(),
             ),
             teams=teams,
             items=[t.public() for t in ITEMS],
@@ -232,6 +248,66 @@ def fallback(payload: Backup, request: Request):
         return routes
 
 
+def guide_cap(key):
+    if key not in REGISTRY:
+        raise HTTPException(404, "未注册该能力")
+    return REGISTRY[key]
+
+
+@admin.get("/guides/{key}")
+def guide_details(key: str):
+    cap = guide_cap(key)
+    with get_conn() as conn:
+        return skill_guides.details(conn, cap.key)
+
+
+@admin.put("/guides/{key}/{action}")
+def write_guide(
+    key: str,
+    action: Literal["draft", "publish"],
+    payload: skill_guides.Guide,
+    request: Request,
+):
+    cap = guide_cap(key)
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        skill_guides.update(conn, key, payload, action == "publish")
+        result = skill_guides.details(conn, key)
+        event = (
+            "保存手册草稿"
+            if action == "draft"
+            else "发布技能手册"
+            if payload.enabled
+            else "停用助手技能"
+        )
+        audit(conn, request, event, f"{cap.name} V{result['active']['version']}")
+        return result
+
+
+class GuideTrial(BaseModel):
+    guide: skill_guides.Guide
+    question: str = Field(min_length=1, max_length=300)
+
+
+@admin.post("/guides/{key}/trial")
+def try_guide(key: str, payload: GuideTrial):
+    cap = guide_cap(key)
+    with get_conn() as conn:
+        rules = policy(conn, cap.team)
+        authorized = (
+            key in rules["agent"] and key in rules["manual"] and available(conn, cap)
+        )
+        match = skill_guides.matches(cap, payload.guide.model_dump(), payload.question)
+        return dict(
+            authorized=authorized,
+            matched=match,
+            enabled=payload.guide.enabled,
+            steps=payload.guide.steps
+            if match and authorized and payload.guide.enabled
+            else [],
+        )
+
+
 @admin.put("/enterprise/{action}")
 def save_enterprise(
     action: Literal["draft", "publish"], payload: Company, request: Request
@@ -241,7 +317,9 @@ def save_enterprise(
         current = enterprise.published(conn)
         if current["version"] != payload.version:
             raise HTTPException(409, "其他窗口已发布新版本，请刷新后重新核对")
-        data = payload.model_dump()
+        if "prompts" not in payload.model_fields_set and current.get("prompts"):
+            raise HTTPException(409, "请刷新后再编辑，当前版本包含提示词配置")
+        data = payload.model_dump(exclude_unset=True)
         if action == "publish":
             data["version"] += 1
             save(
@@ -293,11 +371,33 @@ def effective(team: Team, payload: Composition):
 @admin.post("/{team}/preview")
 def preview(team: Team, payload: Preview):
     with get_conn() as conn:
+        from ..agent_turn import explain_intent
+
         rules = check_config(conn, team, payload.config)
+        tools = {t.key: t for t in tools_for(conn, team, rules)}
+        guides = skill_guides.index(conn, team)
+        intent = explain_intent(payload.content, tools, guides)
+        trial = None
+        if payload.trialKey or payload.trialWord:
+            key, word = payload.trialKey, payload.trialWord.strip()
+            if key not in tools or len(word) < 2:
+                raise HTTPException(400, "请选择当前开放的技能并填写 2–24 字的触发词")
+            guides[key] = dict(guides[key], triggers=[*guides[key]["triggers"], word])
+            trial = explain_intent(payload.content, tools, guides)
         return dict(
+            intent=intent,
+            trial=trial,
+            available=[dict(key=t.key, name=t.name) for t in tools.values()],
             name=rules["name"],
             persona=rules["persona"],
-            **run_local(conn, team, rules, payload.content, True),
+            **run_local(
+                conn,
+                team,
+                rules,
+                payload.content,
+                True,
+                selected=intent[0]["key"] if intent else None,
+            ),
         )
 
 

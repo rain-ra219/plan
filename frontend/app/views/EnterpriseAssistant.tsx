@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { PromptStudio, type Template } from "./PromptStudio";
 import { Bot, Layers, History } from "lucide-react";
 import { api } from "../lib/api";
 import s from "./agent.module.css";
@@ -8,8 +9,8 @@ import s from "./agent.module.css";
 export const fields = {routing:"工具选择", knowledge:"知识库使用", answer:"回答格式"};
 export const slots = Object.keys(fields) as (keyof typeof fields)[];
 export type Overrides = Partial<Record<keyof typeof fields,string>>;
-type Company = Required<Overrides> & {name:string;identity:string;version:number};
-export type Enterprise = {active:Company;draft:Company|null;versions:Company[];defaults:Company};
+type Company = Required<Overrides> & {name:string;identity:string;version:number;prompts?:Record<string,string>};
+export type Enterprise = {active:Company;draft:Company|null;versions:Company[];defaults:Company;library:Template[]};
 type Resolved = {
   planning:string;cloud:string;skills:{id:string;name:string;skill:string}[];
   sources:Record<keyof typeof fields,string>;departmentVersion:number;enterpriseVersion:number;
@@ -57,14 +58,14 @@ export function Effective({team,edit,bases}:{team:string;edit:object;bases:{id:s
   </section>;
 }
 
-export function EnterpriseAssistant({value,names,bases,onChange,busy,work}:{
-  value:Enterprise; names:Record<string,string>;bases:{id:string;name:string}[];
+export function EnterpriseAssistant({value,names,bases,onChange,busy,work,studio,configs}:{
+  studio:boolean;configs:Record<string,unknown>;value:Enterprise; names:Record<string,string>;bases:{id:string;name:string}[];
   onChange:(value:Enterprise,message:string)=>void;
   busy:boolean;work:(fn:()=>Promise<void>)=>Promise<void>;
 }){
   const [draft,setDraft]=useState(value.draft||value.active);
   const [team,setTeam]=useState("commerce");
-  const restore=(source:Company)=>setDraft({...source,version:value.active.version});
+  const restore=(source:Company)=>setDraft({...source,prompts:source.prompts||{},version:value.active.version});
   const save=(action:"draft"|"publish")=>work(async()=>{
     const result=await api<Company>(root+"/enterprise/"+action,{method:"PUT",body:JSON.stringify(draft)});
     const publishing=action==="publish";
@@ -72,6 +73,15 @@ export function EnterpriseAssistant({value,names,bases,onChange,busy,work}:{
     onChange(publishing?{...value,active:result,draft:null,versions:[value.active,...value.versions].slice(0,10)}:
       {...value,draft:result},publishing?"企业助手已发布。下次请求按各部门权限和新指令执行。":"企业草稿已保存。线上仍使用发布版。");
   });
+  const buttons=<div className={s.row}>
+    <button type="button" className={s.secondary} onClick={()=>save("draft")}>保存企业草稿</button>
+    <button type="button" className={s.primary} onClick={()=>{if(confirm("将全部企业草稿（含提示词）发布到三个部门？部门权限保持不变。"))void save("publish")}}>发布到全部门</button>
+    <small>企业助手与提示词共用版本 · V{value.active.version}{JSON.stringify(draft)!==JSON.stringify(value.draft||value.active)?" · 改动未保存":value.draft?" · 草稿已保存":""}</small>
+  </div>;
+  if(studio)return <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0,display:"grid",gap:14}}>
+    {buttons}
+    <PromptStudio library={value.library} values={draft.prompts||{}} active={value.active.prompts||{}} change={prompts=>setDraft({...draft,prompts})} names={names} configs={configs}/>
+  </fieldset>
   return <fieldset className={s.columns} disabled={busy}>
     <section className={s.panel}>
       <h3><Bot size={18}/>企业主助手 · V{value.active.version}{value.draft?" · 有草稿":""}</h3>
@@ -80,10 +90,7 @@ export function EnterpriseAssistant({value,names,bases,onChange,busy,work}:{
       <label>企业身份与职责<textarea rows={4} maxLength={1200} value={draft.identity} onChange={e=>setDraft({...draft,identity:e.target.value})}/></label>
       {slots.map(k=><label key={k}>{fields[k]}<textarea rows={3} value={draft[k]} maxLength={600} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}
       <small>这些内容用于模型规划或云端问答。请勿填写密钥和内部敏感信息。本地业务计算仍按固定规则执行。</small>
-      <div className={s.row}>
-        <button type="button" className={s.secondary} onClick={()=>save("draft")}>保存企业草稿</button>
-        <button type="button" className={s.primary} onClick={()=>{if(confirm("确认将企业通用指令发布到三个部门？部门覆盖项和权限保持不变。"))void save("publish")}}>发布到全部门</button>
-      </div>
+      {buttons}
     </section>
     <div className={s.page}>
       <section className={s.panel}>

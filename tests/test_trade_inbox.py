@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from uuid import uuid4
 
 import httpx
@@ -11,9 +12,11 @@ from app.routers import trade_inbox
 from tools.commerce.taobao import sign_top
 from tools.customer_service import alibaba_im as im
 from tools.customer_service import sales_assistant
+from tools.customer_service import inquiry
 
 
 ROOT = '/api/chat/trade-inbox'
+SIM = ROOT + '/simulation'
 
 
 @pytest.fixture
@@ -158,3 +161,224 @@ def test_inbound_survives_model_error_and_reads_missing_sku(employees, monkeypat
     monkeypatch.setattr(sales_assistant, 'generate_text', lambda *a, **kw: next(outputs))
     result = alice.post(url).json()
     assert result['sources'][0]['matched'] is False and '没有对应' in result['sources'][0]['text']
+
+
+def buyer_window(seller, thread=None):
+    response = seller.post(SIM + '/invites', json={'thread': thread})
+    assert response.status_code == 200
+    return TestClient(app, headers={'x-simulation-link': response.json()['ticket']})
+
+
+def inbound(content='Can I order 10 AX-17 units?'):
+    return {'id': str(uuid4()), 'name': 'Taylor', 'company': 'Sample', 'country': 'US', 'content': content}
+
+
+@pytest.fixture
+def advance(monkeypatch):
+    current = inquiry.clock()
+    monkeypatch.setattr(inquiry, 'clock', lambda: current)
+
+    def tick(seconds):
+        nonlocal current
+        current += timedelta(seconds=seconds)
+    return tick
+
+
+def test_dual_window_auto_create_ai_handoff_and_owner_scope(employees, monkeypatch, temp_db, advance):
+    alice, bob = employees
+    buyer = buyer_window(alice)
+    assert buyer.get(SIM + '/buyer').json()['items'] == []
+    assert alice.get(SIM + '/inbox').json()['customers'] == []
+    assert buyer.get(SIM + '/inbox').status_code == 401
+    assert TestClient(app).get(SIM + '/buyer').status_code == 404
+    message = inbound()
+    assert buyer.post(SIM + '/buyer/messages', json={**message, 'role': 'salesperson'}).status_code == 422
+    for _ in range(2):
+        assert buyer.post(SIM + '/buyer/messages', json=message).status_code == 200
+    assert buyer.post(SIM + '/buyer/messages', json={**message, 'content': 'altered'}).status_code == 409
+    profile, = alice.get(SIM + '/inbox').json()['customers']
+    thread = profile['thread']
+    path = SIM + '/threads/' + thread
+    assert profile['name'] == 'Taylor' and profile['waiting'] and profile['job_status'] == 'pending'
+    assert bob.get(SIM + '/inbox').json()['customers'] == []
+    assert bob.get(path).status_code == 404
+    assert bob.post(SIM + '/invites', json={'thread': thread}).status_code == 404
+    monkeypatch.setattr(inquiry, 'get_model_profile_config', lambda *_: {'model': 'test', 'apiKey': 'fixture'})
+    outputs = iter(['{"topics":["inventory"],"sku":"AX-17","summary":"询问 10 件库存"}', 'Private draft: 24 available.'])
+    monkeypatch.setattr(sales_assistant, 'generate_text', lambda *_args, **_kwargs: next(outputs))
+    assert not inquiry.process_next()
+    advance(5)
+    assert inquiry.process_next() and not inquiry.process_next()
+    detail = alice.get(path).json()
+    assert detail['status'] == 'success' and '24' in detail['draft']['sources'][0]['text']
+    visible = buyer.get(SIM + '/buyer')
+    assert 'Private draft' not in visible.text and 'draft' not in visible.json() and 'sources' not in visible.text
+    reply = dict(id=str(uuid4()), expected=message['id'], content='Yes, we can supply 10.')
+    assert bob.post(path + '/reply', json=reply).status_code == 404
+    for _ in range(2):
+        assert alice.post(path + '/reply', json=reply).is_success
+    assert alice.post(path + '/reply', json={**reply, 'id': str(uuid4())}).status_code == 409
+    assert [row['content'] for row in buyer.get(SIM + '/buyer').json()['items']] == [message['content'], reply['content']]
+    assert alice.get(path).json()['draft']['summary'] == '询问 10 件库存'
+    assert '询问 10 件库存' not in buyer.get(SIM + '/buyer').text
+    assert not alice.get(SIM + '/inbox').json()['customers'][0]['waiting']
+    reopened = buyer_window(alice, thread)
+    assert reopened.get(SIM + '/buyer').json() == buyer.get(SIM + '/buyer').json()
+    assert reopened.post(SIM + '/buyer/messages', json=inbound('When can you ship?')).is_success
+    assert len(alice.get(SIM + '/inbox').json()['customers']) == 1
+    assert len(alice.get(path).json()['items']) == 3
+    assert buyer_window(bob).get(SIM + '/buyer').json()['items'] == []
+    with temp_db.get_conn() as conn:
+        assert conn.execute('SELECT count(*) FROM customers').fetchone()[0] == 0
+        conn.execute('UPDATE inquiry_demo_links SET expires=0')
+    assert buyer.get(SIM + '/buyer').status_code == 404
+
+
+def test_dual_window_stale_draft_and_manual_fallback(employees, monkeypatch, advance):
+    alice, _ = employees
+    buyer = buyer_window(alice)
+    original, update = inbound(), inbound('Actually 30, please.')
+    buyer.post(SIM + '/buyer/messages', json=original).raise_for_status()
+    path = SIM + '/threads/' + alice.get(SIM + '/inbox').json()['customers'][0]['thread']
+    monkeypatch.setattr(inquiry, 'get_model_profile_config', lambda *_: {'model': 'test', 'apiKey': 'fixture'})
+
+    def change_quantity(*args):
+        buyer.post(SIM + '/buyer/messages', json=update).raise_for_status()
+        return {'text': 'Obsolete draft for 10', 'memory_updates': {'quantity': {'value': '10'}}}
+
+    monkeypatch.setattr(sales_assistant, 'compose', change_quantity)
+    advance(5)
+    assert inquiry.process_next()
+    assert 'Obsolete' not in alice.get(path).text
+    assert not alice.get(path).json()['memory']
+    reply = dict(id=str(uuid4()), expected=original['id'], content='I will check.')
+    assert alice.post(path + '/reply', json=reply).status_code == 409
+    monkeypatch.setattr(inquiry, 'get_model_profile_config', lambda *_: {})
+    advance(5)
+    assert inquiry.process_next() and alice.get(path).json()['status'] == 'failed'
+    assert alice.post(path + '/retry/' + update['id']).is_success
+    assert alice.post(path + '/retry/' + update['id']).status_code == 409
+    assert alice.post(path + '/reply', json={**reply, 'expected': update['id']}).is_success
+    assert inquiry.process_next() and not inquiry.process_next()
+    assert buyer.get(SIM + '/buyer').json()['items'][-1]['content'] == 'I will check.'
+
+
+@pytest.mark.parametrize('phrase,quantity,expected', [
+    ('Actually I need 30.', 30, True), ('改为30件', '30', True), ('I need 130 units', '30', False),
+    ('I need 30.5 kg', '30', False), ('Need AX-30', '30', False),
+])
+def test_memory_requires_actual_quantity_in_buyer_text(phrase, quantity, expected):
+    plan = sales_assistant.Lookups(topics=['inventory'], sku='', facts={'quantity': quantity})
+    group = [dict(id='buyer', role='customer', content=phrase, created_at='2026-12-01')]
+    updates = sales_assistant.extract_updates(plan, group)
+    assert ('quantity' in updates) == expected
+    if expected:
+        assert updates['quantity']['value'] == '30'
+
+
+def test_quiet_window_order_dedup_and_memory(employees, monkeypatch, advance, temp_db):
+    alice, bob = employees
+    buyer = buyer_window(alice)
+    requests = []
+    monkeypatch.setattr(inquiry, 'get_model_profile_config', lambda *_: {'apiKey': 'fixture', 'model': 'mock'})
+
+    def generate(prompt, **kwargs):
+        data = json.loads(prompt)
+        requests.append(data)
+        if isinstance(data, list):
+            return json.dumps({'topics': ['inventory', 'fitment'], 'sku': 'AX-17', 'facts': {
+                'sku': 'AX-17', 'vehicle': '2020 Ford Ranger', 'engine': '2.0L diesel',
+                'quantity': '30', 'destination': 'not in buyer text'}})
+        return 'We have 24 units available.'
+
+    monkeypatch.setattr(sales_assistant, 'generate_text', generate)
+    texts = ['I need AX-17', '2020 Ford Ranger', '2.0L diesel', '10 units', 'Correction: 30 units']
+    for index, text in enumerate(texts):
+        if index:
+            advance(2)
+        message = inbound(text)
+        buyer.post(SIM + '/buyer/messages', json=message).raise_for_status()
+        assert not inquiry.process_next()
+    path = SIM + '/threads/' + alice.get(SIM + '/inbox').json()['customers'][0]['thread']
+    advance(4.9)
+    buyer.post(SIM + '/buyer/messages', json=message).raise_for_status()
+    assert not inquiry.process_next()
+    assert alice.get(path).json()['batch_count'] == len(texts)
+    with temp_db.get_conn() as conn:
+        assert conn.execute('SELECT COUNT(*) FROM task_queue WHERE source=?', (inquiry.SOURCE,)).fetchone()[0] == 1
+    advance(0.1)
+    assert inquiry.process_next() and not inquiry.process_next()
+    assert len(requests) == 2 and [item['content'] for item in requests[0]] == texts
+    state = alice.get(path).json()
+    assert state['draft']['batch_count'] == 5 and state['memory']['quantity']['value'] == '30'
+    assert state['memory']['quantity']['source_id'] == message['id'] and 'destination' not in state['memory']
+    assert 'memory' not in buyer.get(SIM + '/buyer').json() and 'memory_updates' not in state['draft']
+    edit = {'revision': state['memory_revision'], 'values': {'quantity': None, 'destination': 'Texas'}}
+    assert bob.patch(path + '/memory', json=edit).status_code == 404
+    assert alice.patch(path + '/memory', json=edit).status_code == 409
+    alice.post(path + '/reply', json={'expected': message['id'], 'id': str(uuid4()), 'content': 'Please confirm.'}).raise_for_status()
+    edited = alice.patch(path + '/memory', json=edit).json()['memory']
+    assert 'quantity' not in edited and edited['destination']['origin'] == 'seller'
+    assert alice.patch(path + '/memory', json=edit).status_code == 409
+    assert alice.patch(path + '/memory', json={'revision': 2, 'values': {'price': '5'}}).status_code == 422
+    advance(31 * 86400)
+    reopened = buyer_window(alice, path.split('/')[-1])
+    with temp_db.get_conn() as conn:
+        conn.execute("UPDATE sales_demo_inventory SET reserved=20 WHERE sku='AX-17'")
+    for number in range(14):
+        reopened.post(SIM + '/buyer/messages', json=inbound(f'follow-up {number}')).raise_for_status()
+    advance(5)
+    assert inquiry.process_next()
+    assert requests[2][0]['prior_buyer_preferences']['destination'] == 'Texas'
+    assert requests[3]['prior_buyer_preferences']['sku'] == 'AX-17'
+    assert '可售 12 件' in requests[3]['evidence'][0]['text']
+    assert len(requests[2]) == 20 and sum(item['current_batch'] for item in requests[2]) == 14
+    assert alice.get(path).json()['memory']['destination']['value'] == 'Texas'
+    reopened.post(SIM + '/buyer/messages', json=inbound('When can you ship?')).raise_for_status()
+    advance(5)
+    assert inquiry.process_next()
+    assert len(requests[4]) == 13 and requests[4][0]['prior_buyer_preferences']['vehicle'] == '2020 Ford Ranger'
+    assert all('Ranger' not in entry['content'] for entry in requests[4])
+
+
+def test_max_wait_and_independent_buyers(employees, monkeypatch, advance):
+    alice, _ = employees
+    first, second = buyer_window(alice), buyer_window(alice)
+    groups = []
+    monkeypatch.setattr(inquiry, 'get_model_profile_config', lambda *_: {'model': 'fake', 'apiKey': 'fixture'})
+
+    def compose(conn, history, config, count, memory):
+        groups.append([entry['content'] for entry in history])
+        return {'text': 'OK'}
+
+    monkeypatch.setattr(sales_assistant, 'compose', compose)
+    for elapsed in range(20):
+        if elapsed == 0:
+            second.post(SIM + '/buyer/messages', json=inbound('other')).raise_for_status()
+        first.post(SIM + '/buyer/messages', json=inbound(str(elapsed))).raise_for_status()
+        assert inquiry.process_next() == (elapsed == 5)
+        advance(1)
+    assert inquiry.process_next() and not inquiry.process_next()
+    assert groups == [['other'], [str(number) for number in range(20)]]
+
+
+def test_dual_window_same_names_pagination_and_seller_offline(employees, monkeypatch, temp_db):
+    alice, _ = employees
+    buyer, another = buyer_window(alice), buyer_window(alice)
+    buyer.post(SIM + '/buyer/messages', json=inbound()).raise_for_status()
+    another.post(SIM + '/buyer/messages', json=inbound('other buyer')).raise_for_status()
+    contacts = alice.get(SIM + '/inbox').json()['customers']
+    assert len(contacts) == 2 and contacts[0]['thread'] != contacts[1]['thread']
+    thread = contacts[1]['thread']
+    with temp_db.get_conn() as conn:
+        for index in range(55):
+            seq = conn.execute("INSERT INTO inquiry_demo_posts(thread,id,role,content,created_at) VALUES (?,?,'customer',?,'2026-01-01') RETURNING seq", (thread, str(uuid4()), str(index))).fetchone()[0]
+        conn.execute('UPDATE inquiry_demo_customers SET last_seq=? WHERE thread=?', (seq, thread))
+    newest = buyer.get(SIM + '/buyer').json()
+    assert newest['more'] and len(newest['items']) == 50
+    older = buyer.get(SIM + '/buyer', params={'before': newest['items'][0]['seq']}).json()
+    assert not older['more'] and len(older['items']) == 6
+    assert len(another.get(SIM + '/buyer').json()['items']) == 1
+    with temp_db.get_conn() as conn:
+        conn.execute("UPDATE users SET enabled=0 WHERE id='alice'")
+    assert buyer.post(SIM + '/buyer/messages', json=inbound()).status_code == 404

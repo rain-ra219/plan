@@ -18,29 +18,43 @@ def list_sessions(
     user_id: str,
     knowledge_base_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
+    return session_page(conn, user_id, knowledge_base_ids, limit=100)["items"]
+
+
+def session_page(conn, user_id, bases, *, limit=30, query="", before="", before_id=""):
+    """Scan past revoked rows without exposing their IDs or counting them as results."""
     ensure_schema(conn)
-    knowledge_filter = ""
-    parameters: list[Any] = [user_id]
-    if knowledge_base_ids is not None:
-        if not knowledge_base_ids:
-            return []
-        placeholders = ",".join("?" for _ in knowledge_base_ids)
-        knowledge_filter = f" AND s.knowledge_base_id IN ({placeholders})"
-        parameters.extend(knowledge_base_ids)
-    rows = conn.execute(
-        f"""
-        SELECT s.*, kb.name AS knowledge_base_name,
-               (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS message_count
-        FROM chat_sessions s
-        JOIN knowledge_bases kb ON kb.id = s.knowledge_base_id
-        WHERE s.user_id = ?
-        {knowledge_filter}
-        ORDER BY s.updated_at DESC
-        LIMIT 100
-        """,
-        parameters,
-    ).fetchall()
-    return [session_dict(row) for row in rows if session_scope_allowed(conn, row_to_dict(row), user_id)]
+    items = []
+    if bases is not None and not bases:
+        return {"items": [], "next": None}
+    filters = ["s.user_id = ?"]
+    values = [user_id]
+    if bases is not None:
+        filters.append("s.knowledge_base_id IN (" + ",".join("?" for _ in bases) + ")")
+        values.extend(bases)
+    if query.strip():
+        filters.append("LOWER(s.title) LIKE LOWER(?) ESCAPE '!'")
+        values.append("%" + query.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%")
+    while True:
+        seek = " AND (s.updated_at < ? OR (s.updated_at = ? AND s.id < ?))" if before else ""
+        args = values + ([before, before, before_id] if before else [])
+        rows = conn.execute(f"""
+            SELECT s.*, kb.name AS knowledge_base_name,
+                   (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id=s.id) AS message_count
+            FROM chat_sessions s JOIN knowledge_bases kb ON kb.id=s.knowledge_base_id
+            WHERE {" AND ".join(filters)}{seek}
+            ORDER BY s.updated_at DESC, s.id DESC LIMIT 100
+        """, args).fetchall()
+        for row in rows:
+            if not session_scope_allowed(conn, row_to_dict(row), user_id):
+                continue
+            if len(items) == limit:
+                last = items[-1]
+                return {"items": items, "next": {"before": last["updated_at"], "before_id": last["id"]}}
+            items.append(session_dict(row))
+        if len(rows) < 100:
+            return {"items": items, "next": None}
+        before, before_id = rows[-1]["updated_at"], rows[-1]["id"]
 
 
 def get_messages(conn: Any, session_id: str, user_id: str) -> list[dict[str, Any]]:
@@ -106,6 +120,9 @@ def ask_knowledge_base(
     )
     from app.agents import attach_agent
     persona, check_scope = attach_agent(conn,user_id,model_config,search_scope)
+    from app.enterprise import published
+    from app.prompt_library import render
+    company = published(conn) if persona else {}
     if persona and not old_scope.issubset(set(search_scope)):
         raise PermissionError("历史会话包含未经批准的资料，请新建对话")
     model_ready = bool(model_config.get("apiKey") and model_config.get("model"))
@@ -123,7 +140,8 @@ def ask_knowledge_base(
             planner = generate_text
             if persona:
                 def planner(prompt, *, config, system):
-                    return generate_text(prompt,config=config,system=system+"\n岗位范围：\n"+persona)
+                    guidance = render(company, "KNOWLEDGE_TOOL_DESCRIPTION")
+                    return generate_text(prompt,config=config,system=persona+"\n"+guidance+"\n"+system)
             plan = route_question(clean_question, history, model_config, mcp_tools, planner)
         used_model = model_config
     elif not mcp_tools:
@@ -173,6 +191,13 @@ def ask_knowledge_base(
         answer = "已取消本次工具查询。"
     elif route == "direct":
         answer = "你好！我可以帮你查询知识库资料和已授权的业务数据，请告诉我具体问题。"
+        direct = render(company, "SYSTEM_CHAT")
+        if direct and model_ready:
+            with stage("answer"):
+                check_scope()
+                answer = generate_text(clean_question, config=model_config,
+                    system=persona+"\n"+direct+"\n仅处理闲聊与用户给定文本。无检索和执行结果，不能声称已查询、已记忆或已办理。")
+                check_scope()
     elif route == "clarify":
         answer = "请说明需要查询的具体事项，并提供已知的编号或日期范围。我只能依据知识库资料和已授权工具返回的数据回答。"
     elif route == "unavailable":
@@ -198,7 +223,7 @@ def ask_knowledge_base(
                 allowed={(t["server_id"],t["name"]) for t in list_chat_tools(conn,user_id=user_id)}
                 if any(s.get("source_type")=="mcp" and (s.get("server_id"),s.get("tool_name")) not in allowed for s in tool_sources):
                     raise PermissionError("工具授权已变更")
-            answer = generate_text(prompt, config=model_config, system=SYSTEM_PROMPT+("\n"+persona if persona else ""))
+            answer = generate_text(prompt, config=model_config, system="\n".join(filter(None, [persona, render(company, "KB_ANSWER"), SYSTEM_PROMPT])))
         if missing_knowledge:
             answer = "未取得所需的知识库依据，以下仅提供工具可核实的数据，涉及文档规则的判断暂无法完成。\n\n" + answer
         check = citation_check(answer, len(sources))

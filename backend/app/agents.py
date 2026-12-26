@@ -10,17 +10,20 @@ from fastapi import HTTPException
 from .catalog import TEAMS, REGISTRY, available, policy, team_for, load
 from .database import get_model_profile_config_by_id
 from .enterprise import published, compose
+from . import skill_guides
 
 PRODUCTS = json.loads(Path(__file__).with_name("demo_products.json").read_text("utf8"))
 
 
 def tools_for(conn, team, rules):
+    guides = skill_guides.index(conn, team)
     return [
         cap
         for cap in REGISTRY.values()
         if cap.team == team
         and cap.key in rules["agent"]
         and cap.key in rules["manual"]
+        and guides[cap.key]["enabled"]
         and available(conn, cap)
     ]
 
@@ -39,7 +42,9 @@ def agent_info(conn, uid):
     eligible = set(user_knowledge_base_ids(conn, uid)).intersection(
         rules.get("cloudBases", [])
     )
+    guides = skill_guides.index(conn, team)
     return dict(
+        extras=[k for k in ("RECOMMENDED_QUESTIONS", "CONVERSATION_SUMMARY", "AGENT_CONTEXT_COMPACTION", "AGENT_MEMORY_EXTRACTION") if company.get("prompts",{}).get(k)],
         enterpriseName=company["name"],
         enterpriseVersion=company["version"],
         name=rules["name"],
@@ -60,6 +65,8 @@ def agent_info(conn, uid):
                 skill=t.skill,
                 mode=t.mode,
                 workflows=t.workflows,
+                guideTitle=guides[t.key]["title"],
+                guideVersion=guides[t.key]["version"],
             )
             for t in tools
         ],
@@ -110,8 +117,11 @@ def attach_agent(conn, uid, model, scope):
         return "", lambda: None
     rules = policy(conn, team)
     company = published(conn)
+    guides = skill_guides.index(conn, team)
 
     def check():
+        if guides != skill_guides.index(conn, team):
+            raise PermissionError("技能手册已更新，请重新提问")
         guard(
             conn,
             uid,
@@ -209,13 +219,10 @@ def finance_answer(text):
 
 def run_local(conn, team, rules, text, preview=False, selected=None):
     tools = tools_for(conn, team, rules)
+    guides = skill_guides.index(conn, team)
     text = text.strip().lower()
     cap = next(
-        (
-            t
-            for t in tools
-            if t.name.lower() in text or any(w.lower() in text for w in t.triggers)
-        ),
+        (t for t in tools if skill_guides.matches(t, guides[t.key], text)),
         None,
     )
     if selected:
@@ -387,6 +394,8 @@ def local_request(conn, request, text, planning=False, context=None, mcp=None):
         raise HTTPException(409, str(exc)) from exc
     return dict(
         **result,
+        guides=turn.loaded,
+        intent=turn.intent,
         name=rules["name"],
         version=rules["version"],
         enterpriseName=turn.company["name"],

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Query
 from pydantic import BaseModel, Field
 
 from ..auth import ROLE_USER
 from ..agents import agent_info
+from ..prompt_library import actions
 from ..catalog import policy, TEAMS
 from ..chat_limits import ChatLimitError, StorageUnavailable
 from ..database import get_conn
@@ -16,6 +17,7 @@ from tools.rag_chat.service import (
     delete_session,
     get_messages,
     list_sessions,
+    session_page,
     rename_session,
 )
 
@@ -114,10 +116,30 @@ def get_chat_models(request: Request) -> list[dict[str, Any]]:
         return public_chat_settings_dict(conn)["models"]
 
 
+class SessionSearch(BaseModel):
+    q: str = Field("", max_length=120)
+    before: str = Field("", max_length=64)
+    before_id: str = Field("", max_length=128)
+
+
+@router.post("/api/chat/sessions/search")
+def search_sessions(payload: SessionSearch, request: Request):
+    # Keep titles out of reverse-proxy URL logs.
+    return get_chat_sessions(request, True, payload.q, payload.before, payload.before_id)
+
+
 @router.get("/api/chat/sessions")
-def get_chat_sessions(request: Request) -> list[dict[str, Any]]:
+def get_chat_sessions(
+    request: Request, page: bool = False, q: str = Query("", max_length=120),
+    before: str = Query("", max_length=64), before_id: str = Query("", max_length=128),
+) -> Any:
+    if bool(before) != bool(before_id):
+        raise HTTPException(422, "分页参数不完整")
     with get_conn() as conn:
         knowledge_base_ids, _ = chat_access_scope(conn, request, require_ready=False)
+        if page or q or before:
+            return session_page(conn, request_user_id(request), knowledge_base_ids,
+                                query=q, before=before, before_id=before_id)
         return list_sessions(conn, request_user_id(request), knowledge_base_ids)
 
 
@@ -212,3 +234,22 @@ def remove_chat_session(session_id: str, request: Request) -> dict[str, str]:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+@router.post("/api/chat/sessions/{sid}/assist")
+def assist(sid: str, payload: actions.Action, request: Request):
+    try:
+        with get_conn() as conn:
+            _, model_id = chat_access_scope(conn, request)
+            return actions.run(conn, request_user_id(request), sid, payload, model_id)
+    except ChatLimitError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except StorageUnavailable as exc:
+        raise HTTPException(503, "问答服务暂不可用") from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(400, "会话不可用或模型未配置") from exc
+    except Exception as exc:
+        raise HTTPException(502, "整理未完成，请检查模型服务") from exc

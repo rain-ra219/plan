@@ -172,7 +172,7 @@ def enqueue_task(
     return result
 
 
-def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
+def claim_next_task(conn: Any, *, source: str = "", ready_at: str | None = None) -> dict[str, Any] | None:
     postgres = getattr(conn, "postgres", False)
     if postgres:
         if not conn.in_transaction:
@@ -192,7 +192,7 @@ def claim_next_task(conn: Any, *, source: str = "") -> dict[str, Any] | None:
     if source:
         source_filter = "AND q.source = ?"
 
-    params.append(current)
+    params.append(ready_at or current)
     if source:
         params.append(source)
 

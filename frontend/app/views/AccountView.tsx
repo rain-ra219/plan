@@ -26,14 +26,17 @@ export function AccountView({ open, active=true }: { open: (key: string) => void
   useEffect(() => {
     if (!active) return;
     const abort = new AbortController();
+    const timer=window.setTimeout(()=>{
+      abort.abort();setLoading(false);setError("账号信息响应超过 12 秒，请重试。");
+    },12000);
     setLoading(true);
     setError("");
     api<typeof runs>("/api/auth/my-runs",{signal:abort.signal}).then(v=>{if(!abort.signal.aborted)setRuns(v)}).catch(()=>{if(!abort.signal.aborted)setRuns([])});
     api<Account>("/api/auth/account", {signal:abort.signal})
       .then(value => { if (!abort.signal.aborted) setData(value); })
       .catch(() => { if (!abort.signal.aborted) setError("暂时无法读取账号信息，请重试。"); })
-      .finally(() => { if (!abort.signal.aborted) setLoading(false); });
-    return () => abort.abort();
+      .finally(() => { window.clearTimeout(timer);if (!abort.signal.aborted) setLoading(false); });
+    return () => {window.clearTimeout(timer);abort.abort()};
   }, [revision,active]);
   const reload = <button className={styles.refresh} disabled={loading} onClick={()=>refresh(n=>n+1)}>
     <RefreshCw size={14} className={loading ? "spin" : ""}/> 刷新数据</button>;
@@ -43,6 +46,7 @@ export function AccountView({ open, active=true }: { open: (key: string) => void
   const peak = Math.max(1,...Object.values(data.days));
   const opens = data.tools.reduce((sum,t)=>sum+t.opens,0);
   return <div className={styles.account}>
+    {error&&<p role="alert">{error} 当前显示上次结果。</p>}
     <section className={styles.profile}>
       <div className={styles.identity}>
         <span className={styles.avatar}><UserRound size={27}/></span>
@@ -71,7 +75,7 @@ export function AccountView({ open, active=true }: { open: (key: string) => void
             <div className={styles.track}><i style={{height:(100*value/peak)+"%"}}/></div>
             <small>{i===6?"今天":date.slice(5).replace("-","/")}</small>
           </div>)}</div>
-        <small>按北京时间统计保留会话中的提问，包含今天。</small>
+        <small>按北京时间统计本人保存的云端提问，包含今天。本地临时技能不计入。</small>
       </div>
     </section>
     <section className={styles.card}>

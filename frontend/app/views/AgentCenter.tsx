@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Boxes, Activity, ShieldCheck, History, SlidersHorizontal, RefreshCw } from "lucide-react";
+import { Bot, Boxes, Activity, ShieldCheck, History, SlidersHorizontal, RefreshCw, BookOpen } from "lucide-react";
+import { SkillGuides } from "./SkillGuides";
 import { api } from "../lib/api";
 import s from "./agent.module.css";
 import { EnterpriseAssistant, Effective, fields, slots, type Enterprise, type Overrides } from "./EnterpriseAssistant";
@@ -53,14 +54,22 @@ export function AgentCenter(){
     await load();setNotice(action==="publish"?"新版本已发布，下一轮请求使用新权限。":"草稿已保存，员工仍使用发布版。");
   });
   return <div className={s.page}>
-    <nav className={s.tabs}>{[4,0,1,2,3].map(i=>{
-      const label=["部门助手","能力目录","模型运行","变更记录","企业主助手"][i];
-      const Icon=[Bot,Boxes,Activity,History,SlidersHorizontal][i];
+    <nav className={s.tabs}>{[4,6,0,5,1,2,3].map(i=>{
+      const label=["部门助手","能力目录","模型运行","变更记录","企业主助手","技能手册","提示词与意图"][i];
+      const Icon=[Bot,Boxes,Activity,History,SlidersHorizontal,BookOpen,BookOpen][i];
       return <button key={label} disabled={busy} aria-pressed={tab===i} onClick={()=>{setTab(i);setNotice("")}}><Icon size={16}/>{label}</button>
     })}</nav>
     {notice&&<div role="status" className={s.notice}>{notice}</div>}
-    <div hidden={tab!==4}>
-      <EnterpriseAssistant value={data.enterprise} names={names} bases={data.bases} work={work} busy={busy}
+    <div hidden={tab!==5}>
+      <SkillGuides items={data.items} onSave={async()=>{
+        try{
+          const next=await api<Overview>(root);
+          setData(old=>old?{...old,audit:next.audit}:next);
+        }catch{setNotice("手册已保存，变更记录暂时无法刷新。")}
+      }}/>
+    </div>
+    <div hidden={tab!==4&&tab!==6}>
+      <EnterpriseAssistant studio={tab===6} configs={Object.fromEntries(Object.entries(data.teams).map(([k,v])=>[k,v.active]))} value={data.enterprise} names={names} bases={data.bases} work={work} busy={busy}
         onChange={(enterprise,message)=>{setData({...data,enterprise});setNotice(message)}}/>
     </div>
     {tab===0&&<>

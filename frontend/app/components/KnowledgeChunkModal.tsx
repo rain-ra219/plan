@@ -76,14 +76,14 @@ export function KnowledgeChunkModal({
   const visibleChunks = chunks.slice(0, visibleCount);
 
   const reindex = async () => {
-    if (!window.confirm("重新索引会再次调用 Embedding 模型，可能产生少量费用。确认继续吗？")) return;
+    if (!window.confirm("提交后会暂停现有问答，重新审核通过后才会执行索引。确认继续吗？")) return;
     setReindexing(true);
     try {
       await api(`/api/knowledge-documents/${document.id}/reindex`, {
         method: "POST",
         body: JSON.stringify(settings)
       });
-      setNotice("重新索引任务已进入队列");
+      setNotice("索引设置已保存，请重新审核");
       await onReindexed();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "重新索引失败");
@@ -116,7 +116,7 @@ export function KnowledgeChunkModal({
                 <button className="button secondary fit" type="button" onClick={reindex} disabled={reindexing}>
                   {reindexing ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}重新索引
                 </button>
-                <small>修改参数后重新生成片段和向量；此操作会调用 Embedding 模型。</small>
+                <small>修改参数后需重新审核，批准索引会调用向量模型。</small>
               </div>
             ) : null}
             {chunks.length !== document.chunk_count ? (

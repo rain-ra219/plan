@@ -2,11 +2,11 @@ from datetime import datetime, timedelta
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import Query, APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from .. import prompt_library
+from .. import prompt_library, model_budget as ledger
 
-from ..agents import PRODUCTS, local_request, run_local, tools_for
+from ..agents import PRODUCTS, local_request, tools_for
 from .. import enterprise
 from .. import skill_guides
 from ..catalog import (
@@ -154,7 +154,7 @@ def model_status(row):
         eligible=not op
         and row["provider_mode"] == "chat"
         and row["purpose"] in ("default", "text", "demo"),
-        **inspect(identity(url, row["model"])),
+        **inspect(identity(url, row["model"], row["purpose"] if op else "text")),
     )
 
 
@@ -371,12 +371,14 @@ def effective(team: Team, payload: Composition):
 @admin.post("/{team}/preview")
 def preview(team: Team, payload: Preview):
     with get_conn() as conn:
-        from ..agent_turn import explain_intent
+        from ..agent_turn import PreviewTurn, explain_intent
 
         rules = check_config(conn, team, payload.config)
         tools = {t.key: t for t in tools_for(conn, team, rules)}
         guides = skill_guides.index(conn, team)
-        intent = explain_intent(payload.content, tools, guides)
+        turn = PreviewTurn(conn, "", team, rules)
+        result = turn.run(payload.content)
+        intent = turn.intent
         trial = None
         if payload.trialKey or payload.trialWord:
             key, word = payload.trialKey, payload.trialWord.strip()
@@ -390,14 +392,7 @@ def preview(team: Team, payload: Preview):
             available=[dict(key=t.key, name=t.name) for t in tools.values()],
             name=rules["name"],
             persona=rules["persona"],
-            **run_local(
-                conn,
-                team,
-                rules,
-                payload.content,
-                True,
-                selected=intent[0]["key"] if intent else None,
-            ),
+            **result,
         )
 
 
@@ -444,7 +439,17 @@ def capabilities(request: Request):
 
 
 @router.get("/api/products")
-def products(request: Request):
+def products(request: Request, internal: bool = False):
+    if internal:
+        from ..product_archive import read, visible
+
+        with get_conn() as conn:
+            state = read(conn)
+            return dict(
+                virtual=False,
+                items=visible(state),
+                version=state["history"][0]["version"] if state["history"] else 0,
+            )
     return dict(virtual=True, items=PRODUCTS)
 
 
@@ -462,22 +467,58 @@ def ask(payload: Question, request: Request):
 
 
 @router.get("/api/auth/my-runs")
-def my_runs(request: Request):
+def my_runs(
+    request: Request,
+    page: bool = False,
+    limit: int = Query(100, ge=1, le=100),
+    before: str = Query("", max_length=64),
+    before_id: str = Query("", max_length=128),
+    status: str = Query("", max_length=32),
+    query: str = Query("", max_length=80),
+):
+    if bool(before) != bool(before_id):
+        raise HTTPException(422, "分页参数不完整")
     with get_conn() as conn:
         uid = request.state.user_id
         team = getattr(request.state, "department", "")
         keys = REGISTRY if request.state.user_role == "admin" else permitted(conn, team)
-        rows = conn.execute(
-            """SELECT q.id,q.workflow_id,q.status,q.created_at,q.ended_at,q.attempt_count
-          FROM task_queue q JOIN app_settings a ON a.key='plan.v11.owner.' || q.id
-          WHERE a.value=? ORDER BY q.created_at DESC LIMIT 100""",
-            (json.dumps([uid, team], ensure_ascii=False),),
-        )
-        return [
-            dict(**dict(r), name=keys[JOB_KEYS[r["workflow_id"]]].name)
-            for r in rows
-            if JOB_KEYS.get(r["workflow_id"]) in keys
+        workflows = [
+            w
+            for w, k in JOB_KEYS.items()
+            if k in keys and query.strip().casefold() in keys[k].name.casefold()
         ]
+        if not workflows:
+            return {"items": [], "next": None} if page else []
+        filters = [
+            "a.value=?",
+            "q.workflow_id IN (" + ",".join("?" for _ in workflows) + ")",
+        ]
+        params = [json.dumps([uid, team], ensure_ascii=False), *workflows]
+        if status:
+            filters.append("q.status=?")
+            params.append(status)
+        if before:
+            filters.append("(q.created_at<? OR (q.created_at=? AND q.id<?))")
+            params.extend([before, before, before_id])
+        rows = conn.execute(
+            f"""
+            SELECT q.id,q.workflow_id,q.status,q.created_at,q.ended_at,q.attempt_count
+            FROM task_queue q JOIN app_settings a ON a.key='plan.v11.owner.' || q.id
+            WHERE {" AND ".join(filters)}
+            ORDER BY q.created_at DESC,q.id DESC LIMIT ?
+        """,
+            [*params, limit + 1],
+        ).fetchall()
+        items = [
+            dict(**dict(r), name=keys[JOB_KEYS[r["workflow_id"]]].name)
+            for r in rows[:limit]
+        ]
+        if not page:
+            return items
+        cursor = None
+        if len(rows) > limit:
+            cursor = {"before": items[-1]["created_at"], "before_id": items[-1]["id"]}
+        return {"items": items, "next": cursor}
 
 
 @admin.get("/metrics")
@@ -507,3 +548,56 @@ def metrics():
 
 
 router.include_router(admin)
+
+
+class LimitRequest(BaseModel):
+    monthly: int = Field(ge=0, le=100000000)
+    reserve: int = Field(ge=0, le=100000000)
+    version: int
+
+
+class SettleRequest(BaseModel):
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    ticket: str = Field(pattern=r"^[0-9a-f]{32}$")
+    actual: int = Field(ge=0, le=100000000)
+
+
+@router.get("/api/admin/agents/budget", dependencies=[Depends(require_admin)])
+def read_budget(month: str = Query("", pattern=r"^$|^\d{4}-(0[1-9]|1[0-2])$")):
+    with get_conn() as conn:
+        return ledger.overview(conn, month or ledger.period())
+
+
+@router.put("/api/admin/agents/budget", dependencies=[Depends(require_admin)])
+def update_budget(payload: LimitRequest):
+    if payload.reserve > payload.monthly or bool(payload.monthly) != bool(
+        payload.reserve
+    ):
+        raise HTTPException(422, "启用时每次预留须大于零且不超过月预算")
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if ledger.load(conn, ledger.KEY, ledger.DEFAULT)["version"] != payload.version:
+            raise HTTPException(409, "预算已变化，请刷新")
+        ledger.save(
+            conn,
+            ledger.KEY,
+            dict(
+                monthly=payload.monthly,
+                reserve=payload.reserve,
+                version=payload.version + 1,
+            ),
+        )
+        return ledger.overview(conn, ledger.period())
+
+
+@router.post("/api/admin/agents/budget/settle", dependencies=[Depends(require_admin)])
+def settle_budget(payload: SettleRequest):
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        key = "bill." + payload.month + "." + payload.ticket
+        row = ledger.load(conn, key, None)
+        if not row or row["actual"] is not None:
+            raise HTTPException(409, "记录不存在或已核销")
+        row.update(actual=payload.actual, status="settled", settled=ledger.now_iso())
+        ledger.save(conn, key, row)
+        return ledger.overview(conn, payload.month)

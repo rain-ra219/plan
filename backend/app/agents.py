@@ -12,6 +12,8 @@ from .database import get_model_profile_config_by_id
 from .enterprise import published, compose
 from . import skill_guides
 
+from .intent_rules import codes, finance_text, hr_answer, normalize, spec_matches
+
 PRODUCTS = json.loads(Path(__file__).with_name("demo_products.json").read_text("utf8"))
 
 
@@ -44,7 +46,16 @@ def agent_info(conn, uid):
     )
     guides = skill_guides.index(conn, team)
     return dict(
-        extras=[k for k in ("RECOMMENDED_QUESTIONS", "CONVERSATION_SUMMARY", "AGENT_CONTEXT_COMPACTION", "AGENT_MEMORY_EXTRACTION") if company.get("prompts",{}).get(k)],
+        extras=[
+            k
+            for k in (
+                "RECOMMENDED_QUESTIONS",
+                "CONVERSATION_SUMMARY",
+                "AGENT_CONTEXT_COMPACTION",
+                "AGENT_MEMORY_EXTRACTION",
+            )
+            if company.get("prompts", {}).get(k)
+        ],
         enterpriseName=company["name"],
         enterpriseVersion=company["version"],
         name=rules["name"],
@@ -66,6 +77,7 @@ def agent_info(conn, uid):
                 mode=t.mode,
                 workflows=t.workflows,
                 guideTitle=guides[t.key]["title"],
+                example=skill_guides.active(conn, t.key)["example"],
                 guideVersion=guides[t.key]["version"],
             )
             for t in tools
@@ -162,14 +174,19 @@ def attach_agent(conn, uid, model, scope):
     return instruction, check
 
 
-def matching_products(text):
-    sku = re.search(r"(?<!\d)(\d{3}(?:-[a-z0-9]+)?)(?!\d)", text, re.I)
-    if sku:
-        query = sku.group().upper()
-        items = [p for p in PRODUCTS if query in (p["sku"], p["code"])]
+def product_candidates(text):
+    text = normalize(text)
+    ids = codes(text)
+    if ids:
+        items = [p for code in ids for p in PRODUCTS if code in (p["sku"], p["code"])]
     else:
         items = [p for p in PRODUCTS if p["name"] in text or p["name"][-3:] in text]
-    return items
+    return list({p["sku"]: p for p in items}.values())
+
+
+def matching_products(text):
+    text = normalize(text)
+    return [p for p in product_candidates(text) if spec_matches(p, text)]
 
 
 def product_answer(text):
@@ -183,11 +200,14 @@ def product_answer(text):
 
 
 def finance_answer(text):
+    text = finance_text(text)
     dates = re.findall(r"\d{4}-\d\d-\d\d", text)
     if "账龄" in text or "逾期" in text:
         if len(dates) != 2:
             return "请按到期日、截止日的顺序输入，例如：账龄 2026-01-01 至 2026-02-01。批量核算请用财务工具。"
         try:
+            if re.search(r"(?:截止|截至|统计日).*?\d{4}.*?到期", text):
+                dates.reverse()
             due, cutoff = map(date.fromisoformat, dates)
         except ValueError:
             return "日期无效，请检查年月日。"
@@ -206,10 +226,27 @@ def finance_answer(text):
             if days <= upper
         )
         return f"按自然日计算，逾期 {days} 天，账龄区间为 {bucket}。到期日当天按 0 天计算。"
-    amounts = re.findall(
-        r"(应收|实收)\s*[:：]?\s*[¥￥]?(-?\d{1,12}(?:\.\d{1,2})?)(?![\d.,万亿])", text
+    if re.search(r"美元|美金|欧元|港币|港元|日元|usd|eur|hkd|[$€]|万|亿|千|折扣", text):
+        return "请先确认币种和单位。仅支持同币种、以元为单位的虚拟算例，未计算差额。"
+    text = re.sub(
+        r"(?<![\d,])(\d{1,3}(?:,\d{3})+)(?![\d,])",
+        lambda m: m[0].replace(",", ""),
+        text,
     )
-    if len(amounts) == 2 and len(dict(amounts)) == 2:
+    amounts = re.findall(
+        r"(应收|实收)\s*[:：]?\s*[¥￥]?(-?\d{1,12}(?:\.\d{1,2})?)(?![\d.万亿]|,\d)",
+        text,
+    )
+    if len(amounts) == 1 and len(re.findall("实收|应收", text)) == 1:
+        missing = "实收" if amounts[0][0] == "应收" else "应收"
+        return (
+            f"还缺{missing}金额。请在同一条消息中提供虚拟应收和实收金额，未计算差额。"
+        )
+    if (
+        len(amounts) == 2
+        and len(dict(amounts)) == 2
+        and len(re.findall("实收|应收", text)) == 2
+    ):
         data = dict(amounts)
         diff = Decimal(data["实收"]) - Decimal(data["应收"])
         label = "多收" if diff > 0 else "少收" if diff < 0 else "一致"
@@ -246,16 +283,7 @@ def run_local(conn, team, rules, text, preview=False, selected=None):
     elif cap.key == "finance":
         answer = finance_answer(text)
     elif cap.key == "users":
-        if "管理员" in text:
-            answer = "管理员账号由平台负责人维护，人事不能查看、停用或更改管理员。"
-        elif "离职" in text or "停用" in text:
-            answer = "进入用户管理，核对员工账号和部门后停用。原登录会话会失效。优先停用以保留记录，不要直接删除。"
-        elif "调岗" in text:
-            answer = "在用户管理中编辑员工所属部门并保存。原会话失效、原知识库授权清空，请联系管理员复核资料权限。"
-        elif "密码" in text:
-            answer = "进入用户管理，选择普通员工，编辑并重置密码。请通过私密渠道交付新密码，不要在聊天中发送。"
-        else:
-            answer = "进入用户管理 → 新建用户，填写员工账号、初始密码和所属部门。确认后由你保存，知识库由管理员另行授权。"
+        answer = hr_answer(text)
     elif cap.key in {"commerce", "personalShop", "support"}:
         if preview:
             answer = "试用模式仅展示工具选择，不读取业务数据。" + cap.skill
@@ -266,7 +294,26 @@ def run_local(conn, team, rules, text, preview=False, selected=None):
             competitors = conn.execute(
                 "SELECT count(*) FROM commerce_competitors WHERE enabled=1"
             ).fetchone()[0]
-            answer = f"当前已启用 {shops} 个店铺、{competitors} 个竞品监测对象。以上为配置数量，库存与价格请查看最近同步时间。"
+            answer = f"当前已启用 {shops} 个店铺、{competitors} 个竞品监测对象。"
+            if re.search("库存|同步|经营概况|运营概况", text):
+                row = conn.execute("""SELECT count(*) AS stores, sum(i.item_count) AS items,
+                    min(i.captured_at) AS oldest, max(i.captured_at) AS newest
+                    FROM commerce_shops s JOIN commerce_inventory_snapshots i
+                    ON s.id=i.shop_id AND s.snapshot_id=i.id WHERE s.enabled=1""").fetchone()
+                if row["stores"]:
+                    answer += f"\n当前库存快照覆盖 {row['stores']}/{shops} 家店，按店累计 {row['items']} 条商品记录。采集时间 {row['oldest']} 至 {row['newest']}。这是快照，不能据此承诺实时可售数量。"
+                else:
+                    answer += "\n已启用店铺暂无库存快照，无法确认库存。请在电商运营中检查店铺连接与同步状态。"
+            if "竞品" in text and re.search("价格|采集|监测", text):
+                stamp = conn.execute("""SELECT max(o.checked_at) FROM commerce_price_observations o
+                    JOIN commerce_competitors c ON c.id=o.competitor_id WHERE c.enabled=1""").fetchone()[
+                    0
+                ]
+                answer += "\n" + (
+                    f"最近一次竞品检查在 {stamp}，请打开电商运营核对采集结果和可比规格。"
+                    if stamp
+                    else "暂无已启用竞品的价格检查记录。"
+                )
         elif cap.key == "support":
             n = conn.execute(
                 "SELECT count(*) FROM support_sessions WHERE status='waiting'"
@@ -383,6 +430,8 @@ def local_request(conn, request, text, planning=False, context=None, mcp=None):
     rules = policy(conn, team)
     try:
         turn = Turn(conn, uid, team, rules)
+        if text.strip().startswith("查内部产品") and (planning or mcp):
+            raise HTTPException(400,"内部产品仅支持本地查询")
         if planning and mcp:
             raise HTTPException(400, "模型选择和手动 MCP 查询请分开执行")
         selected = (
@@ -395,6 +444,7 @@ def local_request(conn, request, text, planning=False, context=None, mcp=None):
     return dict(
         **result,
         guides=turn.loaded,
+        choices=turn.choices,
         intent=turn.intent,
         name=rules["name"],
         version=rules["version"],

@@ -119,7 +119,16 @@ def ask_knowledge_base(
         else get_model_profile_config(conn, "text")
     )
     from app.agents import attach_agent
-    persona, check_scope = attach_agent(conn,user_id,model_config,search_scope)
+    persona, agent_check = attach_agent(conn,user_id,model_config,search_scope)
+    from tools.knowledge_base import review
+    approved=review.check_chat(conn,old_scope | set(search_scope),model_config)
+    def check_scope():
+        agent_check()
+        if approved!=review.check_chat(conn,old_scope | set(search_scope),model_config):
+            raise PermissionError("问答期间文档授权已变化，请重新提问")
+    if any(conn.execute("SELECT 1 FROM knowledge_documents WHERE knowledge_base_id=? LIMIT 1",(base,)).fetchone() for base in old_scope | set(search_scope)):
+        model_config.pop("_fallback",None)
+    check_scope()
     from app.enterprise import published
     from app.prompt_library import render
     company = published(conn) if persona else {}
@@ -180,6 +189,8 @@ def ask_knowledge_base(
                     else search_knowledge_bases(conn, search_scope, query, retrieve_limit=20, top_n=5)
                 )
             record("retrieval_status", "success" if knowledge_sources else "empty")
+        except PermissionError:
+            raise
         except Exception as exc:
             # A document service failure must not discard an independently obtained tool result.
             retrieval_failed = True
@@ -337,6 +348,16 @@ def session_scope_allowed(conn: Any, session: dict[str, Any], user_id: str) -> b
     user = conn.execute("SELECT role, enabled FROM users WHERE id = ?", (user_id,)).fetchone()
     if not user or not user["enabled"]:
         return False
+    from tools.knowledge_base.review import state
+    for message in conn.execute("SELECT sources_json FROM chat_messages WHERE session_id=?", (session["id"],)):
+        for citation in from_json(message["sources_json"],[]):
+            doc=citation.get("document_id")
+            if not doc:
+                continue
+            release=state(conn,doc)
+            current=conn.execute("SELECT status,active_index_version FROM knowledge_documents WHERE id=?",(doc,)).fetchone()
+            if not current or current["status"]!="ready" or "text" not in release.get("routes",{}) or citation.get("index_version")!=current["active_index_version"]:
+                return False
     if user["role"] == "admin":
         return True
     from app.routers.users import user_knowledge_base_ids

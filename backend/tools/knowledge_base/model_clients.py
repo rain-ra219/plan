@@ -5,6 +5,7 @@ import hashlib
 import math
 from typing import Any
 
+from . import review
 from app.database import model_profile_config
 from app.telemetry import record_usage
 from tools.model_provider.service import post_json
@@ -47,6 +48,8 @@ def embed_texts(conn: Any, texts: list[str]) -> list[list[float]]:
     config = exact_model_profile(conn, "embedding")
     vectors: list[list[float]] = []
     for start in range(0, len(texts), 32):
+        if doc := review.ingesting.get():
+            review.check(conn,doc,"embedding",config)
         batch = texts[start : start + 32]
         payload = {"model": config["model"], "input": batch, "encoding_format": "float"}
         body = post_json(
@@ -82,6 +85,14 @@ def rerank_documents(
     if not documents:
         return []
     config = exact_model_profile(conn, "rerank")
+    for item in documents:
+        doc=item.get("document_id")
+        if not doc:
+            raise PermissionError("检索片段缺少来源")
+        review.check(conn,doc,"rerank",config)
+        current=conn.execute("SELECT active_index_version FROM knowledge_documents WHERE id=?",(doc,)).fetchone()
+        if not current or current["active_index_version"]!=item.get("index_version"):
+            raise PermissionError("检索内容已过期")
     payload = {
         "model": config["model"],
         "query": query,

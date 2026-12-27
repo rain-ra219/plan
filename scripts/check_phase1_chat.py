@@ -2,12 +2,11 @@
 from playwright.sync_api import sync_playwright
 
 
-def check():
+def check(base="http://127.0.0.1:3000"):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="msedge", headless=True)
         page = browser.new_page()
         page.set_default_timeout(8000)
-        base = "http://127.0.0.1:3000"
         calls = []
         access = {"agent": None, "hasKnowledgeBaseAccess": True, "modelConfigured": True,
                   "knowledgeBaseNames": ["虚拟库"], "knowledgeBaseCount": 1}

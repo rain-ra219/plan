@@ -26,6 +26,7 @@ from .routers.feishu import router as feishu_router
 from .routers.intake import router as intake_router
 from .operations import record as record_operation
 from time import monotonic
+from .product_archive import router as archive_router
 from .routers.logs import router as logs_router
 from .routers.knowledge import router as knowledge_router
 from .routers.mcp import router as mcp_router
@@ -196,6 +197,7 @@ app.include_router(acquisition_router)
 app.include_router(intake_router)
 app.include_router(workflows_router)
 app.include_router(logs_router)
+app.include_router(archive_router)
 app.include_router(queue_router)
 app.include_router(data_router)
 app.include_router(xhs_router)

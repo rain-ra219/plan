@@ -6,7 +6,17 @@ import time
 
 from fastapi import HTTPException
 
-from .agents import guard, matching_products, run_local, tools_for
+from .intent_rules import (
+    ALIASES,
+    PACK,
+    codes,
+    finance_text,
+    normalize,
+    requested,
+    size,
+    spec_matches,
+)
+from .agents import guard, matching_products, product_candidates, run_local, tools_for
 from .catalog import policy
 from .enterprise import published
 from . import skill_guides
@@ -15,45 +25,70 @@ from .workflow_registry import WorkflowRegistryError, ensure_workflow_available
 MAX_STEPS = 5
 TURN_SECONDS = 20
 ORDINAL = re.compile(r"第([一二三四五六七八九1-9])(?:个|款|种|项|条|件)?")
-CODE = re.compile(r"(?<!\d)\d{3}(?:-[a-z0-9]+)?(?!\d)", re.I)
 
 
 def explain_intent(text, tools, guides, selected=None, context=None):
     """Shared by live local turns and the administrator's offline exercise."""
-    text = text.strip().lower()
+    text, excluded = requested(normalize(text))
+    ids = codes(text)
+
+    def terms(k, cap):
+        return (
+            cap.name,
+            *cap.triggers,
+            guides[k]["title"],
+            *guides[k]["triggers"],
+            *ALIASES.get(k, ()),
+        )
+
+    blocked = {
+        k
+        for k, cap in tools.items()
+        if any(w and w.casefold() in excluded for w in terms(k, cap))
+    }
     matches = {
         k: list(
             dict.fromkeys(
                 word
-                for word in (
-                    cap.name,
-                    *cap.triggers,
-                    guides[k]["title"],
-                    *guides[k]["triggers"],
-                )
+                for word in terms(k, cap)
                 if word and word.casefold() in text.casefold()
             )
         )
         for k, cap in tools.items()
     }
     keys = [k for k, cap in tools.items() if matches[k]]
-    if selected:
-        keys = list(dict.fromkeys([k for k in selected if k in tools] + keys))
-    follow = context and re.search(
-        "第.|这个|这款|它|上一款|用法|怎么用|能发|注意事项|补充装", text
+    keys.sort(key=lambda k: min(text.find(w.casefold()) for w in matches[k]))
+    if selected and text:
+        keys = list(dict.fromkeys(keys + [k for k in selected if k in tools]))
+    keys = [k for k in keys if k not in blocked or matches[k]]
+    follow = context and (
+        size(text)
+        or PACK.search(text)
+        or re.search("第.|这个|这款|它|上一款|用法|怎么用|能发|注意事项|补充装", text)
     )
     resume = (
         context
         and context.pendingImage
-        and ORDINAL.search(text)
+        and (
+            ORDINAL.search(text)
+            or size(text)
+            or PACK.search(text)
+            or (ids and ids[0].startswith(context.code + "-"))
+        )
+        and not re.search("取消|不要|不用|先别|暂不", excluded)
+        and "mainImage" not in blocked
+        and not (ids and ids[0].split("-")[0] != context.code)
+        and all(p["code"] == context.code for p in product_candidates(text))
         and "mainImage" in tools
         and "products" in tools
         and context.imageVersion == guides["mainImage"]["version"]
     )
     if resume and "mainImage" not in keys:
         keys.append("mainImage")
-    if "products" in tools and (
-        "products" in keys or CODE.search(text) or follow or "mainImage" in keys
+    if (
+        "products" in tools
+        and "products" not in blocked
+        and ("products" in keys or ids or follow or "mainImage" in keys)
     ):
         keys = ["products"] + [k for k in keys if k != "products"]
         if "commerce" in keys and not re.search("店铺|竞品|经营|同步|电商运营", text):
@@ -64,9 +99,9 @@ def explain_intent(text, tools, guides, selected=None, context=None):
         if selected and k in selected:
             reasons.append("模型选择")
         if k == "products":
-            if CODE.search(text):
-                reasons.append("款号 " + CODE.search(text)[0])
-            if follow:
+            if ids:
+                reasons.append("款号 " + "、".join(ids))
+            if follow and not ids:
                 reasons.append("沿用本轮商品上下文")
             if "mainImage" in keys:
                 reasons.append("主图需要先确认规格")
@@ -77,6 +112,8 @@ def explain_intent(text, tools, guides, selected=None, context=None):
 
 
 class Turn:
+    preview = False
+
     def __init__(self, conn, uid, team, rules):
         self.conn, self.uid, self.team, self.rules = conn, uid, team, rules
         self.company = published(conn)
@@ -89,6 +126,7 @@ class Turn:
         self.context = None
         self.shortcut = None
         self.answers = []
+        self.choices = []
 
     def check(self):
         if self.guides != skill_guides.index(self.conn, self.team):
@@ -170,7 +208,47 @@ class Turn:
     def product(self, text, context):
         ordinal = ORDINAL.search(text)
         query = text
-        if context and not CODE.search(text) and not matching_products(text):
+        ids = codes(text)
+        if (
+            context
+            and context.pendingImage
+            and ids
+            and ids[0].startswith(context.code + "-")
+            and (
+                context.owner != self.uid
+                or context.version != self.rules["version"]
+                or context.enterpriseVersion != self.company["version"]
+                or context.guideVersion != self.guides["products"]["version"]
+            )
+        ):
+            raise PermissionError("账号或授权已变化，请重新指定产品编号")
+        if len(ids) > 1:
+            if len(ids) > 3:
+                return "一次最多对比三个编号，请缩小范围。"
+            groups = self.execute(
+                "lookup",
+                "products",
+                "逐项核对虚拟编号",
+                lambda: [matching_products(i) for i in ids],
+            )
+            if not all(groups):
+                return (
+                    "未找到虚拟编号 "
+                    + "、".join(i for i, g in zip(ids, groups) if not g)
+                    + "，请核对后再比较。"
+                )
+            if "mainImage" in [i["key"] for i in self.intent]:
+                self.choices = [
+                    dict(label=p["sku"], text=p["sku"] + " 准备主图")
+                    for group in groups
+                    for p in group
+                ]
+            return (
+                self.skill("products", " ".join(ids), "对比虚拟产品规格")
+                + "\n以上不能作为库存或报价依据。"
+                + ("请选择一个规格再准备图片，未提交任务。" if self.choices else "")
+            )
+        if context and not ids and not product_candidates(text):
             if (
                 context.owner != self.uid
                 or context.guideVersion != self.guides["products"]["version"]
@@ -178,12 +256,24 @@ class Turn:
                 or context.enterpriseVersion != self.company["version"]
             ):
                 raise PermissionError("账号或授权已变化，请重新指定产品编号")
-            query = context.code if ordinal else context.sku or context.code
+            if context.sku and not any(
+                p["sku"] == context.sku for p in matching_products(context.code)
+            ):
+                raise PermissionError("规格与产品编号不一致，请重新选择")
+            query = (
+                context.code
+                if ordinal or size(text) or PACK.search(text)
+                else context.sku or context.code
+            )
         rows = self.execute(
-            "lookup", "products", "查找虚拟产品", lambda: matching_products(query)
+            "lookup", "products", "查找虚拟产品", lambda: product_candidates(query)
         )
         if not rows:
             return "未匹配虚拟产品，请提供三位编号，如 001。"
+        if len(rows) > 1:
+            self.choices = [
+                dict(label=p["sku"] + " · " + p["spec"], text=p["sku"]) for p in rows
+            ]
         self.context = dict(
             owner=self.uid,
             guideVersion=self.guides["products"]["version"],
@@ -200,7 +290,11 @@ class Turn:
             if index >= len(rows):
                 return f"仅匹配到 {len(rows)} 个虚拟规格，请重新选择。"
             rows = [rows[index]]
+        rows = [p for p in rows if spec_matches(p, text)]
+        if not rows:
+            return "仅匹配到其他规格，请核实容量与包装，未提交任务。"
         if len(rows) == 1:
+            self.choices = []
             self.context["sku"] = rows[0]["sku"]
         # Only identifiers from the previous result may become lookup arguments.
         target = self.context["sku"] or self.context["code"]
@@ -214,7 +308,14 @@ class Turn:
             "skill",
             key,
             title,
-            lambda: run_local(self.conn, self.team, self.rules, text, selected=key),
+            lambda: run_local(
+                self.conn,
+                self.team,
+                self.rules,
+                text,
+                preview=self.preview,
+                selected=key,
+            ),
         )
         self.shortcut = result["tool"]
         return result["answer"]
@@ -225,6 +326,8 @@ class Turn:
             workflow = "product-main-detail"
         if "价格" in text and "commerce-price-capture" in cap.workflows:
             workflow = "commerce-price-capture"
+        if self.preview:
+            return f"计划核对流程 {workflow}。演练不提交任务。"
         try:
             definition = ensure_workflow_available(self.conn, workflow)
         except WorkflowRegistryError:
@@ -234,6 +337,8 @@ class Turn:
     def run(self, text, selected=None, context=None, mcp=None):
         tools = self.allowed()
         if mcp:
+            if self.preview:
+                raise PermissionError("演练不开放外部工具")
             from .chat_limits import chat_slot, ChatLimitError, StorageUnavailable
 
             try:
@@ -249,16 +354,72 @@ class Turn:
             except StorageUnavailable:
                 raise HTTPException(503, "查询准入暂不可用") from None
             return dict(answer=answer, steps=self.steps, tool=None, context=None)
-        text = text.strip().lower()
+        if text.strip().startswith("查内部产品"):
+            if self.preview or "products" not in tools:
+                return dict(
+                    answer="此入口未开放内部产品查询。",
+                    steps=[],
+                    context=None,
+                    tool=None,
+                )
+            from .product_archive import read, visible
+
+            term = text.strip()[5:].strip().casefold()
+
+            def lookup():
+                rows = visible(read(self.conn))
+                return [
+                    r
+                    for r in rows
+                    if term
+                    in (r["code"].casefold(), r["sku"].casefold(), r["name"].casefold())
+                ]
+
+            self.intent = [
+                dict(
+                    key="products",
+                    name=tools["products"].name,
+                    reasons=["内部已发布档案"],
+                )
+            ]
+            rows = self.execute("lookup", "products", "核对已发布内部规格", lookup)
+            result = "\n\n".join(
+                f"{r['name']} · {r['sku']} · {r['spec']}\n用法：{r['use']}\n注意：{r['caution']}"
+                for r in rows[:10]
+            )
+            if len(rows) > 10:
+                result += "\n仅展示前 10 条，请按 SKU 查询。"
+            return dict(
+                answer="内部资料 · 不代表实时库存\n" + result
+                if result
+                else "未找到内部档案，请输入完整产品编号、SKU 或名称。",
+                plain=True,
+                steps=self.steps,
+                context=None,
+                tool=None,
+            )
         self.intent = explain_intent(text, tools, self.guides, selected, context)
+        text, excluded = requested(normalize(text))
+        if self.team == "finance":
+            text = finance_text(text)
+        if not self.intent and excluded:
+            return dict(
+                answer="已跳过你排除的操作，本轮未调用工具。",
+                steps=[],
+                context=None,
+                tool=None,
+            )
         keys = [item["key"] for item in self.intent]
         for key in keys:
             cap = tools[key]
             workflow = cap.workflows and (
-                cap.mode != "只读查询" or re.search("同步|采集|流程", text)
+                cap.mode != "只读查询"
+                or re.search("执行同步|开始同步|同步库存|采集价格|采集竞品|流程", text)
             )
             combined = (
-                key == "finance" and re.search("账龄|逾期", text) and "实收" in text
+                key == "finance"
+                and re.search("账龄|逾期", text)
+                and re.search("实收|应收", text)
             )
             cost = 1 + int(bool(workflow)) + int(key == "products" or bool(combined))
             if len(self.steps) + cost > MAX_STEPS:
@@ -278,16 +439,14 @@ class Turn:
                 )
             )
             if key == "mainImage" and (not self.context or not self.context["sku"]):
-                self.answers.append("请先核对具体商品规格，尚未提交图片任务。")
-                break
+                if not self.choices and not (
+                    self.context and self.context.get("pendingImage")
+                ):
+                    self.answers.append("请先核对具体商品规格，尚未提交图片任务。")
+                continue
             if key == "products":
                 answer = self.product(text, context)
-                if (
-                    self.context
-                    and "mainImage" in keys
-                    and not self.context["sku"]
-                    and len(keys) <= 2
-                ):
+                if self.context and "mainImage" in keys and not self.context["sku"]:
                     self.context.update(
                         pendingImage=True,
                         imageVersion=self.guides["mainImage"]["version"],
@@ -296,12 +455,43 @@ class Turn:
                         answer
                         + "\n请回复第几个规格，例如「第二个」。确认规格后再检查图片流程，未提交任务。"
                     )
-                    break
+                    continue
                 if not self.context or answer.startswith("仅匹配"):
                     self.answers.append(answer)
-                    break
+                    continue
+            elif (
+                key == "tradeInbox"
+                and re.search("模拟|演练", text)
+                and re.search("多少|数量|统计|待回复", text)
+            ):
+
+                def count_inquiries():
+                    if self.preview:
+                        return "演练仅说明统计口径。实际查询仅统计当前账号的模拟询盘，不读取其他员工会话。"
+                    row = self.conn.execute(
+                        """SELECT count(*) AS total,
+                        count(CASE WHEN p.role='customer' THEN 1 END) AS waiting
+                        FROM inquiry_demo_customers c JOIN inquiry_demo_posts p
+                        ON p.thread=c.thread AND p.seq=c.last_seq WHERE c.owner=?""",
+                        (self.uid,),
+                    ).fetchone()
+                    return f"你的模拟询盘共 {row['total']} 个会话，其中 {row['waiting']} 个等待业务员回复。未发送消息。"
+
+                answer = self.execute(
+                    "lookup", key, "统计本人模拟询盘", count_inquiries
+                )
+                self.shortcut = dict(key=key, name=cap.name, mode=cap.mode)
             else:
-                answer = self.skill(key, text, cap.name)
+                title = cap.name
+                if key == "finance":
+                    title = (
+                        "计算逾期天数和账龄区间"
+                        if re.search("账龄|逾期", text)
+                        else "核算收款差额"
+                    )
+                if key == "commerce" and "库存" in text:
+                    title = "核对店铺和库存快照"
+                answer = self.skill(key, text, title)
             self.answers.append(answer)
             if combined:
                 from .agents import finance_answer
@@ -311,7 +501,7 @@ class Turn:
                         "balance",
                         key,
                         "核算收款差额",
-                        lambda: finance_answer(re.sub("账龄|逾期", "", text)),
+                        lambda: finance_answer(re.sub("账龄|逾期|到期", "", text)),
                     )
                 )
             if workflow:
@@ -325,7 +515,9 @@ class Turn:
                 )
         if not self.answers:
             return dict(
-                **run_local(self.conn, self.team, self.rules, text),
+                **run_local(
+                    self.conn, self.team, self.rules, text, preview=self.preview
+                ),
                 steps=[],
                 context=None,
             )
@@ -335,3 +527,16 @@ class Turn:
             tool=self.shortcut,
             context=self.context,
         )
+
+
+class PreviewTurn(Turn):
+    """Admin-only simulation with an unpublished configuration, no employee identity."""
+
+    preview = True
+
+    def allowed(self):
+        return {t.key: t for t in tools_for(self.conn, self.team, self.rules)}
+
+    def check(self):
+        if time.monotonic() >= self.deadline:
+            raise HTTPException(504, "演练超时，请缩小范围")

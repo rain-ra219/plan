@@ -33,6 +33,17 @@ def compose(company, rules, tools, mode):
         "当前岗位 · " + rules["name"],
         rules["persona"],
         slots["routing"],
+        "逐项核对用户要求，保留否定条件。缺少关键字段时只追问必要信息，不编造结果。",
+        "区分查到的数据、操作建议和待人工确认的动作，不把准备步骤说成已完成。",
+        *[
+            instruction
+            for key, instruction in {
+                "products": "商品先核对编号、容量、包装。虚拟产品不能推断库存、价格或交付承诺。",
+                "finance": "分别核算应收差额与逾期天数，先核对币种、单位和日期含义。",
+                "users": "区分普通员工和管理员。按办理顺序列出交接、权限复核及人工确认要求。",
+            }.items()
+            if any(t.key == key for t in tools)
+        ],
     ]
     if mode == "planning":
         parts.append(

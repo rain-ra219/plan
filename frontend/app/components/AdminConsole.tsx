@@ -810,7 +810,7 @@ export default function ConsolePage() {
               }
             }}/></div>}
             {keep("finance") && <div hidden={view!=="finance"}><FinanceWorkspace/></div>}
-            {keep("products") && <div hidden={view!=="products"}><Products employee={authUser.role!=="admin"}/></div>}
+            {keep("products") && <div hidden={view!=="products"}><Products active={view==="products"} employee={authUser.role!=="admin"}/></div>}
             {view === "agents" && <AgentCenter/>}
             {keep("migration") && <div hidden={view!=="migration"}><MigrationView visible={view==="migration"} refreshVersion={commerceRefreshVersion} /></div>}
             {view === "personalShop" && <PersonalShopView onDirtyChange={setPersonalShopDirty} refreshVersion={commerceRefreshVersion} />}

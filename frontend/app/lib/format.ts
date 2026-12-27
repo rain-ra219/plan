@@ -7,6 +7,7 @@ const STATUS_LABELS: Record<string, string> = {
   failed: "失败",
   skipped: "已跳过",
   pending: "待处理",
+  paused: "已暂停",
   not_run: "未执行",
   ready: "就绪",
   waiting: "等待",

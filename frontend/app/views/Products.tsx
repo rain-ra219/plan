@@ -1,35 +1,132 @@
-import { useState, useEffect } from "react";
-import { api } from "../lib/api";
+import {useState,useEffect} from "react";
+import {api} from "../lib/api";
 import s from "./agent.module.css";
 
-type Item={code:string;sku:string;name:string;spec:string;use:string;caution:string;category:string};
+const fields={code:"产品编号",sku:"SKU",name:"产品名称",spec:"规格",category:"品类",use:"使用方法",caution:"注意事项",note:"管理员备注"};
+type Item=Record<keyof typeof fields,string>;
+type Archive={version:number;live:Item[];draft:Item[];history:{version:number;at:string;items:Item[]}[];audit:{at:string;action:string;user:string;version:number}[]};
+type Preview={items:Item[];sources:string[];errors:string[];version:number};
+const path="/api/admin/archive";
+const empty:Item={code:"",sku:"",name:"",spec:"",category:"",use:"",caution:"",note:""};
+const labels:Record<string,string>={save:"保存草稿",remove:"移出草稿",restore:"载入旧版到草稿",discard:"放弃草稿变更",publish:"审核并发布到员工端"};
+const template="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+Object.values(fields).join(",")+"\r\n");
 
-export function Products({employee}:{employee:boolean}){
-  const [items,setItems]=useState<Item[]>([]);
-  const [query,search]=useState("");
-  const [status,setStatus]=useState("正在读取产品…");
-  const [revision,retry]=useState(0);
-  const [failed,setFailed]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController();
-    setFailed(false);
-    setStatus("正在读取产品…");
-    api<{items:Item[]}>("/api/products",{signal:controller.signal})
-      .then(d=>{setItems(d.items);setStatus("没有匹配的编号或名称")})
-      .catch(()=>{if(!controller.signal.aborted){setFailed(true);setStatus("产品不可用，请核对授权")}});
-    return ()=>controller.abort();
-  },[revision]);
-  const filtered=items.filter(item=>[item.name,item.sku,item.spec,item.category].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  return <div className={s.page}>
-    <section className={s.panel}><h3>产品档案 · 虚拟数据</h3>
-      {failed&&<button onClick={()=>retry(n=>n+1)}>重新加载产品</button>}
-      <p>共 {new Set(items.map(i=>i.code)).size} 款 · {items.length} 个规格。仅供流程验证，不计入真实库存或对外发布。</p>
-      <input type="search" placeholder="输入编号、名称、规格或品类" value={query} onChange={e=>search(e.target.value)}/>
-      <div className={s.grid}>{filtered.map(p=><article key={p.sku}>
-        <small>{p.category}　{p.sku} · 虚拟</small><h3>{p.name}</h3><b>{p.spec}</b>
-        <p>用法　{p.use}</p><p>注意　{p.caution}</p>
-        {employee&&<a href={"/chat?sku="+encodeURIComponent(p.sku)}>向助手询问这个规格 →</a>}
-      </article>)}</div>{!filtered.length&&<p>{status}</p>}
-    </section>
-  </div>
+export function Products({employee,active}:{employee:boolean;active:boolean}){
+ const [tab,select]=useState<"demo"|"live"|"draft">("demo");
+ const [items,setItems]=useState<Item[]>([]);
+ const [archive,setArchive]=useState<Archive>();
+ const [preview,setPreview]=useState<Preview>();
+ const [files,setFiles]=useState<File[]>([]);
+ const [editor,edit]=useState<Item>();
+ const [editing,lock]=useState(false);
+ const [query,search]=useState("");
+ const [notice,say]=useState("");
+ const [busy,wait]=useState(false);
+ const [rev,reload]=useState(0);
+ const [version,mark]=useState(0);
+ const draft=tab==="draft"&&!employee;
+ useEffect(()=>{
+   if(!active){setArchive(undefined);setItems([]);edit(undefined);setFiles([]);return;}
+   const c=new AbortController();
+   wait(true);say("");setItems([]);setArchive(undefined);setPreview(undefined);mark(0);
+   const signal=c.signal;
+   const read=async()=>{
+     if(draft){
+       const res=await api<Archive>(path,{signal});
+       if(!signal.aborted)setArchive(res);
+     }else{
+       const res=await api<{items:Item[];version?:number}>("/api/products?internal="+(tab==="live"),{signal});
+       if(!signal.aborted){setItems(res.items);mark(res.version||0)}
+     }
+   };
+   read().catch(()=>{if(!signal.aborted)say("读取失败，请核对权限并刷新。")}).finally(()=>{if(!signal.aborted)wait(false)});
+   return ()=>c.abort();
+ },[active,tab,draft,rev]);
+ function add(list:FileList|null){
+   const input=Array.from(list||[]).filter(f=>/\.(xlsx|csv)$/i.test(f.name)&&!f.name.startsWith("~$"));
+   setPreview(undefined);setFiles(old=>[...old,...input]);say(input.length?"":"没有找到 XLSX 或 CSV");
+ }
+ async function inspect(){
+   const form=new FormData();
+   files.forEach(f=>form.append("files",f,f.webkitRelativePath||f.name));
+   wait(true);say("");setPreview(undefined);
+   try{
+     const p=await api<Preview>(path+"/preview",{method:"POST",body:form});
+     if(p.version!==archive?.version)throw Error("档案已有变化，请刷新后重新预览");
+     setPreview(p);
+   }catch(e){say((e as Error).message)}finally{wait(false)}
+ }
+ async function change(action:string,extra:object={}){
+   if(!archive)return;
+   if(action!=="save"&&!confirm(labels[action]+"？"+(action==="publish"?"员工将看到下方全部草稿内容，包括下架变更。":"")))return;
+   wait(true);say("");
+   try{
+     const result=await api<Archive>(path+"/"+action,{method:"POST",body:JSON.stringify({version:archive.version,...extra})});
+     setArchive(result);edit(undefined);setPreview(undefined);setFiles([]);search("");
+     say(labels[action]+"成功。"+(["save","remove","restore"].includes(action)?"员工端仍保留原发布版。":""));
+   }catch(e){say((e as Error).message)}finally{wait(false)}
+ }
+ const rows=draft?archive?.draft||[]:items;
+ const filter=rows.filter(p=>[p.code,p.name,p.sku,p.spec,p.category].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ const prior=(p:Item)=>archive?.live.find(i=>i.sku.toLowerCase()===p.sku.toLowerCase());
+ const pending=(p:Item)=>!prior(p)?"新增":JSON.stringify(prior(p))===JSON.stringify(p)?"无变化":"更新";
+ const removed=archive?.live.filter(p=>!rows.some(i=>i.sku.toLowerCase()===p.sku.toLowerCase()))||[];
+ const changes=rows.filter(p=>pending(p)!=="无变化").length+removed.length;
+ return <div className={s.page}>
+  <section className={s.panel}>
+   <div className={s.tabs}>
+    {(["demo","live","draft"] as const).map(t=>employee&&t==="draft"?null:<button key={t} aria-pressed={tab===t} disabled={busy} onClick={()=>{select(t);search("");edit(undefined);setFiles([])}}>{{demo:"虚拟样例",live:"内部产品",draft:"导入与审核"}[t]}</button>)}
+    <button disabled={busy} onClick={()=>{edit(undefined);reload(x=>x+1)}}>刷新档案</button>
+   </div>
+   <p>{tab==="demo"?"虚拟数据仅供演练，与正式档案及真实库存隔离。":draft?"先保存到草稿，审核后员工才可查询。仅供内部使用，不向外部平台发布。":version?"内部发布版 V"+version+" · 仅供授权员工查询，不代表实时库存。":"尚无内部发布版。"}</p>
+   {busy&&<p role="status">正在处理…</p>}{notice&&<div role="status">{notice}</div>}
+   {draft&&archive&&<>
+    <h3>批量导入</h3>
+    <p>支持多选表格，也可连续选择多个文件夹。按 SKU 追加或更新，每批最多 20 个文件，总计 10 MB。编号列请保存为文本，保留前导零。<a href={template} download="产品导入模板.csv">下载 CSV 模板</a></p>
+    <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
+     <div className={s.row}>
+      <label>选择表格<input type="file" accept=".xlsx,.csv" multiple onChange={e=>{add(e.target.files);e.target.value=""}}/></label>
+      <label>添加文件夹<input type="file" {...{webkitdirectory:""}} multiple onChange={e=>{add(e.target.files);e.target.value=""}}/></label>
+     </div>
+     {files.length>0&&<p>{files.map(f=>f.webkitRelativePath||f.name).join(" · ")}</p>}
+     <div className={s.row}>
+      <button className={s.primary} disabled={!files.length} onClick={inspect}>预览 {files.length} 个文件</button>
+      <button className={s.secondary} onClick={()=>{setFiles([]);setPreview(undefined)}}>清空所选</button>
+      <button className={s.secondary} onClick={()=>{lock(false);edit(empty)}}>手动新增规格</button>
+     </div>
+     {preview&&<div className={s.resolved}>
+      <h3>待导入 {preview.items.length} 条</h3>
+      {preview.errors.map((msg,i)=><p key={i} role="alert">{msg}</p>)}
+      <div style={{maxHeight:270,overflow:"auto"}}>{preview.items.map((p,i)=><details key={i}><summary>{rows.some(r=>r.sku.toLowerCase()===p.sku.toLowerCase())?"覆盖草稿":"新增"} · {p.sku}　{p.name}　{p.spec}　{preview.sources[i]}</summary><p>{p.code} / {p.category} · {p.use} · {p.caution} · {p.note}</p></details>)}</div>
+      <button className={s.primary} disabled={!!preview.errors.length||!preview.items.length} onClick={()=>change("save",{items:preview.items})}>确认导入草稿</button>
+     </div>}
+     {editor&&<form className={s.resolved+" archive-editor"} onSubmit={e=>{e.preventDefault();void change("save",{items:[editor]})}}>
+       <div className={s.grid}>{(Object.keys(fields) as (keyof Item)[]).map(k=><label key={k}>{fields[k]}<input required={k!=="note"} disabled={editing&&(k==="sku"||k==="code")} value={editor[k]} onChange={e=>edit({...editor,[k]:e.target.value})}/></label>)}</div>
+       <div className={s.row}><button className={s.primary}>{rows.some(r=>r.sku.toLowerCase()===editor.sku.toLowerCase())?"更新已有规格":"保存新规格"}</button><button type="button" className={s.secondary} onClick={()=>edit(undefined)}>取消</button></div>
+     </form>}
+     <hr/><h3>审核草稿 · {changes} 项变更</h3>
+     {removed.map(p=><p key={p.sku}>待下架　{p.sku} · {p.name}</p>)}
+     <div className={s.row}><button className={s.primary} disabled={!changes||!!editor||!!preview||!!query} onClick={()=>change("publish")}>审核并发布到员工端</button>
+      <button className={s.secondary} disabled={!changes} onClick={()=>change("discard")}>放弃草稿变更</button></div>
+     <details><summary>版本与操作记录</summary>
+      {archive.history.map(h=><p key={h.version}>V{h.version} · {h.items.length} 个规格 · {h.at} <button className={s.secondary} onClick={()=>change("restore",{target:h.version})}>载入到草稿</button></p>)}
+      {archive.audit.map(a=><small key={a.version}>{a.at} · {labels[a.action]} · {a.user}</small>)}
+     </details>
+    </fieldset>
+   </>}
+  </section>
+  <section className={s.panel}>
+   <h3>{draft?"草稿明细":"产品档案"} · {new Set(rows.map(p=>p.code)).size} 款 / {rows.length} 个规格</h3>
+   <input type="search" placeholder="输入编号、名称、规格或品类" value={query} onChange={e=>search(e.target.value)}/>
+   <div className={s.grid}>{filter.map(p=><article key={p.sku}>
+    <small>{p.category} · {p.code} / {p.sku} · {draft?pending(p):tab==="demo"?"虚拟":"内部"}</small><h3>{p.name}</h3><b>{p.spec}</b>
+    <p>用法　{p.use}</p><p>注意　{p.caution}</p>
+    {draft&&<><p>管理备注　{p.note||"无"}</p>
+     {pending(p)==="更新"&&<details><summary>对照已发布内容</summary><p>{Object.values(prior(p)!).join(" · ")}</p></details>}
+     <div className={s.row}><button className={s.secondary} disabled={busy} onClick={()=>{lock(true);edit(p);setTimeout(()=>document.querySelector(".archive-editor")?.scrollIntoView({block:"center"}),0)}}>编辑</button><button className={s.secondary} disabled={busy} onClick={()=>change("remove",{sku:p.sku})}>移出草稿</button></div></>}
+    {employee&&<a href={"/chat?"+(tab==="demo"?"sku":"internalSku")+"="+encodeURIComponent(p.sku)}>向助手询问这个规格 →</a>}
+   </article>)}</div>
+   {!busy&&!filter.length&&<p>{query?"没有匹配的编号或名称":draft?"暂无草稿，请添加表格或手动新增规格。":"暂无可见产品。"}</p>}
+  </section>
+ </div>
 }

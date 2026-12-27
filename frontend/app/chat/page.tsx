@@ -40,7 +40,9 @@ type LoadedGuide = {key:string;version:number;title:string;steps:string[]};
 type Step = {kind:string;label:string;ms:number};
 type ReadTool = {server:string;name:string;label:string;fields:string[]};
 type Intent={key:string;name:string;reasons:string[]};
+type Choice = {label:string;text:string};
 type ChatMessage = {
+  choices?:Choice[];
   intent?:Intent[];
   guides?:LoadedGuide[];
   steps?: Step[];
@@ -52,7 +54,7 @@ type ChatMessage = {
   created_at: string;
 };
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
-type Agent = {extras?:string[];enterpriseName:string;enterpriseVersion:number;name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string}[]};
+type Agent = {extras?:string[];enterpriseName:string;enterpriseVersion:number;name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string;example?:string}[]};
 type ChatAccess = {
   agent?:Agent;
   hasKnowledgeBaseAccess: boolean;
@@ -156,6 +158,8 @@ export default function PublicChatPage() {
         if(!active)return;
         setUser(currentUser);
         setAccess(chatAccess);
+        const internal=new URLSearchParams(location.search).get("internalSku");
+        if(internal&&/^[a-zA-Z0-9._-]{1,48}$/.test(internal))setContent("查内部产品 "+internal);
         const sku=new URLSearchParams(location.search).get("sku");
         if (sku && /^\d{3}-[A-Z0-9]+$/.test(sku)) setContent("请查询虚拟产品 "+sku+" 的规格和注意事项");
       })
@@ -240,7 +244,7 @@ export default function PublicChatPage() {
   useEffect(()=>{
     if(!restoreKey||restored.current)return;
     restored.current=true;
-    if(new URLSearchParams(location.search).has("sku"))return;
+    if(["sku","internalSku"].some(key=>new URLSearchParams(location.search).has(key)))return;
     let id:string|null=null;
     try{id=sessionStorage.getItem(restoreKey)}catch{}
     if(id)void openSession({id,title:"知识问答",created_at:"",updated_at:""});
@@ -272,7 +276,7 @@ export default function PublicChatPage() {
       setShortcut(undefined);
       setPlanning(false);
       if(agent && !cloud){
-        const reply=await api<{answer:string;intent?:Intent[];tool?:{key:string;name:string};context?:ProductContext;steps:Step[];guides?:LoadedGuide[]}>("/api/chat/agent",{
+        const reply=await api<{answer:string;plain?:boolean;choices?:Choice[];intent?:Intent[];tool?:{key:string;name:string};context?:ProductContext;steps:Step[];guides?:LoadedGuide[]}>("/api/chat/agent",{
           method:"POST",body:JSON.stringify({content:mcp?"只读查询":question,planning,context:productContext.current,mcp})
         });
         if(version!==requestVersion.current)return;
@@ -281,7 +285,7 @@ export default function PublicChatPage() {
         const created_at=new Date().toISOString();
         setMessages(old=>[...(sessionId?[]:old),
           {id:"q"+version,role:"user",content:remote?"查询 "+remote.label:question,sources:[],created_at},
-          {id:"a"+version,role:"assistant",content:reply.answer,intent:reply.intent,steps:reply.steps,guides:reply.guides,plain:!!remote,sources:[],created_at}]);
+          {id:"a"+version,role:"assistant",content:reply.answer,choices:reply.choices,intent:reply.intent,steps:reply.steps,guides:reply.guides,plain:!!remote||reply.plain,sources:[],created_at}]);
         remember("");setSessionId("");setShortcut(reply.tool);return;
       }
       setCloud(false);
@@ -425,9 +429,13 @@ export default function PublicChatPage() {
               <div className="welcome-icon"><Sparkles size={23} /></div>
               <p className="eyebrow">{agent?agent.name+" · 岗位 V"+agent.version:"KNOWLEDGE ASSISTANT"}</p>
               <h1>{agent?.enterpriseName || agent?.name || "今天想查询什么？"}</h1>
-              <p className="welcome-subtitle">{agent ? "企业 V"+agent.enterpriseVersion+" · 已按你的岗位装配 "+agent.tools.length+" 项技能。点击下方技能查看操作指引。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
+              <p className="welcome-subtitle">{agent ? "企业 V"+agent.enterpriseVersion+" · 已按你的岗位装配 "+agent.tools.length+" 项技能。选择示例填入问题，核对后发送。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
               <div className="suggestion-grid">
-                {(agent ? agent.tools.map(t=>t.name) : suggestions).map((item) => <button onClick={() => send(item)} disabled={!canAsk} key={item}><span>{item}</span><Send size={14} /></button>)}
+                {agent ? agent.tools.map(t=><button key={t.key} disabled={!canAsk||!!remote} onClick={()=>{
+                  setContent(t.example||t.name);setCloud(false);setPlanning(false);
+                  document.querySelector<HTMLTextAreaElement>(".public-chat-shell textarea")?.focus();
+                }}><span>{t.name}<small style={{display:"block",fontWeight:400,marginTop:4}}>{t.example}</small></span></button>)
+                : suggestions.map(item => <button onClick={() => send(item)} disabled={!canAsk} key={item}><span>{item}</span><Send size={14} /></button>)}
               </div>
             </section>
           ) : (
@@ -442,6 +450,11 @@ export default function PublicChatPage() {
                       <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>
                     </details>}
                     {message.plain ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> : <ChatContent content={message.content} messageId={message.id} />}
+                    {!!message.choices?.length && message===messages[messages.length-1] && !remote && !cloud && !planning &&
+                      <div className="sku-options" aria-label="选择具体规格">
+                        {message.choices.map(choice=><button type="button" key={choice.text} disabled={sending||!canAsk}
+                          onClick={()=>void send(choice.text)}>{choice.label}</button>)}
+                      </div>}
                     {message.guides?.map(g=><details key={g.key} className="skill-guide">
                       <summary>操作手册 · {g.title}　V{g.version}</summary>
                       <ol>{g.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>

@@ -72,7 +72,8 @@ def recover_expired_tasks(conn: Any) -> int:
             document_id = from_json(row["payload_json"], {}).get("document_id", "")
             conn.execute("""UPDATE knowledge_documents SET status = CASE
                 WHEN ? = 1 THEN 'queued' WHEN chunk_count > 0 THEN 'ready' ELSE 'failed' END,
-                error_message=?, updated_at=? WHERE id=?""", (int(retry), message, current, document_id))
+                error_message=?, updated_at=? WHERE id=? AND index_version=COALESCE(?,index_version)""",
+                (int(retry), message, current, document_id,from_json(row["payload_json"], {}).get("index_version")))
     return len(rows)
 
 

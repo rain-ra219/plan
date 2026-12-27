@@ -158,6 +158,8 @@ def get_chat_messages(session_id: str, request: Request) -> list[dict[str, Any]]
 
 @router.post("/api/chat/messages")
 def post_chat_message(payload: ChatRequest, request: Request) -> dict[str, Any]:
+    if payload.content.strip().startswith("查内部产品"):
+        raise HTTPException(400,"请切换到本地助手查询内部产品")
     try:
         with get_conn() as conn:
             knowledge_base_id = payload.knowledgeBaseId

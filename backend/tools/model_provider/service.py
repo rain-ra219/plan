@@ -95,9 +95,13 @@ def describe_images(images: list[str], question: str, config: dict[str, str] | N
 
 def post_json(endpoint_url: str, payload: dict[str, Any], api_key: str, auth_mode: str, *, timeout: int = 120) -> bytes:
     _request_origin(endpoint_url)
-    key = identity(endpoint_url, str(payload.get("model","")))
+    purpose = "embedding" if "input" in payload else "rerank" if "documents" in payload else "text"
+    key = identity(endpoint_url, str(payload.get("model","")),purpose)
     with attempt(key):
-        return _send(endpoint_url,payload,api_key,auth_mode,timeout=timeout)
+        from app.model_budget import meter
+        with meter(endpoint_url,payload,purpose) as receipt:
+            receipt["body"] = _send(endpoint_url,payload,api_key,auth_mode,timeout=timeout)
+            return receipt["body"]
 
 
 def _send(endpoint_url, payload, api_key, auth_mode, *, timeout=120):

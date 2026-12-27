@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Bot, Boxes, Activity, ShieldCheck, History, SlidersHorizontal, RefreshCw, BookOpen } from "lucide-react";
+import { ModelBudget } from "../components/ModelBudget";
 import { SkillGuides } from "./SkillGuides";
 import { api } from "../lib/api";
 import s from "./agent.module.css";
@@ -160,7 +161,7 @@ export function AgentCenter(){
       </article>)}</div>
       <h3>近 7 天问答追踪</h3><p>仅汇总已记录的问答，Token 只累计供应商返回的用量，不推算金额。</p>
       {Object.entries(metrics).map(([day,m])=><p key={day}>{day}　请求 {m.requests}　失败 {m.failed}　已报告 {m.tokens} tokens　缺失用量 {m.missing} 次</p>)}
-      {!Object.keys(metrics).length&&<p>暂无问答记录</p>}
+      {!Object.keys(metrics).length&&<p>暂无问答记录</p>}<ModelBudget/>
     </section>}
     {tab===3&&<section className={s.panel}><h3>最近 10 次配置变更</h3>{data.audit.map((a,i)=><p key={i}>{a.at}　{a.actor}　{a.operation}　{a.detail}</p>)}{!data.audit.length&&<p>暂无配置变更</p>}</section>}
   </div>

@@ -35,10 +35,10 @@ _local = {}
 _lock = threading.Lock()
 
 
-def identity(endpoint, model):
+def identity(endpoint, model, purpose="text"):
     return (
         "plan:circuit:"
-        + hashlib.sha256((endpoint.rstrip("/") + "\n" + model).encode()).hexdigest()
+        + hashlib.sha256((purpose + "\n" + endpoint.rstrip("/") + "\n" + model).encode()).hexdigest()
     )
 
 

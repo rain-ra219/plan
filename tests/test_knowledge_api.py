@@ -29,10 +29,10 @@ def test_knowledge_base_and_upload_api(temp_db, monkeypatch):
     uploaded = client.post(
         f"/api/knowledge-bases/{knowledge_base_id}/documents",
         files={"file": ("test.docx", document_bytes(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
-        data={"chunk_strategy": "structure_aware", "chunk_size": "600", "chunk_overlap": "80"},
+        data={"level":2,"chunk_strategy": "structure_aware", "chunk_size": "600", "chunk_overlap": "80"},
     )
     assert uploaded.status_code == 200
-    assert uploaded.json()["status"] == "queued"
+    assert uploaded.json()["status"] == "review"
     assert uploaded.json()["chunk_strategy"] == "structure_aware"
     assert uploaded.json()["chunk_size"] == 600
     assert uploaded.json()["chunk_overlap"] == 80
@@ -57,6 +57,7 @@ def test_knowledge_base_and_upload_api(temp_db, monkeypatch):
 
     text_uploaded = client.post(
         f"/api/knowledge-bases/{knowledge_base_id}/documents",
+        data={"level":1},
         files={"file": ("notes.txt", "文本知识测试".encode("utf-8"), "text/plain")},
     )
     assert text_uploaded.status_code == 200
@@ -72,5 +73,5 @@ def test_knowledge_base_and_upload_api(temp_db, monkeypatch):
         json={"chunk_strategy": "fixed_size", "chunk_size": 400, "chunk_overlap": 40},
     )
     assert reindexed.status_code == 200
-    assert reindexed.json()["status"] == "queued"
+    assert reindexed.json()["status"] == "review"
     assert reindexed.json()["index_version"] == 2

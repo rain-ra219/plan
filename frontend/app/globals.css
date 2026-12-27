@@ -4581,3 +4581,8 @@ tbody tr:hover td {
 .ops-panel p,.ops-panel summary{font-size:13px;margin:10px 0}
 .ops-panel summary,.ops-panel button,.history-more,.public-session-groups .session-empty button{cursor:pointer;color:#285ea5}
 .history-more{width:100%;border:0;background:transparent;padding:12px}
+
+.sku-options{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.sku-options button{background:#f2f7ff;color:#164f9b;border:1px solid #bdcff0;border-radius:9px;padding:8px 12px;cursor:pointer;font:inherit;font-size:14px}
+.sku-options button:hover,.sku-options button:focus-visible{background:#e1efff;border-color:#5086d4}
+.sku-options button:disabled{opacity:.55;cursor:wait}

@@ -52,7 +52,16 @@ def process_next_task() -> bool:
 def process_task(conn: Any, task: dict[str, Any]) -> None:
     document_id = str((task.get("payload") or {}).get("document_id") or "")
     try:
-        output = run_workflow(conn, task["workflow_id"], document_id)
+        version = task.get("payload",{}).get("index_version")
+        row = conn.execute("SELECT index_version FROM knowledge_documents WHERE id=?",(document_id,)).fetchone()
+        if version is not None and (not row or row["index_version"] != version):
+            raise ValueError("索引版本已失效")
+        from .review import job_version
+        token=job_version.set(version)
+        try:
+            output = run_workflow(conn, task["workflow_id"], document_id)
+        finally:
+            job_version.reset(token)
         complete_task(conn, task["id"], status="success", output=output, lease_owner=task["lease_owner"])
     except LeaseLostError:
         conn.rollback()
@@ -61,8 +70,8 @@ def process_task(conn: Any, task: dict[str, Any]) -> None:
         error_message = str(exc)
         if int(task.get("attempt_count") or 0) < int(task.get("max_attempts") or 1) and retryable(error_message):
             conn.execute(
-                "UPDATE knowledge_documents SET status = 'queued', updated_at = ? WHERE id = ?",
-                (now_iso(), document_id),
+                "UPDATE knowledge_documents SET status = 'queued', updated_at = ? WHERE id = ? AND index_version=COALESCE(?,index_version)",
+                (now_iso(), document_id,version),
             )
             retry_task(
                 conn,

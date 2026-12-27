@@ -285,6 +285,16 @@ export function RunsView({
   intakeRuns: IntakeRun[];
   queue: QueueTask[];
 }) {
+  const [controlMessage,setControlMessage]=useState("");
+  const [controlling,setControlling]=useState(false);
+  async function control(id:string,action:string){
+    if(action==="cancel"&&!confirm("确认取消这个暂停中的任务？"))return;
+    setControlling(true);
+    try{
+      await api("/api/task-queue/"+id+"/control?action="+action,{method:"POST"});
+      window.location.reload();
+    }catch(e){setControlMessage((e as Error).message);setControlling(false)}
+  }
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedNodeId, setSelectedNodeId] = useState("");
   const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
@@ -356,7 +366,7 @@ export function RunsView({
           <div className="panel-head">
             <div>
               <h2>待处理与异常队列</h2>
-              <span>尚未形成运行记录的调度任务</span>
+              <span>仅首次执行前可暂停，恢复时会复查发起人权限和任务输入。</span>{controlMessage&&<p role="alert">{controlMessage}</p>}
             </div>
             <span>{pendingQueue.length}</span>
           </div>
@@ -380,7 +390,12 @@ export function RunsView({
                     <td>{shortId(task.id)}</td>
                     <td>{queueSourceLabel(task.source)}</td>
                     <td>{workflowTitle(task.workflow_id)}</td>
-                    <td><StatusBadge status={task.status} /></td>
+                    <td><StatusBadge status={task.status} />
+                      {admin&&task.source==="admin"&&task.attempt_count===0&&(
+                        task.status==="pending"?<button disabled={controlling} onClick={()=>control(task.id,"pause")}>暂停</button>:
+                        task.status==="paused"?<><button disabled={controlling} onClick={()=>control(task.id,"resume")}>继续</button>
+                        <button disabled={controlling} onClick={()=>control(task.id,"cancel")}>取消</button></>:null)}
+                    </td>
                     <td>{task.attempt_count} / {task.max_attempts}</td>
                     <td>{formatTime(task.created_at)}</td>
                     <td>{formatTime(task.run_after ?? undefined)}</td>

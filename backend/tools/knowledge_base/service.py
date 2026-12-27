@@ -12,6 +12,7 @@ from app import database
 from app.database import now_iso, row_to_dict
 from app.task_queue import LeaseLostError, assert_current_lease, enqueue_task
 
+from . import review
 from .chunking import chunk_pages, normalize_chunk_settings
 from .model_clients import embed_texts, embedding_signature, rerank_documents
 from .parsers import parse_document
@@ -146,6 +147,7 @@ def save_document(
     chunk_strategy: str = "fixed_size",
     chunk_size: int = 800,
     chunk_overlap: int = 120,
+    review_level: int | None = None,
 ) -> dict[str, Any]:
     get_knowledge_base(conn, knowledge_base_id)
     chunk_strategy, chunk_size, chunk_overlap = normalize_chunk_settings(
@@ -203,7 +205,11 @@ def save_document(
             current,
         ),
     )
-    queue = enqueue_document_index(conn, document_id, 1)
+    if review_level is not None:
+        review.stage(conn,document_id,review_level,1)
+        queue = {"id":None}
+    else:
+        queue = enqueue_document_index(conn, document_id, 1)
     result = document_dict(conn.execute("SELECT * FROM knowledge_documents WHERE id = ?", (document_id,)).fetchone())
     result["created"] = True
     result["queue_task_id"] = queue["id"]
@@ -216,6 +222,7 @@ def reindex_document(
     chunk_strategy: str,
     chunk_size: int,
     chunk_overlap: int,
+    *, review_required: bool = False,
 ) -> dict[str, Any]:
     ensure_schema(conn)
     chunk_strategy, chunk_size, chunk_overlap = normalize_chunk_settings(
@@ -237,7 +244,11 @@ def reindex_document(
         """,
         (chunk_strategy, chunk_size, chunk_overlap, next_version, now_iso(), document_id),
     )
-    queue = enqueue_document_index(conn, document_id, next_version)
+    if review_required or review.state(conn,document_id):
+        review.stage(conn,document_id,review.state(conn,document_id).get("level",2),next_version)
+        queue = {"id":None}
+    else:
+        queue = enqueue_document_index(conn, document_id, next_version)
     result = document_dict(conn.execute("SELECT * FROM knowledge_documents WHERE id = ?", (document_id,)).fetchone())
     result["queue_task_id"] = queue["id"]
     return result
@@ -256,7 +267,8 @@ def delete_document(conn: Any, document_id: str) -> None:
     ).fetchone()
     if not row:
         raise ValueError("知识库文档不存在")
-    delete_document_points(qdrant_base_url(get_module_config(conn)), row["vector_collection"], document_id)
+    if row["active_index_version"] or row["chunk_count"]:
+        delete_document_points(qdrant_base_url(get_module_config(conn)), row["vector_collection"], document_id)
     safe_unlink(Path(row["storage_path"]))
     conn.execute("DELETE FROM knowledge_documents WHERE id = ?", (document_id,))
 
@@ -274,10 +286,17 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
     ).fetchone()
     if not row:
         raise ValueError("知识库文档不存在")
-    conn.execute(
-        "UPDATE knowledge_documents SET status = 'processing', error_message = NULL, updated_at = ? WHERE id = ?",
-        (now_iso(), document_id),
+    if review.job_version.get() not in (None,row["index_version"]):
+        raise ValueError("索引版本已失效")
+    managed = review.state(conn,document_id)
+    if managed and (row["status"]!="queued" or not managed.get("approved") or managed.get("claimed")):
+        raise ValueError("索引已暂停或已执行，请先人工核对")
+    changed=conn.execute(
+        "UPDATE knowledge_documents SET status = 'processing', error_message = NULL, updated_at = ? WHERE id = ? AND index_version=? AND status=?",
+        (now_iso(), document_id,row["index_version"],row["status"]),
     )
+    if not changed.rowcount:
+        raise ValueError("索引状态已变更")
     conn.commit()
 
     build_version = int(uuid.uuid4().hex[:15], 16)
@@ -295,7 +314,12 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
         )
         if not chunks:
             raise ValueError("文档没有可建立索引的文字")
-        vectors = embed_texts(conn, [item["text"] for item in chunks])
+        review.claim(conn,row,chunks)
+        token = review.ingesting.set(document_id)
+        try:
+            vectors = embed_texts(conn, [item["text"] for item in chunks])
+        finally:
+            review.ingesting.reset(token)
         if not vectors:
             raise ValueError("Embedding模型未返回向量")
         base_url = qdrant_base_url(get_module_config(conn))
@@ -309,6 +333,8 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
         latest = conn.execute("SELECT index_version FROM knowledge_documents WHERE id=?", (document_id,)).fetchone()
         if not latest or latest["index_version"] != row["index_version"]:
             raise LeaseLostError("文档索引任务已被新的版本替代")
+        if managed and not review.state(conn,document_id).get("approved"):
+            raise LeaseLostError("审批已撤销")
         replace_chunk_records(conn, row["knowledge_base_id"], document_id, chunks)
         conn.execute(
             """
@@ -331,13 +357,15 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
         conn.rollback()
         if isinstance(exc, LeaseLostError):
             raise
+        if managed and not review.state(conn,document_id).get("approved"):
+            raise
         fallback_status = "ready" if int(row["chunk_count"] or 0) > 0 else "failed"
         conn.execute(
             """
             UPDATE knowledge_documents
-            SET status = ?, error_message = ?, updated_at = ? WHERE id = ?
+            SET status = ?, error_message = ?, updated_at = ? WHERE id = ? AND index_version=?
             """,
-            (fallback_status, str(exc)[:1000], now_iso(), document_id),
+            (fallback_status, str(exc)[:1000], now_iso(), document_id,row["index_version"]),
         )
         conn.commit()
         raise
@@ -359,7 +387,7 @@ def search_knowledge(
         "SELECT COUNT(*) AS count FROM knowledge_documents WHERE knowledge_base_id = ? AND (status = 'ready' OR chunk_count > 0)",
         (knowledge_base_id,),
     ).fetchone()
-    if not ready_documents or not ready_documents["count"]:
+    if not ready_documents or not ready_documents["count"] or not active_document_versions(conn,knowledge_base_id):
         return []
     check_embedding_compatibility(conn, knowledge_base_id)
     vectors = embed_texts(conn, [clean_query])
@@ -402,6 +430,7 @@ def search_knowledge_bases(
     if len(rows) != len(unique_ids):
         raise ValueError("知识库不存在")
     searchable = [row for row in rows if int(row["ready_count"] or 0) > 0]
+    searchable = [base for base in searchable if active_document_versions(conn,base["id"])]
     if not searchable:
         return []
     for row in searchable:
@@ -467,10 +496,10 @@ def filter_relevant(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def active_document_versions(conn: Any, knowledge_base_id: str) -> dict[str, int]:
-    return {row["id"]: int(row["active_index_version"]) for row in conn.execute(
-        "SELECT id, active_index_version FROM knowledge_documents WHERE knowledge_base_id=? AND (status='ready' OR chunk_count>0)",
-        (knowledge_base_id,),
-    )}
+    return {
+        row["id"]: int(row["active_index_version"])
+        for row,_ in review.candidates(conn,knowledge_base_id)
+    }
 
 
 def get_module_config(conn: Any) -> dict[str, str]:
@@ -482,7 +511,7 @@ def get_module_config(conn: Any) -> dict[str, str]:
     }
 
 
-def enqueue_document_index(conn: Any, document_id: str, index_version: int) -> dict[str, Any]:
+def enqueue_document_index(conn: Any, document_id: str, index_version: int, attempts=3) -> dict[str, Any]:
     return enqueue_task(
         conn,
         source="knowledge",
@@ -490,7 +519,7 @@ def enqueue_document_index(conn: Any, document_id: str, index_version: int) -> d
         workflow_id=INGEST_WORKFLOW_ID,
         payload={"document_id": document_id, "index_version": index_version},
         priority=80,
-        max_attempts=3,
+        max_attempts=attempts,
     )
 
 

@@ -7,14 +7,14 @@ import s from "./studio.module.css";
 
 export type Template={key:string;title:string;hint:string;required:string[];original:string;plan:string};
 type Hit={key:string;name:string;reasons:string[]};
-type Route={intent:Hit[];trial:Hit[]|null;available:{key:string;name:string}[];answer:string};
+type Route={steps:{label:string}[];intent:Hit[];trial:Hit[]|null;available:{key:string;name:string}[];answer:string};
 const roles:Record<string,string>={
   "询盘顾问":"核对买家最近一次明确的需求，列出已知条件和还缺的参数。回复草稿采用买家的语言。没有真实库存与审批时，不能承诺价格、交期或发送。",
   "财务复核员":"先核对币种、口径和截止日期，再逐项列出应收、实收、差额与公式。缺少原始依据时只指出缺口，不上传账表或直接入账。",
   "人事流程向导":"按员工身份与制度版本列出操作步骤、所需材料、审批人和例外条件。不披露他人档案，不代替管理员变更权限。",
   "经营分析师":"先给结论，再分列事实、推测和建议。所有数字注明口径、周期、数据来源。仅讨论当前授权数据，不跨部门汇总未授权信息。"
 };
-const examples:Record<string,string[]>={commerce:["查 001 的规格","帮我给 001 做主图","客户退货制度在哪里？"],finance:["应收 128.80，实收 100","怎么计算逾期账龄？"],hr:["员工调岗怎么办？","怎么停用管理员？"]};
+const examples:Record<string,string[]>={commerce:["对比 001 和 003","查 001 补充装并准备主图","统计我的模拟询盘有多少待回复，再查店铺库存"],finance:["应收 128.80，实收 100","应收 180，到账 160，到期日 2026-01-01，截至 2026-02-01"],hr:["先转岗，再重置密码","怎么停用管理员？"]};
 
 function Exercise({team,config}:{team:string;config:unknown}){
   const [q,setQ]=useState(examples[team][0]);
@@ -30,8 +30,8 @@ function Exercise({team,config}:{team:string;config:unknown}){
     finally{setWaiting(false)}
   }
   return <section className={s.exercise}>
-    <h3><FlaskConical size={17}/>意图演练 · 本地首轮</h3>
-    <p>使用该部门发布的工具权限与技能手册。不会调用模型或外部工具。改触发词会影响这里，改人设只影响模型。</p>
+    <h3><FlaskConical size={17}/>意图演练 · 多步任务</h3>
+    <p>按所选部门权限和技能手册模拟本轮任务。仅使用虚拟产品和本地计算，不查询经营记录、不调用模型或外部工具。</p>
     <fieldset disabled={waiting}>
       <div className={s.actions}>{examples[team].map(x=><button type="button" key={x} onClick={()=>{setQ(x);setResult(undefined)}}>{x}</button>)}</div>
       <div className={s.line}><input aria-label="意图演练问题" maxLength={1500} value={q} onChange={e=>{setQ(e.target.value);setResult(undefined)}}/>
@@ -41,7 +41,8 @@ function Exercise({team,config}:{team:string;config:unknown}){
     {result&&<div role="status" className={s.result}>
       <b>① 可用技能</b>　{result.available.map(t=>t.name).join("、")||"无"}
       <div><b>② 候选顺序</b>　{result.intent.map(x=>x.name+"（"+x.reasons.join("、")+"）").join(" → ")||"没有命中。检查授权和技能手册中的触发词。云端资料检索需另行开启。"}</div>
-      <div><b>③ 首项试答</b>　{result.answer}</div>
+      <div><b>③ 模拟步骤</b>　{result.steps.map(s=>s.label).join(" → ")||"未调用技能"}</div>
+      <div style={{whiteSpace:"pre-wrap"}}><b>④ 本轮试答</b>　{result.answer}</div>
       {result.available.length>0&&<fieldset disabled={waiting}>
         <strong>对照练习 · 临时加一个触发词</strong>
         <p>例：先分析“查一下货号”，再选产品中心，添加“货号”。只影响本次对照，不修改员工配置。</p>

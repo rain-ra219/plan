@@ -64,7 +64,7 @@ def verify():
                 "--name",
                 container,
                 *extra,
-                "plan-enterprise-" + kind + ":1223",
+                "plan-" + kind + ":latest",
                 env=env,
             )
             started.append(container)
@@ -75,6 +75,8 @@ def verify():
                         break
             except OSError:
                 time.sleep(1)
+        from check_phase1_chat import check
+        check(base)
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel="msedge", headless=True)
             errors = []
@@ -102,11 +104,85 @@ def verify():
                     data=dict(username=team, department=team, password=password),
                 )
                 assert res.ok, (res.status, team)
+            p.goto("/admin?view=knowledge")
+            p.get_by_placeholder("知识库名称").fill("合成资料库")
+            p.get_by_role("button", name="新建知识库").click()
+            p.get_by_label("资料等级").select_option("2")
+            p.locator(".knowledge-upload-row input[type=file]").set_input_files(
+                {
+                    "name": "review.txt",
+                    "mimeType": "text/plain",
+                    "buffer": b"synthetic review sample",
+                }
+            )
+            p.get_by_role("button", name="上传待审").click()
+            p.get_by_role("button", name="审核与授权").first.click()
+            p.get_by_text("synthetic review sample", exact=True).wait_for()
+            assert p.get_by_role("button", name="仅批准索引").is_disabled()
+            dialog = p.get_by_role("dialog", name="资料审核")
+            dialog.get_by_text("修改分块参数", exact=True).click()
+            dialog.get_by_label("切块长度").fill("400")
+            p.once("dialog", lambda d: d.accept())
+            dialog.get_by_role("button", name="保存参数并返回待审").click()
+            p.locator(".document-row").filter(has_text="400/120").first.wait_for()
+            assert p.locator(".document-row").filter(has_text="待审核").count() == 1
+            print("Knowledge review without external calls passed", flush=True)
+            p.goto("/admin?view=products")
+            p.get_by_role("button", name="导入与审核").click()
+            sample = "产品编号,SKU,产品名称,规格,品类,使用方法,注意事项,管理员备注\n001,001-500,内部测试样品,500毫升,演练,按说明使用,远离火源,测试管理备注"
+            p.locator('input[type=file][accept=".xlsx,.csv"]').first.set_input_files(
+                {
+                    "name": "demo.csv",
+                    "mimeType": "text/csv",
+                    "buffer": sample.encode("utf-8-sig"),
+                }
+            )
+            p.get_by_role("button", name="预览 1 个文件").click()
+            p.get_by_role("button", name="确认导入草稿").click()
+            p.get_by_text("保存草稿成功", exact=False).wait_for()
+            p.once("dialog", lambda dialog: dialog.accept())
+            p.get_by_role("button", name="审核并发布到员工端").click()
+            p.get_by_text("审核并发布到员工端成功", exact=False).wait_for()
+            employee = login("commerce")
+            employee.goto("/admin?view=products")
+            employee.get_by_role("button", name="内部产品", exact=True).click()
+            employee.get_by_text("内部测试样品", exact=True).wait_for()
+            assert "测试管理备注" not in employee.locator("body").inner_text()
+            employee.get_by_text("向助手询问这个规格", exact=False).first.click()
+            box = employee.locator(".public-composer textarea")
+            box.wait_for()
+            employee.wait_for_function(
+                "document.querySelector('.public-composer textarea')?.value === '查内部产品 001-500'"
+            )
+            box.press("Enter")
+            employee.locator(".public-message.assistant").filter(
+                has_text="内部测试样品"
+            ).wait_for()
+            assert "测试管理备注" not in employee.locator("body").inner_text()
+            employee.goto("/admin?view=account")
+            employee.get_by_label("任务状态").select_option("paused")
+            employee.get_by_label("任务名称",exact=True).fill("虚拟查询")
+            employee.get_by_role("button",name="搜索",exact=True).click()
+            employee.get_by_text("暂无符合条件的任务",exact=True).wait_for()
+            employee.close()
+            print("Archive publish and employee lookup passed", flush=True)
             p.goto("/admin?view=agents")
 
             def click(text):
                 p.get_by_role("button", name=text, exact=True).click()
 
+            click("模型运行")
+            p.get_by_label("每月预算（元）").fill("10")
+            p.get_by_label("每次预留（元）").fill("0.20")
+            click("保存预算")
+            p.get_by_text("预算保护已开启", exact=False).first.wait_for()
+            print("Budget settings passed", flush=True)
+            click("提示词与意图")
+            p.get_by_label("意图演练问题").fill("查001的补充装，准备主图")
+            click("分析意图")
+            p.get_by_text("③ 模拟步骤", exact=True).wait_for()
+            p.get_by_text("演练不提交任务", exact=False).first.wait_for()
+            click("企业主助手")
             p.get_by_label("企业助手名称").fill("测试联合助手")
             click("保存企业草稿")
             p.get_by_text("企业草稿已保存", exact=False).wait_for()
@@ -133,16 +209,39 @@ def verify():
                 emp.get_by_role("heading", name="测试联合助手").wait_for()
                 emp.get_by_text(label + " · 岗位", exact=False).first.wait_for()
                 text, expected = {
-                    "commerce": ("查001第二个", "001-500"),
-                    "finance": ("应收128.80 实收100", "少收"),
-                    "hr": ("离职员工", "停用"),
+                    "commerce": ("查001并准备主图", "001-500"),
+                    "finance": (
+                        "应收128.80 到账100，到期日2026-1-1，截至2026-2-1",
+                        "少收",
+                    ),
+                    "hr": ("先转岗，再重置密码", "重置密码"),
                 }[team]
                 box = emp.locator(".public-composer textarea")
+                emp.locator(".suggestion-grid button").first.click()
+                assert box.input_value()
+                assert not emp.locator(".public-message.assistant").count()
                 box.fill(text)
                 box.press("Enter")
                 emp.locator(".public-message.assistant").filter(
                     has_text=expected
                 ).first.wait_for()
+                if team == "commerce":
+                    emp.locator(".sku-options button").filter(
+                        has_text="001-500"
+                    ).click()
+                    emp.locator(".public-message.assistant").nth(1).filter(
+                        has_text="尚未执行"
+                    ).wait_for()
+                elif team == "finance":
+                    assert (
+                        "31 天"
+                        in emp.locator(".public-message.assistant").first.inner_text()
+                    )
+                else:
+                    assert (
+                        "未修改"
+                        in emp.locator(".public-message.assistant").first.inner_text()
+                    )
                 print(team, "passed", flush=True)
             click("企业主助手")
             click("载入 V1")

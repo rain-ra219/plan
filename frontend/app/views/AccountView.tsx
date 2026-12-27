@@ -18,7 +18,6 @@ function timestamp(value: string | null, dateOnly = false) {
 }
 
 export function AccountView({ open, active=true }: { open: (key: string) => void; active?: boolean }) {
-  const [runs,setRuns]=useState<{id:string;name:string;created_at:string;status:string;attempt_count:number}[]>([]);
   const [data, setData] = useState<Account>();
   const [revision, refresh] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -31,7 +30,6 @@ export function AccountView({ open, active=true }: { open: (key: string) => void
     },12000);
     setLoading(true);
     setError("");
-    api<typeof runs>("/api/auth/my-runs",{signal:abort.signal}).then(v=>{if(!abort.signal.aborted)setRuns(v)}).catch(()=>{if(!abort.signal.aborted)setRuns([])});
     api<Account>("/api/auth/account", {signal:abort.signal})
       .then(value => { if (!abort.signal.aborted) setData(value); })
       .catch(() => { if (!abort.signal.aborted) setError("暂时无法读取账号信息，请重试。"); })
@@ -79,11 +77,7 @@ export function AccountView({ open, active=true }: { open: (key: string) => void
       </div>
     </section>
     <section className={styles.card}>
-      <h3>我的后台任务</h3><p>仅展示启用归属记录后，由本人发起且仍有权限的最近 100 条任务。浏览器内计算不上传。</p>
-      {runs.length?runs.map(r=><div className={styles.tool} key={r.id}>
-        <strong>{r.name}</strong><span>{({success:"成功",pending:"排队中",failed:"失败",running:"运行中",skipped:"已跳过",partial_success:"部分成功"} as Record<string,string>)[r.status]||r.status}</span>
-        <span>执行 {r.attempt_count} 次</span><small>{timestamp(r.created_at)}</small>
-      </div>):<small>暂无可显示的后台任务</small>}
+      {active&&<PersonalRuns key={revision} />}
     </section>
     <section className={styles.card}>
       <div className={styles.heading}><h3>我的工具 <span>{data.tools.length}</span></h3><small>更新于 {timestamp(data.checkedAt)}</small></div>
@@ -102,4 +96,51 @@ export function AccountView({ open, active=true }: { open: (key: string) => void
       })}
     </section>
   </div>;
+}
+
+type Cursor={before:string;before_id:string};
+type RunPage={items:{id:string;name:string;created_at:string;ended_at:string|null;status:string;attempt_count:number}[];next:Cursor|null};
+const states:Record<string,string>={success:"成功",pending:"排队中",paused:"已暂停",failed:"失败",running:"运行中",skipped:"已跳过",partial_success:"部分成功"};
+
+function PersonalRuns(){
+  const [input,setInput]=useState("");
+  const [query,setQuery]=useState("");
+  const [status,setStatus]=useState("");
+  const [history,setHistory]=useState<Cursor[]>([]);
+  const [result,setResult]=useState<RunPage>();
+  const [retry,setRetry]=useState(0);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    const abort=new AbortController();
+    const timer=setTimeout(()=>{abort.abort();setFailed(true)},12000);
+    const params=new URLSearchParams({page:"true",limit:"20",query,status,...history[history.length-1]});
+    setResult(undefined);setFailed(false);
+    api<RunPage>("/api/auth/my-runs?"+params,{signal:abort.signal})
+      .then(data=>{if(!abort.signal.aborted)setResult(data)})
+      .catch(()=>{if(!abort.signal.aborted)setFailed(true)})
+      .finally(()=>clearTimeout(timer));
+    return ()=>{clearTimeout(timer);abort.abort()};
+  },[query,status,history,retry]);
+  return <>
+    <h3>我的后台任务</h3>
+    <p>仅展示本人发起且当前仍有权限的任务。浏览器内计算不上传。</p>
+    <form className={styles.heading} onSubmit={e=>{e.preventDefault();setHistory([]);setQuery(input.trim())}}>
+      <input className={styles.refresh} aria-label="任务名称" placeholder="搜索任务名称" maxLength={80} value={input} onChange={e=>setInput(e.target.value)}/>
+      <select aria-label="任务状态" className={styles.refresh} value={status} onChange={e=>{setHistory([]);setStatus(e.target.value);setQuery(input.trim())}}>
+        <option value="">全部状态</option>
+        {Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+      </select>
+      <button className={styles.refresh}>搜索</button>
+    </form>
+    {failed?<div role="alert">任务读取失败，请检查网络或登录状态。<button className={styles.refresh} onClick={()=>setRetry(n=>n+1)}>重试</button></div>:
+      !result?<p role="status">正在读取任务…</p>:result.items.length?result.items.map(r=><div className={styles.tool} key={r.id}>
+        <strong>{r.name}</strong><span>{states[r.status]||r.status}</span><span>执行 {r.attempt_count} 次</span>
+        <small>创建于 {timestamp(r.created_at)}{r.ended_at&&" · 结束于 "+timestamp(r.ended_at)}</small>
+      </div>):<p>暂无符合条件的任务</p>}
+    {(history.length>0||result?.next)&&<div className={styles.heading}>
+      <button className={styles.refresh} disabled={!history.length} onClick={()=>setHistory(h=>h.slice(0,-1))}>上一页</button>
+      <small>第 {history.length+1} 页</small>
+      <button className={styles.refresh} disabled={!result?.next} onClick={()=>{const next=result?.next;if(next)setHistory(h=>[...h,next])}}>下一页</button>
+    </div>}
+  </>
 }

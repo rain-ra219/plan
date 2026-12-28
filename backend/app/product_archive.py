@@ -49,7 +49,7 @@ def visible(state):
     return [{k: v for k, v in item.items() if k != "note"} for item in state["live"]]
 
 
-def xlsx(content):
+def xlsx(content, *, knowledge=False):
     with ZipFile(io.BytesIO(content)) as z:
         if (
             len(z.infolist()) > 500
@@ -76,9 +76,35 @@ def xlsx(content):
         sheets = sorted(
             n for n in z.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)
         )
+        names = {}
+        if knowledge:
+            book = xml("xl/workbook.xml")
+            relations = {
+                el.get("Id"): el.get("Target", "")
+                for el in xml("xl/_rels/workbook.xml.rels")
+            }
+            for tab in book.iter("{*}sheet"):
+                if tab.get("state", "visible") != "visible":
+                    raise ValueError("请移除隐藏工作表后再上传")
+                rid = tab.get(
+                    "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+                )
+                target = relations.get(rid, "")
+                names[
+                    target.lstrip("/") if target.startswith("/") else "xl/" + target
+                ] = tab.get("name")
+            if set(names) != set(sheets):
+                raise ValueError("无法核对工作表名称")
         for sheet in sheets:
             rows = []
-            for row in xml(sheet).iter("{*}row"):
+            width = 0
+            columns = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if knowledge else "ABCDEFGH"
+            sheet_xml = xml(sheet)
+            if knowledge and any(
+                x.get("hidden") in ("1", "true") for x in sheet_xml.iter()
+            ):
+                raise ValueError("请移除隐藏行列后再上传")
+            for row in sheet_xml.iter("{*}row"):
                 vals = {}
                 for cell in row.iter("{*}c"):
                     col = re.sub(r"\d", "", cell.get("r", ""))
@@ -90,18 +116,24 @@ def xlsx(content):
                         value = text(cell)
                     elif kind == "s":
                         value = strings[int(value)]
+                    elif knowledge and kind in (None, "n"):
+                        pass
                     elif value:
                         raise ValueError("请把单元格保存为文本，防止编号丢失前导零")
                     if value:
-                        if col not in list("ABCDEFGH"):
+                        if col not in list(columns):
                             raise ValueError("表格超出模板列")
+                        width = max(width, columns.index(col) + 1)
                         vals[col] = value
                 if vals:
-                    rows.append((row.get("r"), [vals.get(k, "") for k in "ABCDEFGH"]))
+                    rows.append((row.get("r"), [vals.get(k, "") for k in columns]))
                 if len(rows) > 501:
                     raise ValueError("每张表最多 500 条")
             if rows:
-                yield Path(sheet).stem, rows
+                if knowledge:
+                    yield names[sheet], [(n, r[:width]) for n, r in rows]
+                else:
+                    yield Path(sheet).stem, rows
 
 
 def tables(file):

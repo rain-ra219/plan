@@ -42,3 +42,23 @@ def test_demo_clear_preserves_non_demo_rows(temp_db):
 
         assert all(count == 0 for count in result.values())
         assert conn.execute("SELECT customer_name FROM customers WHERE id = 'real_customer'").fetchone()[0] == "真实客户"
+
+
+def test_demo_runs_stay_on_dashboard_after_midnight(temp_db, monkeypatch):
+    from datetime import datetime
+    from app import demo_data
+
+    class EarlyMorning(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 28, 0, 1, tzinfo=tz)
+
+    monkeypatch.setattr(demo_data, "datetime", EarlyMorning)
+    with temp_db.get_conn() as conn:
+        seed_demo_data(conn)
+        runs = conn.execute(
+            "SELECT started_at, ended_at FROM workflow_runs WHERE id LIKE 'demo_%'"
+        ).fetchall()
+        assert len(runs) == 7
+        for row in runs:
+            assert "2026-12-28" <= row[0] <= row[1] <= "2026-12-28T00:01:00+08:00"

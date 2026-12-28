@@ -15,7 +15,8 @@ from app.task_queue import LeaseLostError, assert_current_lease, enqueue_task
 from . import review
 from .chunking import chunk_pages, normalize_chunk_settings
 from .model_clients import embed_texts, embedding_signature, rerank_documents
-from .parsers import parse_document
+from .parsers import DocumentParseError, parse_document
+from app.operations import record as record_operation
 from .schema import ensure_schema
 from .vector_store import (
     VectorStoreError,
@@ -30,7 +31,7 @@ from .vector_store import (
 
 
 INGEST_WORKFLOW_ID = "knowledge-document-ingest"
-ALLOWED_SUFFIXES = {".pdf", ".docx", ".txt"}
+ALLOWED_SUFFIXES = {".pdf", ".docx", ".txt", ".csv", ".xlsx"}
 MAX_FILE_SIZE = 30 * 1024 * 1024
 
 
@@ -92,13 +93,22 @@ def list_documents(conn: Any, knowledge_base_id: str) -> list[dict[str, Any]]:
     get_knowledge_base(conn, knowledge_base_id)
     rows = conn.execute(
         """
-        SELECT * FROM knowledge_documents
-        WHERE knowledge_base_id = ?
-        ORDER BY created_at DESC
+        SELECT d.*, a.value AS review_json FROM knowledge_documents d
+        LEFT JOIN app_settings a ON a.key = 'plan.v11.review.' || d.id
+        WHERE d.knowledge_base_id = ?
+        ORDER BY d.created_at DESC, d.id DESC
         """,
         (knowledge_base_id,),
     ).fetchall()
-    return [document_dict(row) for row in rows]
+    current = review.routes(conn) if rows else {}
+    documents = []
+    for row in rows:
+        doc = document_dict(row)
+        data = database.from_json(doc.pop("review_json"), {})
+        doc["level"] = data.get("level")
+        doc["review_state"], doc["access"] = review.release_summary(doc, data, current)
+        documents.append(doc)
+    return documents
 
 
 def get_document_chunks(conn: Any, document_id: str) -> list[dict[str, Any]]:
@@ -156,7 +166,9 @@ def save_document(
     safe_name = Path(filename or "document").name
     suffix = Path(safe_name).suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
-        raise ValueError("仅支持 PDF、DOCX 和 TXT 文件")
+        raise ValueError("仅支持 PDF、DOCX、TXT、CSV 和 XLSX 文件")
+    if suffix in (".csv",".xlsx") and len(content)>5*1024**2:
+        raise ValueError("表格最大 5 MB")
     if not content:
         raise ValueError("上传文件为空")
     if len(content) > MAX_FILE_SIZE:
@@ -359,13 +371,15 @@ def run_ingestion_workflow(conn: Any, document_id: str) -> dict[str, Any]:
             raise
         if managed and not review.state(conn,document_id).get("approved"):
             raise
+        category, message = document_failure(exc)
+        record_operation("knowledge", category)
         fallback_status = "ready" if int(row["chunk_count"] or 0) > 0 else "failed"
         conn.execute(
             """
             UPDATE knowledge_documents
             SET status = ?, error_message = ?, updated_at = ? WHERE id = ? AND index_version=?
             """,
-            (fallback_status, str(exc)[:1000], now_iso(), document_id,row["index_version"]),
+            (fallback_status, message, now_iso(), document_id,row["index_version"]),
         )
         conn.commit()
         raise
@@ -478,9 +492,7 @@ def search_active_chunks(
 
 def check_embedding_compatibility(conn: Any, knowledge_base_id: str) -> None:
     signature = embedding_signature(conn)
-    if signature and conn.execute("""SELECT 1 FROM knowledge_documents WHERE knowledge_base_id=?
-        AND (status='ready' OR chunk_count>0) AND embedding_signature != ? LIMIT 1""",
-        (knowledge_base_id, signature)).fetchone():
+    if signature and any(row["embedding_signature"] != signature for row,_ in review.candidates(conn,knowledge_base_id)):
         raise ValueError("知识库索引与当前 Embedding 模型不一致，旧索引请重新索引，切换模型请创建新知识库")
 
 
@@ -565,6 +577,17 @@ def knowledge_base_dict(row: Any) -> dict[str, Any]:
     for key in ("document_count", "ready_count", "chunk_count"):
         result[key] = int(result.get(key) or 0)
     return result
+
+
+def document_failure(error):
+    # Never persist provider responses, local paths or raw exception text.
+    if isinstance(error, PermissionError):
+        return "approval-changed", "文档或模型授权已变更，请重新审核"
+    if isinstance(error, (FileNotFoundError, DocumentParseError)):
+        return "parse-failed", "原件无法读取，请检查格式和内容，表格请移除公式和隐藏行列"
+    if isinstance(error, VectorStoreError):
+        return "storage-failed", "索引存储服务异常，请先检查服务和已有索引"
+    return "index-failed", "索引未完成，请核对模型配置、预算和调用记录后再试"
 
 
 def document_dict(row: Any) -> dict[str, Any]:

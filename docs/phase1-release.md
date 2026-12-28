@@ -23,3 +23,11 @@
 - 在本机生产构建上运行 scripts/check_phase1_chat.py，用虚拟接口验证列表失败不阻断问答、重试、翻页、远端标题搜索、刷新恢复、新建清除和撤权。
 - scripts/verify_portable_backup.py 验证隔离 SQLite、文件、上传及 Qdrant 恢复，另在独立 PostgreSQL 将自定义格式转储还原到新库，核对业务及调度等 69 张表并重放增量 SQL。
 - 本地验证不涵盖生产定时任务、线上流量、真实账号历史问题或付费服务。云端以实际激活结果和线上验证为准。
+
+## 使用 Git 快照构建和恢复
+
+1. 在项目根目录用 Python 3.13 运行 `python scripts/package_phase1.py`。脚本直接读取 HEAD 的指定目录，镜像带版本标记。将输出包与打印的 SHA-256 一并核对。不要把本机 .env、数据卷、密钥或整个工作目录上传。
+2. 上传后在服务器核对整个包的 SHA-256。仅在匹配后解压到新目录，在解压目录运行 `bash activate.sh`。队列不空时先等任务完成。发布前、备份后和停服后均检查队列。看到 ACTIVE 和完整提交号后检查公网登录、健康接口和管理员工作台。
+3. 切换失败时脚本尝试拉起原应用并复核健康状态，成功显示 RESTORED。找出失败原因后可用同一包重试，旧目录保留。若未看到 RESTORED，先检查服务状态和当前目录指向，不要直接重复激活。
+4. 发布后如需主动回退，先核对 `/opt/apps/plan/VERSION`、`PREVIOUS` 中的旧路径、旧配置与新数据兼容性。在服务器运行 `bash /opt/apps/plan/deploy/rollback-phase1.sh <当前完整提交号>`。脚本检查发布锁、上一版配置及镜像，备份数据库并等待空队列，核对健康后才切换目录。回退仅切换应用，不恢复数据库，不恢复丢失的文件，也不回滚业务写入。
+5. 在 Linux 执行 `bash scripts/check_release_switch.sh` 可用临时目录和模拟服务验证失败恢复、重新发布、拒绝错版本和回退。另用 `python scripts/verify_portable_backup.py` 验证隔离的 SQLite、上传文件和向量卷恢复。两者均不连接生产服务器。

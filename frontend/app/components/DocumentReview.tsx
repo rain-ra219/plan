@@ -9,7 +9,7 @@ type Review = {
   chunks:{index:number;page:number;text:string}[];
 };
 
-export function DocumentReview({doc,done,close}:{doc:ChunkSettings & {id:string;filename:string;status:string};done:(message:string)=>Promise<void>;close:()=>void}) {
+export function DocumentReview({doc,done,close,next}:{next?:()=>void;doc:ChunkSettings & {id:string;filename:string;status:string};done:(message:string)=>Promise<void>;close:()=>void}) {
   const url="/api/knowledge-documents/"+doc.id;
   const [view,setView]=useState<Review>();
   const [level,setLevel]=useState(2);
@@ -42,7 +42,7 @@ export function DocumentReview({doc,done,close}:{doc:ChunkSettings & {id:string;
       <p>仅索引会将分块发送给向量服务。批准问答还允许重排和回答服务处理资料，员工访问仍受部门与个人授权限制。</p>
       {Object.entries({embedding:"向量",rerank:"重排",text:"回答"}).map(([key,label])=><div key={key}>{label}　{view.providers[key]?view.providers[key].host+" · "+view.providers[key].model:"未配置"}</div>)}
       <hr/>
-      <button disabled={!page} onClick={()=>setPage(page-1)}>上一块</button>　片段 {page+1} / {view.chunks.length} · 原文第 {chunk?.page} 页　<button disabled={page+1>=view.chunks.length} onClick={()=>setPage(page+1)}>下一块</button>
+      <button disabled={!page} onClick={()=>setPage(page-1)}>上一块</button>　片段 {page+1} / {view.chunks.length} · 原文第 {chunk?.page} {/\.(csv|xlsx)$/i.test(doc.filename)?"行":"页"}　<button disabled={page+1>=view.chunks.length} onClick={()=>setPage(page+1)}>下一块</button>
       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:"26vh",overflow:"auto",padding:16,background:"#f2f6fa"}}>{chunk?.text}</pre>
       {!running&&<details><summary>修改分块参数</summary>
         <KnowledgeChunkSettings value={settings} onChange={setSettings} disabled={busy}/>
@@ -60,6 +60,7 @@ export function DocumentReview({doc,done,close}:{doc:ChunkSettings & {id:string;
     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:16}}>
       <button className="button secondary fit" disabled={!view?.providers.embedding||running||busy} onClick={()=>decide("index")}>仅批准索引</button>
       <button className="button primary fit" disabled={!view?.providers.text||!view.providers.rerank||!view.providers.embedding||running||busy} onClick={()=>decide("publish")}>批准索引和内部问答</button>
+      {next && <button className="button secondary fit" disabled={busy} onClick={next}>暂不处理，查看下一份</button>}
       <button className="button danger fit" disabled={busy||doc.status==="review"} onClick={()=>decide("withdraw")}>撤回并暂停</button>
     </div>
   </dialog>

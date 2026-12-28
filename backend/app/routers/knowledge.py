@@ -11,6 +11,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ..database import get_conn
+from ..operations import record
+from tools.knowledge_base.parsers import DocumentParseError
 from tools.knowledge_base.service import (
     create_knowledge_base,
     delete_document,
@@ -66,22 +68,7 @@ def remove_knowledge_base(knowledge_base_id: str) -> dict[str, str]:
 def get_documents(knowledge_base_id: str) -> list[dict[str, Any]]:
     try:
         with get_conn() as conn:
-            docs = list_documents(conn, knowledge_base_id)
-            for doc in docs:
-                data = review.state(conn, doc["id"])
-                doc["level"] = data.get("level")
-                doc["access"] = (
-                    "待补审"
-                    if not data
-                    else (
-                        "已批准内部问答"
-                        if "text" in data.get("routes", {})
-                        else "仅批准索引"
-                        if data.get("approved")
-                        else "未放行"
-                    )
-                )
-            return docs
+            return list_documents(conn, knowledge_base_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -174,7 +161,11 @@ def prepare(conn, row):
     try:
         return review.preview(conn, row)
     except (ValueError, OSError, RuntimeError) as exc:
-        raise HTTPException(409, "无法解析原件，请检查文件后重新上传") from exc
+        record("knowledge", "preview-failed")
+        message = "无法解析原件，请检查文件是否完整、包含可读取的文字，再重新上传"
+        if isinstance(exc, DocumentParseError) and row["filename"].lower().endswith((".xlsx", ".csv")):
+            message = "请检查表头是否为空或重复，移除公式、隐藏行列和隐藏工作表后重新上传"
+        raise HTTPException(409, message) from None
 
 
 @router.get("/api/knowledge-documents/{document_id}/review")
@@ -198,6 +189,7 @@ def approve(document_id: str, payload: ReviewDecision):
             or view["providers"] != review.routes(conn)
             or view["events"] != data.get("events", [])
         ):
+            record("knowledge", "review-conflict")
             raise HTTPException(409, "版本、状态或供应商已变化，请刷新后核对")
         allowed = ("embedding", "rerank", "text") if payload.publish else ("embedding",)
         if not all(k in view["providers"] for k in allowed):

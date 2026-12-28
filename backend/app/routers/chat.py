@@ -211,8 +211,8 @@ def post_chat_message(payload: ChatRequest, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception:
+        raise HTTPException(status_code=502, detail="问答服务未完成，请检查模型服务及调用记录后再试") from None
 
 
 @router.put("/api/chat/sessions/{session_id}")

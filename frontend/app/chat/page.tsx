@@ -91,6 +91,7 @@ export default function PublicChatPage() {
   const [opening,setOpening]=useState(false);
   const [failedSession,setFailedSession]=useState<ChatSession>();
   const canAsk=!opening && !failedSession && (!!agent || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured));
+  const [restricted,setRestricted]=useState(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -130,8 +131,9 @@ export default function PublicChatPage() {
     setHistoryBusy(true);
     setHistoryError("");
     try {
-      const data=await api<{items:ChatSession[];next:Cursor|null}>("/api/chat/sessions/search",{method:"POST",body:JSON.stringify(params),signal:AbortSignal.timeout(15000)});
+      const data=await api<{items:ChatSession[];next:Cursor|null;restricted?:boolean}>("/api/chat/sessions/search",{method:"POST",body:JSON.stringify(params),signal:AbortSignal.timeout(15000)});
       if(token!==historyVersion.current)return;
+      setRestricted(old=>Boolean(data.restricted)||(Boolean(cursor)&&old));
       setSessions(old=>cursor ? [...old,...data.items.filter(item=>!old.some(prev=>prev.id===item.id))] : data.items);
       setNext(data.next);
     } catch {
@@ -145,7 +147,7 @@ export default function PublicChatPage() {
   useEffect(()=>{
     if(!user)return;
     currentSearch.current=search;
-    setSessions([]);setNext(null);setHistoryBusy(true);setHistoryError("");
+    setRestricted(false);setSessions([]);setNext(null);setHistoryBusy(true);setHistoryError("");
     const timer=setTimeout(()=>void loadSessions(),search?280:0);
     return ()=>{clearTimeout(timer); historyVersion.current++};
   },[search,user]);
@@ -356,6 +358,7 @@ export default function PublicChatPage() {
         <button className="new-chat-button" onClick={newChat}><MessageSquarePlus size={17} />新建对话</button>
         <label className="chat-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} placeholder="搜索全部历史标题" /></label>
         <div className="public-session-groups">
+          {restricted&&!search.trim()&&<p role="status" style={{fontSize:12,padding:10}}>部分历史因权限或资料版本变化暂不可见。请联系管理员核对授权和原文版本，再刷新列表。</p>}
           {loading || historyBusy ? <div className="session-loading"><Loader2 className="spin" size={16} />加载对话</div> : null}
           {["今天", "7 天内", "30 天内", "更早"].map((group) => {
             const items = groupedSessions.get(group) || [];

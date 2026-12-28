@@ -33,8 +33,8 @@ def worker_loop() -> None:
         processed = False
         try:
             processed = process_next_task()
-        except Exception:
-            logger.exception("knowledge queue worker failed")
+        except Exception as exc:
+            logger.error("knowledge queue worker failed (%s)", type(exc).__name__)
         time.sleep(1 if processed else 3)
 
 
@@ -67,8 +67,9 @@ def process_task(conn: Any, task: dict[str, Any]) -> None:
         conn.rollback()
         raise
     except Exception as exc:
-        error_message = str(exc)
-        if int(task.get("attempt_count") or 0) < int(task.get("max_attempts") or 1) and retryable(error_message):
+        from .service import document_failure
+        _, error_message = document_failure(exc)
+        if int(task.get("attempt_count") or 0) < int(task.get("max_attempts") or 1) and retryable(str(exc)):
             conn.execute(
                 "UPDATE knowledge_documents SET status = 'queued', updated_at = ? WHERE id = ? AND index_version=COALESCE(?,index_version)",
                 (now_iso(), document_id,version),

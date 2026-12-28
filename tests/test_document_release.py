@@ -99,10 +99,33 @@ def test_release_and_budget(temp_db, monkeypatch):
         )
         c.execute("DELETE FROM app_settings WHERE key=?", ("plan.v11.review." + doc,))
         assert not session_scope_allowed(c, chat, uid)
+        from tools.rag_chat.service import session_page, ask_knowledge_base
+
+        assert session_page(c, uid, [base])["restricted"]
+        assert not session_page(c, uid, [base], query="virtual").get("restricted")
+        with pytest.raises(PermissionError):
+            ask_knowledge_base(c, base, "virtual", user_id=uid)
+        assert len(calls) == 1
     decision.update(token=admin.get(path + "/review").json()["token"])
     assert admin.post(path + "/review", json=decision).json()["status"] == "ready"
     with get_conn() as c:
         assert session_scope_allowed(c, chat, uid)
+        old = service.save_document(
+            c, base, "old.txt", "text/plain", b"legacy", review_level=2
+        )["id"]
+        c.execute("DELETE FROM app_settings WHERE key=?", ("plan.v11.review." + old,))
+        c.execute(
+            "UPDATE knowledge_documents SET status='ready',active_index_version=7,embedding_signature='obsolete' WHERE id=?",
+            (old,),
+        )
+        allowed = review.check_chat(
+            c, [base], review.get_model_profile_config(c, "text")
+        )
+        assert set(allowed) == {doc}
+        with review.restrict_search(allowed):
+            assert service.active_document_versions(c, base) == {doc: version}
+            service.check_embedding_compatibility(c, base)
+        c.execute("DELETE FROM knowledge_documents WHERE id=?", (old,))
     # Reuse a verified index without paying for it again, while disabling answers.
     decision.update(token=admin.get(path + "/review").json()["token"], publish=False)
     assert admin.post(path + "/review", json=decision).json()["status"] == "ready"

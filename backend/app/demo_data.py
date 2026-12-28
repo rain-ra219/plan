@@ -284,8 +284,12 @@ def _seed_workflow_history(conn: Any) -> None:
         ("demo_run_07", "lead-import-to-feishu", "failed", 7, 940, "字段校验失败，未写入外部表格"),
     ]
     for index, (run_id, workflow_id, status, minutes, duration, output) in enumerate(specs):
-        started = _at(minutes)
-        ended = _at(minutes, duration)
+        # Keep dashboard examples on the current Beijing calendar day.
+        now = datetime.now(BEIJING_TZ)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        start = max(midnight, now - timedelta(minutes=minutes))
+        started = start.isoformat(timespec="seconds")
+        ended = min(now, start + timedelta(milliseconds=duration)).isoformat(timespec="seconds")
         error = "演示：上传文件缺少联系方式字段" if status == "failed" else None
         conn.execute(
             """

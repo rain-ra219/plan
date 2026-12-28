@@ -161,7 +161,11 @@ async def operational_events(request: Request, call_next: Any) -> Any:
     if not request.url.path.startswith("/api/"):
         return await call_next(request)
     started = monotonic()
-    component = "chat" if request.url.path.startswith("/api/chat/") else "api"
+    component = "api"
+    if request.url.path.startswith("/api/chat/"):
+        component = "chat"
+    elif request.url.path.startswith(("/api/knowledge-bases", "/api/knowledge-documents")):
+        component = "knowledge"
     try:
         response = await call_next(request)
     except Exception:

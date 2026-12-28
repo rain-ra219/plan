@@ -116,7 +116,12 @@ def verify():
                 }
             )
             p.get_by_role("button", name="上传待审").click()
-            p.get_by_role("button", name="审核与授权").first.click()
+            status = p.get_by_label("按审核状态筛选")
+            status.select_option("legacy")
+            p.get_by_text("无匹配资料，请调整筛选条件").wait_for()
+            status.select_option("attention")
+            p.get_by_label("按文件名查找").fill("review.txt")
+            p.get_by_role("button", name="逐份审核").click()
             p.get_by_text("synthetic review sample", exact=True).wait_for()
             assert p.get_by_role("button", name="仅批准索引").is_disabled()
             dialog = p.get_by_role("dialog", name="资料审核")

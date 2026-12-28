@@ -1,5 +1,6 @@
 """Document release gates. Only the reviewed version can reach a provider."""
 
+from contextlib import contextmanager
 from contextvars import ContextVar
 from hashlib import sha256
 from pathlib import Path
@@ -122,6 +123,40 @@ def preview(conn, row):
     )
 
 
+def release_summary(row, data, current):
+    """Describe approval for admins without exposing provider data or issuing grants."""
+    status = row["status"]
+    if not data:
+        return "legacy", "待补审"
+    if status == "failed":
+        return "failed", "索引失败，请核对后重审"
+    if not data.get("approved"):
+        return "pending", "待审核或已撤回"
+    approved = data.get("routes", {})
+    uses = ("embedding", "rerank", "text") if "text" in approved else ("embedding",)
+    if data.get("version") != row["index_version"] or any(
+        not current.get(key) or approved.get(key) != current[key] for key in uses
+    ):
+        return "stale", "版本或模型变化，请重新审核"
+    if status in ("queued", "processing"):
+        return "running", "索引完成后生效"
+    if status != "ready":
+        return "pending", "待审核"
+    if "text" in approved:
+        return "published", "已批准内部问答"
+    return "indexed", "仅批准索引"
+
+
+def approved_generation(row, data):
+    return bool(
+        row
+        and row["status"] == "ready"
+        and data.get("approved")
+        and data.get("version") == row["index_version"]
+        and "text" in data.get("routes", {})
+    )
+
+
 def check(conn, doc, use, config):
     data = state(conn, doc)
     row = conn.execute(
@@ -141,11 +176,23 @@ def validate(row, data, use, config):
         raise PermissionError("资料或模型授权已变化，请管理员重新审核")
 
 
+permitted_versions = ContextVar("permitted_versions", default=None)
+
+
+@contextmanager
+def restrict_search(approved):
+    token = permitted_versions.set(approved)
+    try:
+        yield
+    finally:
+        permitted_versions.reset(token)
+
+
 def candidates(conn, base):
     # Load all approval snapshots with their document versions in one statement.
     rows = conn.execute(
         """
-        SELECT d.id,d.status,d.index_version,d.active_index_version,a.value
+        SELECT d.id,d.status,d.index_version,d.active_index_version,d.embedding_signature,a.value
         FROM knowledge_documents d LEFT JOIN app_settings a
         ON a.key='plan.v11.review.' || d.id
         WHERE d.knowledge_base_id=? AND (d.status='ready' OR d.chunk_count>0)
@@ -154,6 +201,12 @@ def candidates(conn, base):
     )
     for row in rows:
         data = json.loads(row["value"]) if row["value"] else {}
+        permitted = permitted_versions.get()
+        if permitted is not None and permitted.get(row["id"]) != (
+            data.get("revision"),
+            row["active_index_version"],
+        ):
+            continue
         if not data or "text" in data.get("routes", {}):
             yield row, data
 
@@ -163,12 +216,15 @@ def check_chat(conn, bases, config):
     current = None
     for base in bases:
         for row, data in candidates(conn, base):
-            validate(row, data, "text", config)
+            if not approved_generation(row, data):
+                continue
+            if data["routes"]["text"].get("key") != profile(config):
+                continue
             if current is None:
                 current = routes(conn)
             if data["routes"] != current:
-                raise PermissionError("模型配置已变更，请重新审核")
-            verified[row["id"]] = data["revision"]
+                continue
+            verified[row["id"]] = (data["revision"], row["active_index_version"])
     return verified
 
 

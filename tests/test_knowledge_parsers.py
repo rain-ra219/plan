@@ -89,7 +89,11 @@ def minimal_pdf(text: str) -> bytes:
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Length "
+        + str(len(stream)).encode("ascii")
+        + b" >>\nstream\n"
+        + stream
+        + b"\nendstream",
     ]
     output = BytesIO()
     output.write(b"%PDF-1.4\n")
@@ -105,6 +109,43 @@ def minimal_pdf(text: str) -> bytes:
     for offset in offsets[1:]:
         output.write(f"{offset:010d} 00000 n \n".encode("ascii"))
     output.write(
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii")
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode(
+            "ascii"
+        )
     )
     return output.getvalue()
+
+
+def test_table_sources(tmp_path):
+    from zipfile import ZipFile
+    from tools.knowledge_base.parsers import DocumentParseError
+
+    csv = tmp_path / "demo.csv"
+    csv.write_text("编号,规格\n001,软袋\n", encoding="utf-8-sig")
+    assert parse_document(csv)[0]["text"] == "【CSV · 第 2 行】编号=001 ｜ 规格=软袋"
+    csv.write_text("编号,编号\n001,1", encoding="utf8")
+    with pytest.raises(DocumentParseError):
+        parse_document(csv)
+    book = tmp_path / "demo.xlsx"
+
+    def make(extra="", hidden=""):
+        with ZipFile(book, "w") as z:
+            z.writestr(
+                "xl/workbook.xml",
+                '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheet name="样品" r:id="r1"/></workbook>',
+            )
+            z.writestr(
+                "xl/_rels/workbook.xml.rels",
+                '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+            )
+            z.writestr(
+                "xl/worksheets/sheet1.xml",
+                f'<sheet><row r="1"><c r="A1" t="inlineStr"><is><t>库存</t></is></c></row><row r="5" {hidden}><c r="A5">{extra}<v>18</v></c></row></sheet>',
+            )
+
+    make()
+    assert parse_document(book)[0]["text"] == "【样品 · 第 5 行】库存=18"
+    for extra, hidden in [("<f>9+9</f>", ""), ("", 'hidden="1"')]:
+        make(extra, hidden)
+        with pytest.raises(DocumentParseError):
+            parse_document(book)

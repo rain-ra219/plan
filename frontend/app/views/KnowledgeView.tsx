@@ -1,6 +1,6 @@
 import { DocumentReview } from "../components/DocumentReview";
 import { Eye, FileText, Loader2, Plus, Trash2, Upload } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { KnowledgeChunkModal } from "../components/KnowledgeChunkModal";
 import { ChunkSettings, KnowledgeChunkSettings } from "../components/KnowledgeChunkSettings";
 import { api } from "../lib/api";
@@ -23,6 +23,7 @@ type KnowledgeDocument = {
   status: string;
   level?:number;
   access?:string;
+  review_state: "legacy" | "stale" | "pending" | "failed" | "running" | "indexed" | "published";
   chunk_count: number;
   chunk_strategy: ChunkSettings["chunk_strategy"];
   chunk_size: number;
@@ -50,6 +51,20 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   const [previewDocument, setPreviewDocument] = useState<KnowledgeDocument | null>(null);
 
   const selected = useMemo(() => bases.find((item) => item.id === selectedId) ?? null, [bases, selectedId]);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const currentBase = useRef(selectedId);
+  const documentRequest = useRef(0);
+  const needsReview = (doc: KnowledgeDocument) => ["legacy", "stale", "pending", "failed"].includes(doc.review_state);
+  const pending = documents.filter(needsReview);
+  const legacy = pending.filter(doc => doc.review_state === "legacy");
+  const visible = documents.filter(doc => {
+    if (!doc.filename.toLowerCase().includes(search.trim().toLowerCase())) return false;
+    if (filter === "attention") return needsReview(doc);
+    return filter === "all" || doc.review_state === filter;
+  });
+  const position = visible.findIndex(doc => doc.id === review?.id);
+  const next = visible.slice(position + 1).find(needsReview);
   const processing = documents.some((item) => item.status === "queued" || item.status === "processing");
 
   const loadBases = async () => {
@@ -59,11 +74,14 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   };
 
   const loadDocuments = async (knowledgeBaseId = selectedId) => {
+    if (knowledgeBaseId !== currentBase.current) return;
+    const request = ++documentRequest.current;
     if (!knowledgeBaseId) {
       setDocuments([]);
       return;
     }
-    setDocuments(await api<KnowledgeDocument[]>(`/api/knowledge-bases/${knowledgeBaseId}/documents`));
+    const docs = await api<KnowledgeDocument[]>(`/api/knowledge-bases/${knowledgeBaseId}/documents`);
+    if (request === documentRequest.current) setDocuments(docs);
   };
 
   useEffect(() => {
@@ -71,6 +89,14 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   }, []);
 
   useEffect(() => {
+    currentBase.current = selectedId;
+    setDocuments([]);
+    setFilter("all");
+    setSearch("");
+    setReview(null);
+    setPreviewDocument(null);
+    setFile(null);
+    setLevel(0);
     loadDocuments().catch((error) => setNotice(error instanceof Error ? error.message : "文档加载失败"));
   }, [selectedId]);
 
@@ -105,7 +131,7 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   };
 
   const uploadDocument = async () => {
-    if (!selectedId || !file) return setNotice("请选择知识库和PDF/Word文件");
+    if (!selectedId || !file) return setNotice("请选择知识库和待上传文件");
     if(level!==1&&level!==2)return setNotice("请核对资料等级，三级和四级资料禁止上传");
     setBusy("upload");
     try {
@@ -119,7 +145,7 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
         method: "POST",
         body
       });
-      setFile(null);setLevel(0);
+      setFile(null);setLevel(0);setSearch("");setFilter("all");
       await Promise.all([loadBases(), loadDocuments(selectedId)]);
       setNotice(result.created ? "文档待审核，尚未调用模型" : "相同文档已经存在");
     } catch (error) {
@@ -196,12 +222,12 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
                   <option value={0}>请先确认资料等级</option><option value={1}>一级 · 公开资料</option><option value={2}>二级 · 内部普通资料</option>
                   <option disabled>三级经营数据、四级敏感资料禁止上传</option>
                 </select></label>
-                <p>仅上传获准存放的 PDF、DOCX 或 TXT。审核通过后才会调用模型。</p>
+                <p>仅上传获准存放的 PDF、DOCX、TXT、CSV 或 XLSX。表格限 5 MB，首行列名，编号和日期请转文本，数字按原值读取，不支持公式或隐藏行列。审核通过后才会调用模型。</p>
                 <div className="knowledge-upload-row">
                   <label className="file-picker">
                     <Upload size={18} />
-                    <span>{file?.name || "选择 PDF、Word 或 TXT（最大 30MB）"}</span>
-                    <input type="file" accept=".pdf,.docx,.txt,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                    <span>{file?.name || "选择文档（30 MB）或表格（5 MB）"}</span>
+                    <input key={selectedId} type="file" accept=".pdf,.docx,.txt,.csv,.xlsx,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
                   </label>
                   <button className="button primary fit" onClick={uploadDocument} disabled={!level || !file || busy === "upload"}>
                     {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传待审
@@ -210,8 +236,27 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
                 <KnowledgeChunkSettings value={chunkSettings} onChange={setChunkSettings} disabled={busy === "upload"} />
               </>
             ) : null}
+            {!readOnly && documents.length > 0 && (
+              <section aria-label="审核管理" style={{padding:"14px 0"}}>
+                <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+                  <strong>待处理 {pending.length} 份</strong>
+                  <select aria-label="按审核状态筛选" value={filter} onChange={e=>setFilter(e.target.value)}>
+                    <option value="all">全部资料（{documents.length}）</option>
+                    <option value="attention">需要处理（{pending.length}）</option>
+                    <option value="legacy">历史待补审（{legacy.length}）</option>
+                    <option value="stale">版本或模型变化</option>
+                    <option value="failed">索引失败</option>
+                    <option value="indexed">仅批准索引</option>
+                    <option value="published">已批准内部问答</option>
+                  </select>
+                  <input type="search" aria-label="按文件名查找" placeholder="查找文件名" value={search} onChange={e=>setSearch(e.target.value)}/>
+                  {next && <button className="button secondary fit" onClick={()=>setReview(next)}>逐份审核</button>}
+                </div>
+                {legacy.length > 0 && <p>有 {legacy.length} 份历史资料未补审。请逐份核对原文和模型服务。同一版本审核通过后，仍有访问权限的员工可刷新历史列表。</p>}
+              </section>
+            )}
             <div className="document-list">
-              {documents.map((document) => (
+              {visible.map((document) => (
                 <article className="document-row" key={document.id}>
                   <FileText size={20} />
                   <div>
@@ -228,13 +273,14 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
                   </div>
                 </article>
               ))}
+              {documents.length > 0 && !visible.length && <div className="empty-line">无匹配资料，请调整筛选条件</div>}
               {!documents.length ? <div className="empty-line">尚未上传文档</div> : null}
             </div>
           </>
         ) : <div className="empty-line">请先新建知识库</div>}
         </section>
       </div>
-      {review&&!readOnly&&<DocumentReview key={review.id} doc={review} close={()=>setReview(null)} done={async message=>{setReview(null);setNotice(message);await Promise.all([loadBases(),loadDocuments()])}}/>}
+      {review&&!readOnly&&<DocumentReview key={review.id} doc={review} next={next ? ()=>setReview(next) : undefined} close={()=>setReview(null)} done={async message=>{setReview(null);setNotice(message);await Promise.all([loadBases(),loadDocuments()])}}/>}
       {previewDocument ? (
         <KnowledgeChunkModal
           document={previewDocument}
@@ -252,7 +298,7 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
 }
 
 function statusLabel(status: string) {
-  return ({ review:"待审核", queued: "排队中", processing: "解析中", ready: "已完成", failed: "失败" } as Record<string, string>)[status] ?? status;
+  return ({ review:"待审核", queued: "排队中", processing: "解析中", ready: "已建索引", failed: "失败" } as Record<string, string>)[status] ?? status;
 }
 
 function statusClass(status: string) {

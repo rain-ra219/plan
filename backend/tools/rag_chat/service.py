@@ -10,6 +10,7 @@ from tools.model_provider.service import generate_text
 
 from .mcp_tools import ROUTER_VERSION, collect_mcp_sources, list_chat_tools, pending_tool, route_question
 from .prompts import PROMPT_VERSION, SYSTEM_PROMPT, bounded_sources, build_prompt, citation_check, retrieval_query
+from .history_access import session_scope, session_scope_allowed, session_sources, tools_allowed
 from .schema import ensure_schema
 
 
@@ -25,6 +26,7 @@ def session_page(conn, user_id, bases, *, limit=30, query="", before="", before_
     """Scan past revoked rows without exposing their IDs or counting them as results."""
     ensure_schema(conn)
     items = []
+    restricted = False
     if bases is not None and not bases:
         return {"items": [], "next": None}
     filters = ["s.user_id = ?"]
@@ -47,13 +49,14 @@ def session_page(conn, user_id, bases, *, limit=30, query="", before="", before_
         """, args).fetchall()
         for row in rows:
             if not session_scope_allowed(conn, row_to_dict(row), user_id):
+                restricted = restricted or not query.strip()
                 continue
             if len(items) == limit:
                 last = items[-1]
-                return {"items": items, "next": {"before": last["updated_at"], "before_id": last["id"]}}
+                return {"items": items, "restricted":restricted, "next": {"before": last["updated_at"], "before_id": last["id"]}}
             items.append(session_dict(row))
         if len(rows) < 100:
-            return {"items": items, "next": None}
+            return {"items": items, "restricted":restricted, "next": None}
         before, before_id = rows[-1]["updated_at"], rows[-1]["id"]
 
 
@@ -126,7 +129,19 @@ def ask_knowledge_base(
         agent_check()
         if approved!=review.check_chat(conn,old_scope | set(search_scope),model_config):
             raise PermissionError("问答期间文档授权已变化，请重新提问")
-    if any(conn.execute("SELECT 1 FROM knowledge_documents WHERE knowledge_base_id=? LIMIT 1",(base,)).fetchone() for base in old_scope | set(search_scope)):
+    if any(
+        source.get("document_id") and source["document_id"] not in approved
+        for source in session_sources(conn, session)
+    ):
+        raise PermissionError("当前模型未获原会话引用授权，请新建对话")
+    bases = sorted(old_scope | set(search_scope))
+    placeholders = ",".join("?" for _ in bases)
+    if conn.execute(
+        f"SELECT 1 FROM knowledge_documents WHERE knowledge_base_id IN ({placeholders}) LIMIT 1",
+        bases,
+    ).fetchone():
+        if not approved:
+            raise PermissionError("当前资料尚未获准用于问答，请联系管理员核对文档审核和发布状态")
         model_config.pop("_fallback",None)
     check_scope()
     from app.enterprise import published
@@ -182,7 +197,7 @@ def ask_knowledge_base(
         query = retrieval_query(effective_question, history)
         record("query_rewritten", query != effective_question)
         try:
-            with stage("retrieval"):
+            with stage("retrieval"), review.restrict_search(approved):
                 knowledge_sources = (
                     search_knowledge(conn, knowledge_base_id, query, retrieve_limit=20, top_n=5)
                     if len(search_scope) == 1
@@ -230,10 +245,8 @@ def ask_knowledge_base(
         record("prompt_bytes", len(prompt.encode("utf-8")))
         with stage("answer"):
             check_scope()
-            if persona and tool_sources:
-                allowed={(t["server_id"],t["name"]) for t in list_chat_tools(conn,user_id=user_id)}
-                if any(s.get("source_type")=="mcp" and (s.get("server_id"),s.get("tool_name")) not in allowed for s in tool_sources):
-                    raise PermissionError("工具授权已变更")
+            if tool_sources and not tools_allowed(conn, user_id, tool_sources, lookup=list_chat_tools):
+                raise PermissionError("工具授权已变更")
             answer = generate_text(prompt, config=model_config, system="\n".join(filter(None, [persona, render(company, "KB_ANSWER"), SYSTEM_PROMPT])))
         if missing_knowledge:
             answer = "未取得所需的知识库依据，以下仅提供工具可核实的数据，涉及文档规则的判断暂无法完成。\n\n" + answer
@@ -246,8 +259,7 @@ def ask_knowledge_base(
     conn.execute("BEGIN IMMEDIATE")
     check_scope()
     ensure_session(conn, session["id"], user_id)
-    allowed_tools = {(item["server_id"], item["name"]) for item in list_chat_tools(conn, user_id=user_id)}
-    if any(item.get("source_type") == "mcp" and (item.get("server_id"), item.get("tool_name")) not in allowed_tools for item in sources):
+    if not tools_allowed(conn, user_id, sources, lookup=list_chat_tools):
         raise PermissionError("回答生成期间工具权限发生变化，请重新查询")
     current = now_iso()
     user_message_id = f"msg_{uuid.uuid4().hex[:12]}"
@@ -333,42 +345,6 @@ def ensure_session(conn: Any, session_id: str, user_id: str) -> dict[str, Any]:
     if not session_scope_allowed(conn, row_to_dict(row), user_id):
         raise PermissionError("知识库权限已变更，该历史对话不可继续访问，请新建对话")
     return row_to_dict(row)
-
-
-def session_scope(conn: Any, session: dict[str, Any]) -> set[str]:
-    scope = set(from_json(session.get("knowledge_scope_json", "[]"), []))
-    scope.add(session["knowledge_base_id"])
-    # Backfill dependencies for sessions created before scope tracking existed.
-    for row in conn.execute("SELECT sources_json FROM chat_messages WHERE session_id = ?", (session["id"],)):
-        scope.update(str(s["knowledge_base_id"]) for s in from_json(row["sources_json"], []) if s.get("knowledge_base_id"))
-    return scope
-
-
-def session_scope_allowed(conn: Any, session: dict[str, Any], user_id: str) -> bool:
-    user = conn.execute("SELECT role, enabled FROM users WHERE id = ?", (user_id,)).fetchone()
-    if not user or not user["enabled"]:
-        return False
-    from tools.knowledge_base.review import state
-    for message in conn.execute("SELECT sources_json FROM chat_messages WHERE session_id=?", (session["id"],)):
-        for citation in from_json(message["sources_json"],[]):
-            doc=citation.get("document_id")
-            if not doc:
-                continue
-            release=state(conn,doc)
-            current=conn.execute("SELECT status,active_index_version FROM knowledge_documents WHERE id=?",(doc,)).fetchone()
-            if not current or current["status"]!="ready" or "text" not in release.get("routes",{}) or citation.get("index_version")!=current["active_index_version"]:
-                return False
-    if user["role"] == "admin":
-        return True
-    from app.routers.users import user_knowledge_base_ids
-    if not session_scope(conn, session).issubset(set(user_knowledge_base_ids(conn, user_id))):
-        return False
-    allowed_tools = {(tool["server_id"], tool["name"]) for tool in list_chat_tools(conn, user_id=user_id)}
-    for row in conn.execute("SELECT sources_json FROM chat_messages WHERE session_id=?", (session["id"],)):
-        for source in from_json(row["sources_json"], []):
-            if source.get("source_type") == "mcp" and (source.get("server_id"), source.get("tool_name")) not in allowed_tools:
-                return False
-    return True
 
 
 def session_dict(row: Any) -> dict[str, Any]:

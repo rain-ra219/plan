@@ -39,36 +39,14 @@ function waitForPoll(ms: number, signal?: AbortSignal | null): Promise<void> {
   });
 }
 
-declare global {
-  interface Window {
-    planReadsStarted?: boolean;
-    planInitialReads?: Map<string, Promise<Response | null>>;
-  }
-}
-
-export function initialRead<T>(path: string, init?: RequestInit): Promise<T> {
-  if (typeof window !== "undefined") window.planReadsStarted = true;
-  return api<T>(path, init, {initial: true});
-}
-
 export async function initialAccess<U,A>(path:string):Promise<[U,A]> {
-  const combined=path+"?initial=true";
   const signal=AbortSignal.timeout(30000);
-  if (window.planInitialReads?.has(combined)) {
-    const data=await initialRead<{user:U;access:A}>(combined,{signal});
-    return [data.user,data.access];
-  }
-  return Promise.all([initialRead<U>("/api/auth/me",{signal}),initialRead<A>(path,{signal})]);
+  return Promise.all([api<U>("/api/auth/me",{signal}),api<A>(path,{signal})]);
 }
 
 let navigatingToLogin = false;
-export async function api<T>(path: string, init?: RequestInit, options: { waitForJob?: boolean; initial?: boolean } = {}): Promise<T> {
-  const reads = options.initial && !API_BASE && typeof window !== "undefined" && !init?.method
-    ? window.planInitialReads : undefined;
-  const pending = reads?.get(path);
-  reads?.delete(path);
-  const early = pending ? await pending : null;
-  const res = early ?? await fetch(`${API_BASE}${path}`, {
+export async function api<T>(path: string, init?: RequestInit, options: { waitForJob?: boolean } = {}): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
     cache: "no-store",
     ...init,
     credentials: "include",

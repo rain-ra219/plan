@@ -1,5 +1,5 @@
-import {useState,useEffect} from "react";
-import {API_BASE,api,initialRead} from "../lib/api";
+import {useState,useEffect,useRef} from "react";
+import {API_BASE,api} from "../lib/api";
 import s from "./agent.module.css";
 
 const fields={code:"产品编号",sku:"SKU",name:"产品名称",spec:"规格",category:"品类",use:"使用方法",caution:"注意事项",note:"管理员备注"};
@@ -11,7 +11,9 @@ const empty:Item={code:"",sku:"",name:"",spec:"",category:"",use:"",caution:"",n
 const labels:Record<string,string>={save:"保存草稿",remove:"移出草稿",restore:"载入旧版到草稿",discard:"放弃草稿变更",publish:"审核并发布到员工端"};
 const template="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+Object.values(fields).join(",")+"\r\n");
 
-export function Products({employee,active}:{employee:boolean;active:boolean}){
+export type ProductList={items:Item[];version?:number};
+export function Products({employee,active,initial}:{employee:boolean;active:boolean;initial?:ProductList}){
+ const pendingList=useRef(initial);
  const [tab,select]=useState<"demo"|"live"|"draft">("live");
  const [items,setItems]=useState<Item[]>([]);
  const [archive,setArchive]=useState<Archive>();
@@ -28,6 +30,11 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
  const draft=tab==="draft"&&!employee;
  useEffect(()=>{
    if(!active){setArchive(undefined);setItems([]);edit(undefined);setFiles([]);return;}
+   const preload=pendingList.current;
+   pendingList.current=undefined;
+   if(preload && tab==="live" && !rev){
+     setItems(preload.items);mark(preload.version||0);return;
+   }
    const c=new AbortController();
    wait(true);say("");setItems([]);setArchive(undefined);setPreview(undefined);mark(0);
    const signal=c.signal;
@@ -36,7 +43,7 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
        const res=await api<Archive>(path,{signal});
        if(!signal.aborted)setArchive(res);
      }else{
-       const res=await initialRead<{items:Item[];version?:number}>(tab==="live"?"/api/products?internal=true&previews=true":"/api/products?internal=false",{signal});
+       const res=await api<ProductList>(tab==="live"?"/api/products?internal=true&previews=true":"/api/products?internal=false",{signal});
        if(!signal.aborted){setItems(res.items);mark(res.version||0)}
      }
    };

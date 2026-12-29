@@ -5,28 +5,22 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("../app/lib/api.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-const { api, apiErrorMessage, initialRead } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { api, apiErrorMessage, initialAccess } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
-test("initial access reads are consumed once, and failed early reads retry normally", async () => {
+test("missing server data falls back to uncached identity and permission reads", async () => {
   const original = globalThis.fetch;
-  const priorWindow = globalThis.window;
-  let calls = 0;
-  globalThis.window = {planInitialReads: new Map([
-    ["/api/auth/me", Promise.resolve(Response.json({id:"early"}))],
-    ["/api/chat/access", Promise.resolve(null)]
-  ])};
-  globalThis.fetch = async () => Response.json({id:++calls});
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.cache, "no-store");
+    calls.push(url);
+    return Response.json({url});
+  };
   try {
-    assert.deepEqual(await initialRead("/api/auth/me"), {id:"early"});
-    assert.equal(calls,0);
-    assert.deepEqual(await initialRead("/api/auth/me"),{id:1});
-    assert.deepEqual(await initialRead("/api/chat/access"),{id:2});
-    assert.deepEqual(await api("/api/auth/me"),{id:3});
-  } finally {
-    globalThis.fetch = original;
-    if (priorWindow === undefined) delete globalThis.window;
-    else globalThis.window = priorWindow;
-  }
+    assert.deepEqual(await initialAccess("/api/chat/access"), [{url:"/api/auth/me"},{url:"/api/chat/access"}]);
+    assert.deepEqual(calls, ["/api/auth/me","/api/chat/access"]);
+    await api("/api/auth/me");
+    assert.equal(calls.length,3);
+  } finally { globalThis.fetch = original; }
 });
 
 test("validation errors explain the field without exposing rejected values", () => {

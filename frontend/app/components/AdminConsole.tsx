@@ -49,7 +49,7 @@ const MainImageView = dynamic(() => import("../views/MainImageView").then(m => m
 const UploadView = dynamic(() => import("../views/UploadView").then(m => m.UploadView));
 const FinanceWorkspace = dynamic(() => import("../views/FinanceWorkspace").then(m => m.FinanceWorkspace));
 const AgentCenter = dynamic(() => import("../views/AgentCenter").then(m => m.AgentCenter));
-import { Products } from "../views/Products";
+import { Products, type ProductList } from "../views/Products";
 const XhsWeeklyReportView = dynamic(() => import("../views/XhsWeeklyReportView").then(m => m.XhsWeeklyReportView));
 
 type ViewId = "products" | "agents" | "account" | "finance" | "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
@@ -161,7 +161,8 @@ function groupsFor(user: AuthUser) {
   })).filter(group => group.items.length);
 }
 
-export default function ConsolePage() {
+type Initial={user:AuthUser;access:Record<string,string>;data?:ProductList};
+export default function ConsolePage({initial}:{initial?:Initial}) {
   const [view, setView] = useState<ViewId>("dashboard");
   const [mobileNav, setMobileNav] = useState(false);
   const refreshSequence = useRef(0);
@@ -254,7 +255,7 @@ export default function ConsolePage() {
   useEffect(() => {
     const initialize = async () => {
       try {
-        const [user,access] = await initialAccess<AuthUser,Record<string,string>>("/api/auth/capabilities");
+        const [user,access] = initial ? [initial.user,initial.access] as const : await initialAccess<AuthUser,Record<string,string>>("/api/auth/capabilities");
         if (user.role !== "admin" && !user.department) {
           window.location.replace("/chat");
           return;
@@ -449,7 +450,7 @@ export default function ConsolePage() {
               }
             }}/></ToolBoundary></div>}
             {keep("finance") && <div hidden={view!=="finance"}><ToolBoundary><FinanceWorkspace/></ToolBoundary></div>}
-            {keep("products") && <div hidden={view!=="products"}><ToolBoundary><Products active={view==="products"} employee={authUser.role!=="admin"}/></ToolBoundary></div>}
+            {keep("products") && <div hidden={view!=="products"}><ToolBoundary><Products initial={initial?.data} active={view==="products"} employee={authUser.role!=="admin"}/></ToolBoundary></div>}
             <ToolBoundary key={view}>
             {view === "agents" && <AgentCenter/>}
             {view === "dashboard" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target) => {

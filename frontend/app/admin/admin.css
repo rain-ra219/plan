@@ -995,7 +995,7 @@
 
 .main-image-form {
   display: grid;
-  grid-template-columns: minmax(180px, 0.9fr) minmax(180px, 0.9fr) 140px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 120px 110px;
   gap: 14px;
   align-items: end;
 }
@@ -1026,6 +1026,14 @@
   place-items: center;
   background: var(--surface-soft);
   color: var(--muted);
+}
+
+.product-image-preview a {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  cursor: zoom-in;
 }
 
 .product-image-preview img {
@@ -2428,3 +2436,11 @@
 .ops-panel summary{font-size:13px;margin:10px 0}
 .ops-panel summary,
 .ops-panel button{cursor:pointer;color:#285ea5}
+.media-modes {display:inline-flex;gap:4px;background:#edf2fa;border-radius:9px;padding:4px;margin:0 0 16px}
+.media-modes button {border:none;background:transparent;border-radius:6px;padding:7px 22px;font-weight:600;color:#566681;cursor:pointer}
+.media-modes button[aria-pressed=true]{color:#215ade;background:white;box-shadow:0 1px 4px #16355c22}
+.media-box {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px;border:1px solid #dbe4f2;background:#f8faff;border-radius:10px;padding:16px;margin:0 0 18px;min-width:0}
+.media-box input[type=file]{background:white;padding:6px;font-size:13px}
+.media-strip{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:14px;color:#536581;font-size:14px;line-height:1.7}
+.media-strip button:not(.button){border:1px solid #ccd9ed;background:white;padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12px}
+.media-strip img{display:block;object-fit:contain;width:88px;height:88px;border-radius:6px}

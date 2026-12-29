@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from app import database as db
+from app.catalog import load, save
 from app.capability_registry import call_capability, capability_module_id
 from app.workflow_log import elapsed_ms, log_task
 from app.database import module_config as get_module_config
@@ -43,6 +44,7 @@ def create_product_task(
     main_image_ratio: str = "1:1",
     product_image: str = "",
     reference_image: str | list[str] = "",
+    main_image_resolution: str | None = None,
 ) -> dict[str, Any]:
     current = now_iso()
     task_id = f"prod_{uuid.uuid4().hex[:12]}"
@@ -66,6 +68,8 @@ def create_product_task(
             current,
         ),
     )
+    if main_image_resolution:
+        save(conn, "product-resolution." + task_id, main_image_resolution)
     return product_task_dict(conn, task_id)
 
 
@@ -117,6 +121,9 @@ def run_main_image_workflow(
         )
         prompt = prompt_plan["prompt"]
         image_config = get_capability_config(conn, "image.generate", "image-generator")
+        resolution = load(conn, "product-resolution." + product_task_id, None)
+        if resolution:
+            image_config = {**image_config, "resolution": resolution}
         image_result = run_image_step(
             conn,
             workflow_run_id,
@@ -266,8 +273,15 @@ def prepare_main_image_prompt(
     workflow_id: str,
 ) -> dict[str, Any]:
     if workflow_id != DETAIL_WORKFLOW_ID or not task.get("product_image"):
+        prompt = build_main_image_prompt(task, workflow_id)
+        if task.get("product_image"):
+            prompt = (
+                f"为{task['product_name']}制作电商主图。第1张为唯一商品原图，保持瓶型、颜色、品牌、包装及标签文字，"
+                "后续图片仅参考构图、光影和风格，不复制其他商品、标识及文案。不得虚构功效或认证。\n" + prompt
+            )
+            reference_images = [task["product_image"], *remove_product_image(reference_images, task["product_image"])]
         return {
-            "prompt": build_main_image_prompt(task, workflow_id),
+            "prompt": prompt,
             "generation_references": reference_images,
             "product_description": "",
             "reference_style": "",
@@ -468,7 +482,10 @@ def _tasks(conn, limit, task_id="", owner="", include_images=False):
     fields = "t.*" if include_images else TASK_FIELDS
     rows = conn.execute(f"""
         WITH recent AS (
-            SELECT {fields} FROM product_tasks t
+            SELECT {fields}, r.value AS resolution_json,
+                   CASE WHEN t.product_image <> '' OR t.reference_image NOT IN ('','[]') THEN 1 ELSE 0 END AS has_reference
+            FROM product_tasks t
+            LEFT JOIN app_settings r ON r.key = 'plan.v11.product-resolution.' || t.id
             LEFT JOIN app_settings o ON o.key = 'plan.v11.product-owner.' || t.id
             WHERE (? = '' OR t.id = ?) AND (? = '' OR o.value = ?)
             ORDER BY t.updated_at DESC, t.id DESC LIMIT ?
@@ -486,6 +503,7 @@ def _tasks(conn, limit, task_id="", owner="", include_images=False):
     tasks = []
     for row in rows:
         task = dict(row)
+        task["main_image_resolution"] = from_json(task.pop("resolution_json"), None)
         asset_id = task.pop("asset_id")
         asset = dict(id=asset_id, path=task.pop("asset_path"), asset_type="main_image", created_at=task.pop("asset_time"))
         task["main_image_asset"] = asset if asset_id else None
@@ -520,6 +538,7 @@ def delete_product_task(conn: sqlite3.Connection, task_id: str) -> dict[str, Any
             deleted_files += 1
 
     conn.execute("DELETE FROM generated_assets WHERE product_task_id = ?", (task_id,))
+    conn.execute("DELETE FROM app_settings WHERE key = ?", ("plan.v11.product-resolution." + task_id,))
     conn.execute("DELETE FROM product_tasks WHERE id = ?", (task_id,))
     conn.commit()
     return {

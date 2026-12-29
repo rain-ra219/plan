@@ -9,6 +9,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from app import database as db
 
@@ -35,6 +36,10 @@ def generate_image(
     if not api_key:
         return create_placeholder_image(prompt, aspect_ratio, filename_prefix)
 
+    if mode == "zzai":
+        from .zzai import generate
+
+        return generate(prompt, aspect_ratio, config, base_url, api_key, filename_prefix, references)
     if mode == "chat":
         return generate_chat_image(prompt, aspect_ratio, base_url, model, api_key, auth_mode, filename_prefix, references)
     return generate_images_api_image(prompt, aspect_ratio, base_url, model, api_key, auth_mode, filename_prefix, references)
@@ -217,6 +222,9 @@ def clean_reference_images(reference_images: list[str] | None) -> list[str]:
 
 def provider_mode(config: dict[str, str], base_url: str) -> str:
     explicit = (config.get("providerMode") or config.get("provider_mode") or "").strip().lower()
+    # Existing installations saved the full ZZAI submission URL in Images mode.
+    if explicit == "zzai" or (explicit != "chat" and urlsplit(base_url).hostname == "api.seedance.nz"):
+        return "zzai"
     if explicit in {"chat", "images"}:
         return explicit
     clean = (base_url or "").strip().rstrip("/")

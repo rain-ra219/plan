@@ -288,7 +288,9 @@ function ConfigFieldV2({
           <option value="">自动判断</option>
           <option value="chat">Chat / Vision 接口</option>
           <option value="images">Images 接口</option>
+          <option value="zzai">ZhenZhen AI 异步图片接口</option>
         </select>
+        <small>api.seedance.nz 的 Images 配置会自动使用异步接口，可保留原地址。</small>
       </label>
     );
   }

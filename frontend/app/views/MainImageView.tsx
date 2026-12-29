@@ -1,6 +1,7 @@
 import type { ProductTask } from "../lib/contracts";
 import { Image as ImageIcon, Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CatalogPicker, catalogPhoto, photoData } from "./ProductMedia";
 import { API_BASE, api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
@@ -24,7 +25,30 @@ export function MainImageView({
   const [productName, setProductName] = useState("");
   const [productCategory, setProductCategory] = useState("");
   const [ratio, setRatio] = useState("1:1");
+  const [resolution, setResolution] = useState("1k");
+  const [dimensions, setDimensions] = useState<Record<string, string>>({});
   const [prompt, setPrompt] = useState("");
+  const [editing,setEditing]=useState(false);
+  const [photo,setPhoto]=useState("");
+  const [styles,setStyles]=useState<string[]>([]);
+  const [reading,setReading]=useState(false);
+  const readPhoto=async (get:()=>Promise<string>,style=false)=>{
+    setReading(true);
+    try {
+      const url=await get();
+      if(style)setStyles(prev=>[...prev,url].slice(0,4));
+      else setPhoto(url);
+    } catch(e){setNotice((e as Error).message)}
+    finally{setReading(false)}
+  };
+  const generating = busy === "main-image-generate" || tasks.some(
+    task => busy === task.id || ["running", "pending"].includes(task.main_image_status ?? "")
+  );
+  useEffect(() => {
+    if (!generating) return;
+    const timer = window.setTimeout(() => void refreshAll(), 4000);
+    return () => window.clearTimeout(timer);
+  }, [generating, tasks, refreshAll]);
 
   const generate = async () => {
     if (!productName.trim()) {
@@ -39,6 +63,8 @@ export function MainImageView({
           product_name: productName,
           product_category: productCategory,
           main_image_ratio: ratio,
+          main_image_resolution: resolution,
+          ...(editing ? {product_image:photo,style_images:styles}:{}),
           prompt
         })
       });
@@ -46,6 +72,7 @@ export function MainImageView({
       setProductName("");
       setProductCategory("");
       setPrompt("");
+      setStyles([]);setPhoto("");
       await refreshAll();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "主图生成失败");
@@ -90,6 +117,21 @@ export function MainImageView({
           <h2>一键生成主图</h2>
           <span>image.generate</span>
         </div>
+        <div className="media-modes">
+          {["文生图","图生图"].map((t,i)=><button key={t} aria-pressed={editing===!!i} disabled={!!busy||reading} onClick={()=>setEditing(!!i)}>{t}</button>)}
+        </div>
+        {editing && <fieldset className="media-box" disabled={reading||!!busy}>
+          <CatalogPicker onPick={p=>{setProductName(p.name);setProductCategory(p.category);setPhoto("");void readPhoto(()=>catalogPhoto(p.sku))}}/>
+          <label className="field"><span>商品原图 · 必填</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void readPhoto(()=>photoData(f));e.target.value=""}}/></label>
+          <label className="field"><span>风格参考 · 选填，最多 4 张</span><input type="file" disabled={styles.length>=4} accept="image/jpeg,image/png,image/webp" multiple onChange={async e=>{
+            const files=Array.from(e.target.files||[]).slice(0,4-styles.length);e.target.value="";
+            for(const f of files)await readPhoto(()=>photoData(f),true);
+          }}/></label>
+          <div className="media-strip">
+            {[photo,...styles].map((url,i)=>url&&<button key={i} onClick={()=>i?setStyles(styles.filter((_,k)=>k!==i-1)):setPhoto("")} title="移除"><img src={url} alt={i?"风格参考":"商品原图"}/>{i?"参考 "+i:"商品"} ×</button>)}
+            <small>{reading?"正在读取图片…":"提交后图片会发送到已配置的生图服务。以商品原图为主体，参考图仅借鉴构图与光影。"}</small>
+          </div>
+        </fieldset>}
         <div className="main-image-form">
           <label className="field">
             <span>商品名称</span>
@@ -108,6 +150,14 @@ export function MainImageView({
               <option value="16:9">16:9</option>
             </select>
           </label>
+          <label className="field">
+            <span>分辨率</span>
+            <select value={resolution} onChange={(event) => setResolution(event.target.value)}>
+              <option value="1k">1K</option>
+              <option value="2k">2K</option>
+              <option value="4k">4K</option>
+            </select>
+          </label>
           <label className="field main-image-prompt">
             <span>生成提示词</span>
             <textarea
@@ -116,7 +166,7 @@ export function MainImageView({
               placeholder="例如 白底电商主图，突出产品质感，柔和自然阴影，适合跨境平台展示"
             />
           </label>
-          <button className="button primary fit" onClick={generate} disabled={busy === "main-image-generate"}>
+          <button className="button primary fit" onClick={generate} disabled={!!busy || reading || (editing&&!photo)}>
             {busy === "main-image-generate" ? <Loader2 className="spin" size={16} /> : <ImageIcon size={16} />}
             一键生成主图
           </button>
@@ -125,7 +175,7 @@ export function MainImageView({
 
       <section className="panel">
         <div className="panel-head">
-          <h2>主图任务</h2>
+          <h2>主图任务 · 历史记录</h2>
           <span>{tasks.length}</span>
         </div>
         {tasks.length ? (
@@ -134,7 +184,14 @@ export function MainImageView({
               <article className="product-task-card" key={task.id}>
                 <div className="product-image-preview">
                   {task.main_image_url ? (
-                    <img src={`${API_BASE}${task.main_image_url}`} alt={task.product_name || "主图"} />
+                    <a href={`${API_BASE}${task.main_image_url}`} target="_blank" rel="noreferrer" title="查看原图">
+                      <img src={`${API_BASE}${task.main_image_url}`} alt={task.product_name || "主图"}
+                        onLoad={({ currentTarget }) => {
+                          const size = `${currentTarget.naturalWidth} × ${currentTarget.naturalHeight} px`;
+                          const url = task.main_image_url;
+                          if (url) setDimensions(previous => ({ ...previous, [url]: size }));
+                        }} />
+                    </a>
                   ) : (
                     <ImageIcon size={42} />
                   )}
@@ -145,17 +202,20 @@ export function MainImageView({
                       <strong>{task.product_name || "-"}</strong>
                       <span>{task.product_category || "未填写分类"}</span>
                     </div>
-                    <StatusBadge status={task.main_image_status || "unknown"} />
+                    <StatusBadge status={busy === task.id ? "running" : task.main_image_status || "unknown"} />
                   </div>
                   <p>{task.prompt || "未填写额外提示词"}</p>
                   <div className="tool-meta">
                     <span>{task.main_image_ratio || "1:1"}</span>
+                    {!!task.has_reference && <span>图生图</span>}
+                    {task.main_image_resolution && <span>{task.main_image_resolution.toUpperCase()}</span>}
+                    {task.main_image_url && dimensions[task.main_image_url] && <span>{dimensions[task.main_image_url]}</span>}
                     <span>{formatTime(task.updated_at)}</span>
                     <span>{shortId(task.id)}</span>
                   </div>
-                  {task.error_message ? <p className="error-text">{task.error_message}</p> : null}
+                  {task.error_message && busy !== task.id ? <p className="error-text">{task.error_message}</p> : null}
                   {!readOnly ? <div className="action-row">
-                    <button className="button secondary fit" onClick={() => rerun(task)} disabled={busy === task.id || busy === `delete-${task.id}`}>
+                    <button className="button secondary fit" onClick={() => rerun(task)} disabled={!!busy || ["pending", "running"].includes(task.main_image_status ?? "")}>
                       {busy === task.id ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                       重新生成
                     </button>

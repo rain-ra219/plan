@@ -41,11 +41,13 @@ function waitForPoll(ms: number, signal?: AbortSignal | null): Promise<void> {
 
 declare global {
   interface Window {
+    planReadsStarted?: boolean;
     planInitialReads?: Map<string, Promise<Response | null>>;
   }
 }
 
 export function initialRead<T>(path: string, init?: RequestInit): Promise<T> {
+  if (typeof window !== "undefined") window.planReadsStarted = true;
   return api<T>(path, init, {initial: true});
 }
 

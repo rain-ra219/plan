@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 // Start the two existing reads while the framework downloads. Keep responses
 // on this document only, consume each once and never reuse them on rechecks.
 const startAccess = `(() => {
-  if (location.hostname !== "console.rainsolo.cn" || !AbortSignal.timeout) return;
+  if (location.hostname !== "console.rainsolo.cn" || !AbortSignal.timeout || window.planReadsStarted) return;
   const access = location.pathname === "/chat" ? "/api/chat/access"
     : location.pathname === "/admin" ? "/api/auth/capabilities" : "";
   if (!access) return;
@@ -27,7 +27,7 @@ const startAccess = `(() => {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      {!process.env.NEXT_PUBLIC_API_BASE && <head><script dangerouslySetInnerHTML={{__html:startAccess}} /></head>}
+      {!process.env.NEXT_PUBLIC_API_BASE && <head><script type="module" async dangerouslySetInnerHTML={{__html:startAccess}} /></head>}
       <body>{children}</body>
     </html>
   );

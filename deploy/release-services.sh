@@ -23,7 +23,7 @@ with get_conn() as c:
     verify_schema(c)
     assert ready()
     assert c.execute("select count(*) from users where role='admin' and enabled=1").fetchone()[0]==1
-    c.execute('select memory_revision from inquiry_demo_customers limit 1')
+    c.execute('select key from app_settings limit 1')
 PY
 }
 restore_services(){

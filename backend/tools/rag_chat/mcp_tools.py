@@ -290,7 +290,9 @@ def build_router_prompt(question: str, history: list[dict[str, str]], tools: lis
         }
         for tool in tools
     ]
-    recent = history[-4:]
+    from .prompts import bounded_history
+
+    recent = bounded_history(history)
     return (
         f"最近对话：{json.dumps(recent, ensure_ascii=False)}\n"
         f"本次问题：{question}\n"

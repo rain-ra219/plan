@@ -54,12 +54,11 @@ def init_db() -> None:
         if getattr(conn, "postgres", False):
             from .pg_runtime import verify_schema
             verify_schema(conn)
-            from tools.customer_service.inquiry import ensure_schema as ensure_inquiry_schema
-            ensure_inquiry_schema(conn)
             from .departments import ensure_department
             ensure_department(conn)
             from .auth import bootstrap_admin
             bootstrap_admin(conn)
+            refresh_tool_labels(conn)
             return
         from .database_defaults import seed_defaults
         conn.executescript(Path(__file__).with_name("sqlite_schema.sql").read_text("utf8"))
@@ -75,20 +74,18 @@ def init_db() -> None:
         bootstrap_admin(conn)
         ensure_chat_schema(conn)
         ensure_user_knowledge_access_schema(conn)
-        from tools.commerce.schema import ensure_schema as ensure_commerce_schema
-        ensure_commerce_schema(conn)
-        from tools.customer_service.service import ensure_schema as ensure_support_schema
-        ensure_support_schema(conn)
-        from tools.customer_service.sales_assistant import ensure_schema as ensure_sales_demo_schema
-        ensure_sales_demo_schema(conn)
-        from tools.customer_service.inquiry import ensure_schema as ensure_inquiry_schema
-        ensure_inquiry_schema(conn)
-        from tools.personal_shop.schema import ensure_schema as ensure_personal_shop_schema
-        ensure_personal_shop_schema(conn)
-        from tools.personal_shop.media import ensure_schema as ensure_personal_shop_media_schema
-        ensure_personal_shop_media_schema(conn)
-        from tools.acquisition.schema import ensure_schema as ensure_acquisition_schema
-        ensure_acquisition_schema(conn)
+        refresh_tool_labels(conn)
+
+
+def refresh_tool_labels(conn):
+    # Update only the original built-in labels. Do not overwrite custom names.
+    for table, key, old, new in (
+        ("workflows", "lead-import-to-feishu", "CSV 线索清洗与飞书同步", "数据清洗"),
+        ("workflows", "xhs-weekly-report", "小红书消费者洞察", "市场调研报告"),
+        ("modules", "xhs-weekly-report", "小红书消费者洞察", "市场调研报告"),
+        ("intake_listener_state", "feishu-form-csv", "CSV 线索导入监听", "数据清洗监听"),
+    ):
+        conn.execute(f"UPDATE {table} SET name=? WHERE id=? AND name=?", (new, key, old))
 
 
 def get_model_profile_config(conn: sqlite3.Connection, purpose: str = "default") -> dict[str, str]:
@@ -126,12 +123,13 @@ def get_model_profile_config(conn: sqlite3.Connection, purpose: str = "default")
     if row:
         return model_profile_config(row)
 
-    return {
-        item["key"]: item["value"]
-        for item in conn.execute(
-            "SELECT key, value FROM module_configs WHERE module_id = 'model-provider'"
-        ).fetchall()
-    }
+    return module_config(conn, "model-provider")
+
+
+def module_config(conn, module_id: str) -> dict[str, str]:
+    return dict(conn.execute(
+        "SELECT key, value FROM module_configs WHERE module_id = ?", (module_id,)
+    ).fetchall())
 
 
 def get_model_profile_config_by_id(conn: sqlite3.Connection, profile_id: str) -> dict[str, str]:

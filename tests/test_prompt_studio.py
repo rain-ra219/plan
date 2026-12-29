@@ -124,6 +124,29 @@ def test_manual_assist(monkeypatch, temp_db):
         )
 
 
+    assert admin.put(ROOT + "/context", json={"rounds": 2}).is_success
+    prompts = []
+    with get_conn() as conn:
+        for n in range(2, 5):
+            for role in ("user", "assistant"):
+                marker = f"{role}-{n}"
+                conn.execute(
+                    "INSERT INTO chat_messages (id,user_id,session_id,role,content,created_at) VALUES (?,?,?,?,?,?)",
+                    (marker, uid, sid, role, marker, now_iso()),
+                )
+        conn.commit()
+        for key in ("CONVERSATION_SUMMARY", "AGENT_CONTEXT_COMPACTION", "AGENT_MEMORY_EXTRACTION"):
+            result = '{"decisions":[]}' if key == "AGENT_MEMORY_EXTRACTION" else "摘要"
+            def capture(prompt, **kwargs):
+                prompts.append(prompt)
+                return result
+            monkeypatch.setattr(actions, "generate_text", capture)
+            run(conn, uid, sid, Action(key=key, last="assistant-4", version=2, consent=True), "fake")
+            assert "001" not in prompts[-1] and "user-2" not in prompts[-1]
+            assert "user-3" in prompts[-1] and "user-4" in prompts[-1]
+            assert ("assistant-4" in prompts[-1]) == (key != "AGENT_MEMORY_EXTRACTION")
+
+
 def test_trigger_sandbox_is_not_a_grant(monkeypatch, temp_db):
     admin, staff = setup(monkeypatch, temp_db)
     cfg = admin.get(ROOT).json()["teams"]["commerce"]["active"]

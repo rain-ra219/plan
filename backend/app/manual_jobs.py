@@ -30,11 +30,17 @@ def process_next_job() -> bool:
         with task_lease(task):
             try:
                 payload = task["payload"]
+                if payload.get("product_task_id"):
+                    from .agent_actions import check_image_job
+                    check_image_job(conn, task["id"])
                 result = run_workflow(conn, task["workflow_id"], *payload["args"], **payload["kwargs"])
                 status = result.get("status", "success") if isinstance(result, dict) else "success"
                 status = status if status in {"success", "partial_success", "failed", "skipped"} else "success"
                 if payload.get("product_task_id"):
-                    result = {"task": call_tool_entrypoint("product-main-image", "getTask", conn, payload["product_task_id"]), "workflow": result}
+                    task_view = call_tool_entrypoint(
+                        "product-main-image", "getTask", conn, payload["product_task_id"], include_source_images=False
+                    )
+                    result = {"task": task_view, "workflow": result}
                 complete_task(conn, task["id"], status=status, output=result, lease_owner=task["lease_owner"],
                               error_message=str(result.get("error", "")) if isinstance(result, dict) else "")
             except LeaseLostError:

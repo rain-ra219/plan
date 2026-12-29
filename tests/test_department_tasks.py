@@ -34,21 +34,18 @@ def test_task_routing_and_choices(monkeypatch, temp_db):
     )
     assert "004-80" in ask("厨房纸怎么用")["answer"]
     assert "001-300" not in ask("订单号001")["answer"]
-    summary = ask("统计我的模拟询盘有多少待回复，再查店铺")
-    assert "0 个会话" in summary["answer"] and "个店铺" in summary["answer"]
-    assert summary["steps"][0]["kind"] == "lookup"
     config = admin.get(ROOT).json()["teams"]["commerce"]["active"]
-    query = "统计我的模拟询盘有多少待回复，再查店铺库存"
+    query = "先做市场调研报告，再清洗 CSV 数据"
     preview = admin.post(
         ROOT + "/commerce/preview", json=dict(content=query, config=config)
     ).json()
     live = ask(query)
-    assert "库存快照" in live["answer"] and "个会话" in live["answer"]
-    assert "个会话" not in preview["answer"] and "个店铺" not in preview["answer"]
+    assert {step["key"] for step in live["intent"]} == {"upload", "xhsReport"}
     assert [s["label"] for s in preview["steps"]] == [s["label"] for s in live["steps"]]
-    config["agent"].remove("tradeInbox")
+    config["agent"].remove("xhsReport")
     assert admin.put(ROOT + "/commerce/publish", json=config).is_success
-    assert not ask("统计我的模拟询盘有多少待回复")["steps"]
+    assert not ask("做市场调研报告")["steps"]
+    assert ask("清洗 CSV 数据")["steps"]
     steps = ask("先转岗，然后重置密码", team="hr")
     assert "未修改" in steps["answer"] and steps["answer"].index("调岗") < steps[
         "answer"

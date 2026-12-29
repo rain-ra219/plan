@@ -1,32 +1,10 @@
+import type { WorkflowRun, TaskLog } from "../lib/contracts";
 import { FileText, Loader2, Play, RefreshCw, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatTime, shortId } from "../lib/format";
-
-type WorkflowRun = {
-  id: string;
-  workflow_id: string;
-  status: string;
-  input_summary?: string;
-  output_summary?: string;
-  started_at: string;
-  ended_at?: string;
-  duration_ms?: number;
-  error_message?: string;
-};
-
-type TaskLog = {
-  id: number;
-  workflow_id: string;
-  workflow_run_id: string;
-  module_id: string;
-  capability: string;
-  status: string;
-  duration_ms: number;
-  error_message?: string;
-};
 
 type RunResult = {
   workflow_run_id: string;
@@ -93,7 +71,7 @@ export function XhsWeeklyReportView({
           reportSystemPrompt: reportPrompt
         })
       });
-      setNotice("小红书洞察提示词已保存");
+      setNotice("市场调研报告提示词已保存");
       await refreshAll();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "提示词保存失败");
@@ -120,10 +98,10 @@ export function XhsWeeklyReportView({
         })
       });
       setLastResult(result);
-      setNotice(result.status === "success" ? "小红书洞察报告已生成" : "小红书洞察报告部分完成，请查看运行记录");
+      setNotice(result.status === "success" ? "市场调研报告已生成" : "市场调研报告部分完成，请查看运行记录");
       await refreshAll();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "小红书洞察报告生成失败");
+      setNotice(error instanceof Error ? error.message : "市场调研报告生成失败");
       await refreshAll();
     } finally {
       setBusy("");
@@ -134,7 +112,7 @@ export function XhsWeeklyReportView({
     <div className="stack">
       {!readOnly ? <section className="panel">
         <div className="panel-head">
-          <h2>小红书消费者洞察</h2>
+          <h2>市场调研报告</h2>
           <span>搜索笔记与评论，生成有原文依据的洞察报告</span>
         </div>
         <div className="form-grid">
@@ -268,7 +246,7 @@ export function XhsWeeklyReportView({
             </table>
           </div>
         ) : (
-          <EmptyLine text="暂无小红书洞察运行记录" />
+          <EmptyLine text="暂无市场调研报告运行记录" />
         )}
       </section>
 
@@ -308,7 +286,7 @@ export function XhsWeeklyReportView({
             </table>
           </div>
         ) : (
-          <EmptyLine text="暂无小红书洞察步骤日志" />
+          <EmptyLine text="暂无市场调研报告步骤日志" />
         )}
       </section>
     </div>

@@ -152,7 +152,7 @@ def default_modules():
         },
         {
             "id": "xhs-weekly-report",
-            "name": "小红书消费者洞察",
+            "name": "市场调研报告",
             "version": "0.1.0",
             "enabled": True,
             "status": "needs_config",

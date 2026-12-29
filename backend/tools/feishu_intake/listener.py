@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app.database import module_config as get_module_config
 from app.database import from_json, get_conn, intake_listener_dict, now_iso, row_to_dict, to_json
 from app.task_queue import (
     LeaseLostError,
@@ -41,16 +42,6 @@ logger = logging.getLogger(__name__)
 
 _worker_started = False
 _worker_lock = threading.Lock()
-
-
-def get_module_config(conn: Any, module_id: str) -> dict[str, str]:
-    return {
-        item["key"]: item["value"]
-        for item in conn.execute(
-            "SELECT key, value FROM module_configs WHERE module_id = ?",
-            (module_id,),
-        ).fetchall()
-    }
 
 
 def summarize(value: Any, limit: int = 700) -> str:
@@ -1346,7 +1337,7 @@ def ensure_default_listener(conn: Any) -> None:
         """
         INSERT INTO intake_listener_state (
             id, name, workflow_id, enabled, interval_seconds, status, created_at, updated_at
-        ) VALUES (?, 'CSV 线索导入监听', ?, 0, 60, 'stopped', ?, ?)
+        ) VALUES (?, '数据清洗监听', ?, 0, 60, 'stopped', ?, ?)
         """,
         (LISTENER_ID, DEFAULT_WORKFLOW_ID, current, current),
     )

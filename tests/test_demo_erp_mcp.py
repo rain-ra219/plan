@@ -44,3 +44,13 @@ def test_demo_erp_requests_missing_customer_name():
 
     assert result["resultType"] == "input_required"
     assert "customer_name" in result["inputRequests"]
+
+
+def test_read_only_demo_logistics():
+    tools = call("tools/list")["result"]["tools"]
+    tracking = next(t for t in tools if t["name"] == "get_shipment_tracking")
+    assert tracking["annotations"]["readOnlyHint"]
+    for number, expected in (("DEMO000001", "广州分拨中心"), ("demo000002", "已签收"), ("DEMO000003", "异常"), ("unknown", "未找到")):
+        response = call("tools/call", {"name": tracking["name"], "arguments": {"tracking_number": number}})
+        text = response["result"]["content"][0]["text"]
+        assert "虚拟物流演练" in text and expected in text

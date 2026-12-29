@@ -61,10 +61,14 @@ def generate_text(
         "messages": messages,
         "stream": False,
     }
+    if config.get("_demo_plan"):
+        payload.update(max_tokens=512)
+        if "deepseek" in model.lower() or "qwen" in model.lower():
+            payload["thinking"] = {"type":"disabled"}
     if config.get("_skill_planning"):
         payload["max_tokens"]=256
     try:
-        options = {"timeout": 12} if config.get("_skill_planning") else {}
+        options = {"timeout": 12} if config.get("_skill_planning") else ({"timeout": 25} if config.get("_demo_plan") else {})
         body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode, **options)
     except CircuitOpen:
         fallback = config.get("_fallback")

@@ -4,7 +4,7 @@ import importlib
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .tool_registry import list_tool_manifests
+from .tool_registry import registered_tools
 
 
 class WorkflowRegistryError(RuntimeError):
@@ -27,7 +27,7 @@ class WorkflowDefinition:
 
 def list_workflow_definitions() -> list[WorkflowDefinition]:
     definitions: list[WorkflowDefinition] = []
-    for manifest in list_tool_manifests():
+    for manifest in registered_tools():
         definitions.extend(_definitions_from_manifest(manifest))
     return sorted(definitions, key=lambda item: item.workflow_id)
 
@@ -172,7 +172,7 @@ def _legacy_run_entrypoint(manifest: dict[str, Any]) -> str:
 
 
 def _tool_manifest(tool_id: str) -> dict[str, Any]:
-    for manifest in list_tool_manifests():
+    for manifest in registered_tools():
         if manifest.get("id") == tool_id:
             return manifest
     raise WorkflowRegistryError(f"tool is not registered: {tool_id}")

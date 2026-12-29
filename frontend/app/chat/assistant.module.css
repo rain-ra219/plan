@@ -1,0 +1,46 @@
+.identity { position:relative; flex-shrink:0; }
+.trigger,.title,.actions,.links,.card a { display:flex; gap:8px; align-items:center; }
+.trigger,.actions button {
+  border:1px solid #d4e2fa; border-radius:9px; padding:8px 12px;
+  color:#1954ba; font-size:13px; background:white; cursor:pointer;
+}
+.trigger { text-align:left; padding:5px 9px; }
+.trigger b { display:block; color:#142748; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.trigger small { color:#526581; font-size:11px; }
+.count { border-left:1px solid #dde7f4; padding-left:8px; font-size:12px; font-weight:600; }
+.popover,.card {
+  display:grid; gap:9px; border:1px solid #d5e2f7; padding:16px; border-radius:14px;
+  background:white; color:#2a4364; font-size:14px; line-height:1.55; overflow-wrap:anywhere;
+  grid-template-columns:minmax(0,1fr);
+}
+.popover {
+  position:absolute; z-index:40; top:calc(100% + 10px); right:0; width:min(360px,92vw);
+  max-height:calc(100dvh - 86px); overflow:auto; box-shadow:0 10px 40px #15356724;
+}
+.popover h3 { color:#3562ab; font-size:12px; margin:7px 0 0; }
+.popover button { text-align:left; font:inherit; font-weight:600; border:0; background:#f6f9ff; color:#142748; border-radius:8px; padding:8px; cursor:pointer; }
+.trigger:hover,.popover button:hover,.actions button:hover { background:#eaf2ff; }
+.popover small,.card small { display:block; font-size:12px; font-weight:400; color:#526581; }
+.links,.actions,.title { flex-wrap:wrap; }
+.popover .links a,.card a { color:#1856bf; font-size:13px; text-decoration:none; }
+.card { margin:12px 0; background:#f6f9ff; max-width:600px; }
+.title { color:#1856bf; }
+.title small { margin-left:auto; }
+.fields { display:grid; grid-template-columns:90px minmax(0,1fr); gap:12px; }
+.card label { color:#394f6d; font-size:13px; display:grid; gap:4px; min-width:0; }
+.card input,.card select {
+  background:white; color:#152a48; width:100%; border:1px solid #ccdaef; border-radius:7px;
+  padding:8px; min-width:0; font:inherit;
+}
+.actions button:first-child { background:#215edb; color:white; border-color:#215edb; }
+.actions button:disabled { cursor:not-allowed; opacity:0.55; }
+.error { color:#9e2e17; }
+.output { white-space:pre-wrap; background:white; border-radius:8px; padding:12px; }
+.card img { max-width:100%; max-height:320px; border-radius:9px; }
+@media (max-width:620px) {
+  .trigger { padding:4px 6px; gap:5px; }
+  .trigger b { max-width:72px; }
+  .trigger svg:first-child { display:none; }
+  .card { padding:12px; }
+  .actions button { padding:8px; }
+}

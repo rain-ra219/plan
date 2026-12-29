@@ -14,13 +14,13 @@ test("validation errors explain the field without exposing rejected values", () 
   assert.equal(apiErrorMessage({ detail: {} }, 500), "请求失败（HTTP 500）");
 });
 
-test("commerce can return accepted jobs immediately without starting an invisible poll", async () => {
+test("workflows can return accepted jobs immediately without starting an invisible poll", async () => {
   const original = globalThis.fetch;
   let calls = 0;
   const job = { job_id: "q1", poll_url: "/api/task-queue/q1", status: "pending" };
   globalThis.fetch = async () => { calls++; return new Response(JSON.stringify(job), { status: 202 }); };
   try {
-    assert.deepEqual(await api("/api/commerce/prices/capture", { method: "POST" }, { waitForJob: false }), job);
+    assert.deepEqual(await api("/api/workflows/lead-import/run", { method: "POST" }, { waitForJob: false }), job);
     assert.equal(calls, 1);
   } finally { globalThis.fetch = original; }
 });

@@ -8,6 +8,8 @@ from typing import Any
 
 from app import database as db
 from app.capability_registry import call_capability, capability_module_id
+from app.workflow_log import elapsed_ms, log_task
+from app.database import module_config as get_module_config
 from app.database import from_json, get_model_profile_config, now_iso, row_to_dict, to_json
 from app.task_queue import LeaseLostError, assert_current_lease, bind_current_workflow_run
 
@@ -198,7 +200,6 @@ def run_image_step(
     reference_images: list[str] | None = None,
     workflow_id: str = WORKFLOW_ID,
 ) -> dict[str, Any]:
-    task_id = f"task_{uuid.uuid4().hex[:12]}"
     started = time.perf_counter()
     started_at = now_iso()
     input_summary = {
@@ -228,30 +229,10 @@ def run_image_step(
         result = {}
         status = "failed"
         error = str(exc)
-    ended_at = now_iso()
     begin_owned_write(conn)
-    conn.execute(
-        """
-        INSERT INTO task_logs (
-            task_id, workflow_id, workflow_run_id, module_id, capability,
-            input_summary, output_summary, started_at, ended_at, duration_ms,
-            status, error_message, retry_count
-        ) VALUES (?, ?, ?, ?, 'image.generate', ?, ?, ?, ?, ?, ?, ?, 0)
-        """,
-        (
-            task_id,
-            workflow_id,
-            workflow_run_id,
-            module_id,
-            summarize(input_summary),
-            summarize(result),
-            started_at,
-            ended_at,
-            elapsed_ms(started),
-            status,
-            error,
-        ),
-    )
+    log_task(conn, workflow_run_id, module_id, "image.generate",
+             summarize(input_summary), summarize(result),
+             status, started_at, started, error, workflow_id=workflow_id)
     conn.commit()
     if status == "failed":
         raise RuntimeError(error or "图片生成失败")
@@ -387,7 +368,6 @@ def run_model_text_step(
     images: list[str] | None,
     input_summary: dict[str, Any],
 ) -> str:
-    task_id = f"task_{uuid.uuid4().hex[:12]}"
     started = time.perf_counter()
     started_at = now_iso()
     output: dict[str, Any] = {}
@@ -414,31 +394,10 @@ def run_model_text_step(
         text = ""
         output = {"action": action, "model": model_config.get("model", "")}
 
-    ended_at = now_iso()
     begin_owned_write(conn)
-    conn.execute(
-        """
-        INSERT INTO task_logs (
-            task_id, workflow_id, workflow_run_id, module_id, capability,
-            input_summary, output_summary, started_at, ended_at, duration_ms,
-            status, error_message, retry_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-        """,
-        (
-            task_id,
-            workflow_id,
-            workflow_run_id,
-            module_id,
-            capability,
-            summarize({**input_summary, "action": action, "prompt": prompt}),
-            summarize(output),
-            started_at,
-            ended_at,
-            elapsed_ms(started),
-            status,
-            error,
-        ),
-    )
+    log_task(conn, workflow_run_id, module_id, capability,
+             summarize({**input_summary, "action": action, "prompt": prompt}), summarize(output),
+             status, started_at, started, error, workflow_id=workflow_id)
     conn.commit()
     return text.strip()
 
@@ -499,51 +458,51 @@ def build_main_image_prompt(task: dict[str, Any], workflow_id: str = WORKFLOW_ID
     return str(task.get("prompt") or "").strip()
 
 
-# product_image / reference_image 里存的是 base64 data-URI 原图（单条实测可达 5MB），
-# 它们是「生成主图的输入素材」，不是列表展示所需的数据。而 list_product_tasks 走的是
-# SELECT *，会把这些原图整包塞进 JSON —— 29 条任务就能把响应撑到 16MB。
-# 前端列表只渲染 main_image_url（指向 /api/generated-assets/{id}/file），并不读这两个字段，
-# 所以列表接口必须剔除，否则体积随任务数线性增长（实测用户侧下载耗时 22 秒）。
-SOURCE_IMAGE_FIELDS = ("product_image", "reference_image")
+# Keep original data URIs out of list queries and queue results, even inside the server.
+TASK_FIELDS = """t.id, t.product_name, t.product_category, t.prompt, t.main_image_ratio,
+    t.detail_page_ratio, t.main_image_status, t.detail_page_status, t.copy_status,
+    t.main_image_asset_id, t.error_message, t.created_at, t.updated_at"""
 
 
-def product_task_dict(
-    conn: sqlite3.Connection,
-    task_id: str,
-    include_source_images: bool = True,
-) -> dict[str, Any]:
-    row = conn.execute("SELECT * FROM product_tasks WHERE id = ?", (task_id,)).fetchone()
-    if not row:
+def _tasks(conn, limit, task_id="", owner="", include_images=False):
+    fields = "t.*" if include_images else TASK_FIELDS
+    rows = conn.execute(f"""
+        WITH recent AS (
+            SELECT {fields} FROM product_tasks t
+            LEFT JOIN app_settings o ON o.key = 'plan.v11.product-owner.' || t.id
+            WHERE (? = '' OR t.id = ?) AND (? = '' OR o.value = ?)
+            ORDER BY t.updated_at DESC, t.id DESC LIMIT ?
+        ), assets AS (
+            SELECT a.id, a.product_task_id, a.path, a.created_at,
+                   ROW_NUMBER() OVER (PARTITION BY a.product_task_id
+                                      ORDER BY a.created_at DESC, a.id DESC) AS position_in_task
+            FROM generated_assets a JOIN recent t ON a.product_task_id = t.id
+            WHERE a.asset_type = 'main_image'
+        )
+        SELECT t.*, a.id AS asset_id, a.path AS asset_path, a.created_at AS asset_time
+        FROM recent t LEFT JOIN assets a ON a.product_task_id = t.id AND a.position_in_task = 1
+        ORDER BY t.updated_at DESC, t.id DESC
+    """, (task_id, task_id, owner, owner, max(1, min(limit, 300)))).fetchall()
+    tasks = []
+    for row in rows:
+        task = dict(row)
+        asset_id = task.pop("asset_id")
+        asset = dict(id=asset_id, path=task.pop("asset_path"), asset_type="main_image", created_at=task.pop("asset_time"))
+        task["main_image_asset"] = asset if asset_id else None
+        task["main_image_url"] = f"/api/generated-assets/{asset_id}/file" if asset_id else ""
+        tasks.append(task)
+    return tasks
+
+
+def product_task_dict(conn: sqlite3.Connection, task_id: str, include_source_images: bool = True) -> dict[str, Any]:
+    tasks = _tasks(conn, 1, task_id=task_id, include_images=include_source_images) if task_id else []
+    if not tasks:
         raise ValueError("商品任务不存在")
-    result = row_to_dict(row)
-    asset = conn.execute(
-        """
-        SELECT id, path, asset_type, created_at
-        FROM generated_assets
-        WHERE product_task_id = ? AND asset_type = 'main_image'
-        ORDER BY created_at DESC
-        LIMIT 1
-        """,
-        (task_id,),
-    ).fetchone()
-    if asset:
-        result["main_image_asset"] = row_to_dict(asset)
-        result["main_image_url"] = f"/api/generated-assets/{asset['id']}/file"
-    else:
-        result["main_image_asset"] = None
-        result["main_image_url"] = ""
-    if not include_source_images:
-        for field in SOURCE_IMAGE_FIELDS:
-            result.pop(field, None)
-    return result
+    return tasks[0]
 
 
-def list_product_tasks(conn: sqlite3.Connection, limit: int = 100) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        "SELECT id FROM product_tasks ORDER BY updated_at DESC LIMIT ?",
-        (min(max(limit, 1), 300),),
-    ).fetchall()
-    return [product_task_dict(conn, row["id"], include_source_images=False) for row in rows]
+def list_product_tasks(conn: sqlite3.Connection, limit: int = 100, owner: str = "") -> list[dict[str, Any]]:
+    return _tasks(conn, limit, owner=owner)
 
 
 def delete_product_task(conn: sqlite3.Connection, task_id: str) -> dict[str, Any]:
@@ -585,17 +544,6 @@ def delete_asset_file(path_value: str) -> bool:
         return False
 
 
-def get_module_config(conn: sqlite3.Connection, module_id: str) -> dict[str, str]:
-    values = {
-        item["key"]: item["value"]
-        for item in conn.execute(
-            "SELECT key, value FROM module_configs WHERE module_id = ?",
-            (module_id,),
-        ).fetchall()
-    }
-    return values
-
-
 def get_capability_config(conn: sqlite3.Connection, capability: str, default_module_id: str) -> dict[str, str]:
     module_id = capability_module_id(conn, capability, default_module_id)
     return get_module_config(conn, module_id)
@@ -628,7 +576,3 @@ def parse_reference_images(value: Any) -> list[str]:
 def summarize(value: Any, limit: int = 600) -> str:
     text = to_json(value)
     return text if len(text) <= limit else text[:limit] + "..."
-
-
-def elapsed_ms(started: float) -> int:
-    return int((time.perf_counter() - started) * 1000)

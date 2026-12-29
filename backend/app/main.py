@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import hmac
-import threading
 import os
 from typing import Any
 
@@ -21,32 +20,17 @@ from .routers.auth import router as auth_router
 from .routers.account import router as account_router
 from .routers.agents import router as agent_router
 from .routers.dashboard import router as dashboard_router
-from .routers.data import router as data_router
-from .routers.feishu import router as feishu_router
-from .routers.intake import router as intake_router
 from .operations import record as record_operation
 from time import monotonic
-from .product_archive import router as archive_router
 from .routers.logs import router as logs_router
 from .routers.knowledge import router as knowledge_router
 from .routers.mcp import router as mcp_router
 from .routers.model_profiles import router as model_profiles_router
 from .routers.modules import router as modules_router
-from .routers.product import router as product_router
-from .routers.commerce import router as commerce_router
-from .routers.commerce_operations import router as commerce_operations_router
-from .routers.migration import router as migration_router
-from .routers.customer_service import router as customer_service_router
-from .routers.trade_inbox import router as trade_inbox_router
-from .routers.inquiry import router as inquiry_router, BUYER_PATHS
-from tools.customer_service.inquiry import run_worker
-from .routers.personal_shop import router as personal_shop_router
-from .routers.personal_shop_assets import router as personal_shop_assets_router
-from .routers.acquisition import router as acquisition_router
 from .routers.queue import router as queue_router
 from .routers.workflows import router as workflows_router
-from .routers.xhs import router as xhs_router
 from .routers.users import router as users_router
+from .features import mount_features
 from .tool_runtime import start_registered_tool_runtimes
 from .manual_jobs import start_manual_workers
 
@@ -85,14 +69,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     record_operation("backend", "started")
     start_registered_tool_runtimes()
     start_manual_workers()
-    stop = threading.Event()
-    worker = threading.Thread(target=run_worker, args=(stop,), name='inquiry-worker', daemon=True)
-    worker.start()
-    try:
-        yield
-    finally:
-        stop.set()
-        worker.join(timeout=1)
+    yield
 
 
 app = FastAPI(title="AI 自动化控制台 Lite", version="0.1.0", lifespan=lifespan)
@@ -108,7 +85,7 @@ app.add_middleware(
 @app.middleware("http")
 async def admin_token_middleware(request: Request, call_next: Any) -> Any:
     expected = admin_token()
-    public_api_paths = {"/api/health", "/api/auth/login", *BUYER_PATHS}
+    public_api_paths = {"/api/health", "/api/auth/login"}
     optional_auth_paths = {"/api/auth/check"}
     protected_api = (
         request.method != "OPTIONS"
@@ -186,26 +163,12 @@ app.include_router(chat_router)
 app.include_router(dashboard_router)
 app.include_router(modules_router)
 app.include_router(model_profiles_router)
-app.include_router(feishu_router)
 app.include_router(mcp_router)
-app.include_router(product_router)
-app.include_router(commerce_router)
-app.include_router(commerce_operations_router)
-app.include_router(customer_service_router)
-app.include_router(trade_inbox_router)
-app.include_router(inquiry_router)
-app.include_router(migration_router)
-app.include_router(personal_shop_router)
-app.include_router(personal_shop_assets_router)
-app.include_router(acquisition_router)
-app.include_router(intake_router)
 app.include_router(workflows_router)
 app.include_router(logs_router)
-app.include_router(archive_router)
 app.include_router(queue_router)
-app.include_router(data_router)
-app.include_router(xhs_router)
 app.include_router(users_router)
+mount_features(app)
 
 
 @app.get("/api/health")
@@ -220,4 +183,4 @@ def health() -> dict[str, str]:
     except Exception:
         from fastapi import HTTPException
         raise HTTPException(503, "Service not ready") from None
-    return {"status": "ok"}
+    return {"status": "ok", **({"revision": os.environ["PLAN_REVISION"]} if len(os.getenv("PLAN_REVISION", "")) == 40 else {})}

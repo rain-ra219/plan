@@ -22,7 +22,7 @@ def test_department_access_and_account_boundaries(monkeypatch, temp_db):
     for client in [admin, commerce, finance, hr]:
         is_admin = client is admin
         for api, permitted in [
-            ("/api/commerce/overview", commerce), ("/api/finance/workspace", finance),
+            ("/api/products", commerce), ("/api/finance/workspace", finance),
             (path, hr), ("/api/admin/public-chat-settings", admin),
             ("/api/dashboard", admin),
         ]:
@@ -38,18 +38,17 @@ def test_department_access_and_account_boundaries(monkeypatch, temp_db):
     assert hr.post(path, json=dict(username="bad-admin", password="staff-password", role="admin", department="hr")).status_code == 403
     assert hr.put(path+"/"+ids["finance"], json={"role":"admin"}).status_code == 403
     assert hr.put(path+"/"+ids["finance"], json={"knowledgeBaseIds":[]}).status_code == 403
-    assert hr.get("/api/chat/trade-inbox/conversations").status_code == 403
-    assert finance.get("/api/chat/trade-inbox/conversations").status_code == 403
+    assert hr.get("/api/chat/trade-inbox/conversations").status_code == 404
+    assert finance.get("/api/chat/trade-inbox/conversations").status_code == 404
     assert hr.post("/api/product-tasks/main-image", json={}).status_code == 403
     assert commerce.get("/api/task-queue").status_code == 403
-    assert commerce.post("/api/commerce/shops", json={}).status_code == 403
-    assert commerce.get("/api/acquisition/overview").status_code == 200
-    assert commerce.get("/api/support/overview").status_code == 200
+    for removed in ("/api/commerce/overview", "/api/acquisition/overview", "/api/support/overview"):
+        assert admin.get(removed).status_code == 404
     assert hr.put(path+"/"+ids["finance"], json={"department":"commerce"}).is_success
     assert finance.get("/api/finance/workspace").status_code == 401
     login(finance, "finance", "staff-password")
     assert finance.get("/api/finance/workspace").status_code == 403
-    assert finance.get("/api/commerce/overview").is_success
+    assert finance.get("/api/products").is_success
     new = hr.post(path, json=dict(username="new-employee", password="staff-password", department="finance"))
     assert new.is_success
     key = path + "/" + new.json()["id"]

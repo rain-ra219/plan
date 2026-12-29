@@ -7,9 +7,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from ..database import get_conn
+from ..database import get_conn, to_json
 from ..catalog import actor, load, save
-from ..workflow_registry import WorkflowRegistryError, call_tool_entrypoint, ensure_workflow_available
+from ..workflow_registry import WorkflowRegistryError, call_tool_entrypoint
 from ..manual_jobs import submit_job
 
 PRODUCT_MAIN_IMAGE_TOOL_ID = "product-main-image"
@@ -40,55 +40,50 @@ def mine(conn, task_id):
 def get_product_tasks(limit: int = 100) -> list[dict[str, Any]]:
     with get_conn() as conn:
         try:
-            rows = call_tool_entrypoint(PRODUCT_MAIN_IMAGE_TOOL_ID, "listTasks", conn, limit)
-            return [row for row in rows if mine(conn,row["id"])]
+            identity = actor.get()
+            owner = to_json(identity) if identity and identity[1] else ""
+            return call_tool_entrypoint(PRODUCT_MAIN_IMAGE_TOOL_ID, "listTasks", conn, limit, owner=owner)
         except WorkflowRegistryError:
             return []
 
 @router.post("/api/product-tasks/main-image", status_code=202)
 def create_and_run_main_image(payload: ProductMainImageRequest) -> dict[str, Any]:
-    if not payload.product_name.strip():
-        raise HTTPException(status_code=400, detail="请填写商品名称")
     with get_conn() as conn:
-        workflow = conn.execute("SELECT enabled FROM workflows WHERE id = ?", (PRODUCT_MAIN_IMAGE_WORKFLOW_ID,)).fetchone()
-        if not workflow or not workflow["enabled"]:
-            raise HTTPException(status_code=409, detail="商品主图工作流未启用")
-        try:
-            ensure_workflow_available(conn, PRODUCT_MAIN_IMAGE_WORKFLOW_ID)
-        except WorkflowRegistryError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        task = product_tool_entrypoint(
-            "createTask",
-            conn,
-            product_name=payload.product_name,
-            product_category=payload.product_category,
-            prompt=payload.prompt,
-            main_image_ratio=payload.main_image_ratio,
-            product_image=payload.product_image,
-            reference_image=payload.reference_image,
+        return submit_image(conn, payload)
+
+
+def submit_image(conn, payload: ProductMainImageRequest, *, from_chat=False):
+    """Owner, product record and queue entry share the caller's transaction."""
+    if not payload.product_name.strip():
+        raise HTTPException(400, "请填写商品名称")
+    task = product_tool_entrypoint("createTask", conn, **payload.model_dump())
+    if actor.get():
+        save(conn, "product-owner." + task["id"], list(actor.get()))
+    if from_chat:
+        save(conn, "chat-image." + task["id"], True)
+    return queue_image(conn, task["id"])
+
+
+def queue_image(conn, task_id):
+    try:
+        return submit_job(
+            conn, PRODUCT_MAIN_IMAGE_WORKFLOW_ID, [task_id],
+            {"workflow_id": PRODUCT_MAIN_IMAGE_WORKFLOW_ID}, product_task_id=task_id,
         )
-        if actor.get():
-            save(conn,"product-owner."+task["id"],list(actor.get()))
-        try:
-            result = submit_job(conn, PRODUCT_MAIN_IMAGE_WORKFLOW_ID, [task["id"]], {"workflow_id": PRODUCT_MAIN_IMAGE_WORKFLOW_ID}, product_task_id=task["id"])
-        except WorkflowRegistryError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return result
+    except WorkflowRegistryError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
 
 @router.post("/api/product-tasks/{task_id}/generate-main-image", status_code=202)
 def rerun_main_image(task_id: str) -> dict[str, Any]:
     with get_conn() as conn:
-        if not mine(conn,task_id):
-            raise HTTPException(403,"仅允许操作本人任务")
-        try:
-            result = submit_job(conn, PRODUCT_MAIN_IMAGE_WORKFLOW_ID, [task_id], {"workflow_id": PRODUCT_MAIN_IMAGE_WORKFLOW_ID}, product_task_id=task_id)
-        except WorkflowRegistryError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return result
+        if conn.execute("SELECT 1 FROM app_settings WHERE key=?",
+                        ("plan.v11.chat-image." + task_id,)).fetchone():
+            raise HTTPException(409, "请从问答重新生成，系统将核对当前原图和授权")
+        if not mine(conn, task_id):
+            raise HTTPException(403, "仅允许操作本人任务")
+        return queue_image(conn, task_id)
+
 
 @router.delete("/api/product-tasks/{task_id}")
 def delete_main_image_task(task_id: str) -> dict[str, Any]:

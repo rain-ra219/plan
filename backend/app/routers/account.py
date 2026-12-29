@@ -1,6 +1,5 @@
 """Personal account summary. No caller-selected identity or external provider calls."""
 from datetime import datetime, timedelta
-import os
 import time
 
 from fastapi import APIRouter, HTTPException, Request
@@ -52,17 +51,6 @@ def status(conn, key, user, bases):
             ensure_workflow_available(conn, WORKFLOWS[key])
         except WorkflowRegistryError:
             return "停用", "工作流未启用或未注册"
-    if key == "migration":
-        if os.getenv("PLAN_MIGRATION_MODE") == "local_only":
-            return "仅本机", "请在已登录店铺的 Windows 电脑操作"
-        return "需本机服务", "需启动搬家助手并登录店铺"
-    if key == "tradeInbox":
-        from tools.customer_service.alibaba_im import binding_for
-        try:
-            binding_for(user["id"])
-        except HTTPException as exc:
-            return "部分可用", "暂未绑定卖家，可查看示例会话" if exc.status_code == 409 else "国际站配置不完整，可查看示例会话"
-        return "已配置", "已绑定国际站账号"
     if key == "mainImage":
         from tools.product_main_image.workflow import get_capability_config
         config = get_capability_config(conn, "image.generate", "image-generator")
@@ -89,9 +77,6 @@ def status(conn, key, user, bases):
         if not row or not configured(row["api_key"]):
             return "待配置", "回答模型未配置"
         return "已配置", f"可访问 {bases} 个知识库"
-    if key == "commerce":
-        if not conn.execute("SELECT 1 FROM commerce_shops WHERE enabled=1 LIMIT 1").fetchone():
-            return "部分可用", "可做经营分析与竞品管理，库存未接入"
     if key in ("xhsReport", "upload", "intake"):
         return "已开放", "接入外部服务后可执行，未进行联网检测"
     return "可用", "当前账号已获授权"

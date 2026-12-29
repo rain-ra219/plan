@@ -41,4 +41,5 @@ def test_dashboard_only_reports_enabled_unhealthy_modules(monkeypatch, temp_db):
     assert "knowledge-base" in module_ids
     assert "message-notifier" not in module_ids
     assert "model-provider" not in module_ids
-    assert response.json()["waitingSupport"] == 0
+    assert "waitingSupport" not in response.json()
+    assert response.json()["todayTasks"] >= 0

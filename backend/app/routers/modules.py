@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_config_access
 from ..database import capability_dict, from_json, get_conn, module_manifest, now_iso
-from ..tool_registry import list_tool_manifests
+from ..tool_registry import list_tool_manifests, installed_module_ids
 
 router = APIRouter()
 
@@ -18,16 +18,23 @@ class ModuleToggleRequest(BaseModel):
 class ModuleConfigRequest(BaseModel):
     values: dict[str, str] = Field(default_factory=dict)
 
+def installed_module(conn, module_id):
+    if module_id not in installed_module_ids():
+        return None
+    return conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
+
+
 @router.get("/api/modules")
 def list_modules() -> list[dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM modules ORDER BY enabled DESC, name ASC").fetchall()
-        return [module_manifest(row) for row in rows]
+        installed = installed_module_ids()
+        return [module_manifest(row) for row in rows if row["id"] in installed]
 
 @router.patch("/api/modules/{module_id}")
 def toggle_module(module_id: str, payload: ModuleToggleRequest) -> dict[str, Any]:
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
+        row = installed_module(conn, module_id)
         if not row:
             raise HTTPException(status_code=404, detail="模块不存在")
         status = "healthy" if payload.enabled else "disabled"
@@ -43,7 +50,7 @@ def toggle_module(module_id: str, payload: ModuleToggleRequest) -> dict[str, Any
 @router.post("/api/modules/{module_id}/test")
 def test_module(module_id: str) -> dict[str, Any]:
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
+        row = installed_module(conn, module_id)
         if not row:
             raise HTTPException(status_code=404, detail="模块不存在")
         if not row["enabled"]:
@@ -68,7 +75,7 @@ def test_module(module_id: str) -> dict[str, Any]:
 def get_module_config(module_id: str, request: Request, reveal: bool = False) -> dict[str, Any]:
     require_config_access(request)
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
+        row = installed_module(conn, module_id)
         if not row:
             raise HTTPException(status_code=404, detail="模块不存在")
         manifest = from_json(row["manifest_json"], {})
@@ -85,7 +92,7 @@ def get_module_config(module_id: str, request: Request, reveal: bool = False) ->
 def update_module_config(module_id: str, payload: ModuleConfigRequest, request: Request) -> dict[str, Any]:
     require_config_access(request)
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM modules WHERE id = ?", (module_id,)).fetchone()
+        row = installed_module(conn, module_id)
         if not row:
             raise HTTPException(status_code=404, detail="模块不存在")
         manifest = from_json(row["manifest_json"], {})
@@ -113,7 +120,8 @@ def update_module_config(module_id: str, payload: ModuleConfigRequest, request: 
 def list_capabilities() -> list[dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM capabilities ORDER BY name ASC").fetchall()
-        return [capability_dict(row) for row in rows]
+        installed = installed_module_ids()
+        return [capability_dict(row) for row in rows if row["provider_module_id"] in installed]
 
 @router.get("/api/tools")
 def list_tools() -> list[dict[str, Any]]:

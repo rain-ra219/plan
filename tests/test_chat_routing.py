@@ -186,3 +186,48 @@ def test_department_center_preserves_both_mcp_switches(routing_env):
         conn.execute("UPDATE mcp_tool_mappings SET enabled=1 WHERE server_id='erp'")
         conn.execute("UPDATE mcp_servers SET enabled=0 WHERE id='erp'")
     assert not enabled()
+
+
+def test_context_window_applies_to_router_answers_and_session_boundaries(routing_env, monkeypatch):
+    from app import catalog, chat_context
+    from tools.rag_chat.prompts import bounded_history
+
+    db, kb = routing_env
+    captures = []
+
+    def generate(prompt, **kwargs):
+        captures.append(prompt)
+        if kwargs["system"] == mcp_tools.ROUTER_SYSTEM:
+            return json.dumps(decision("knowledge"))
+        return "本次答复。[1]"
+
+    monkeypatch.setattr(service, "generate_text", generate)
+    monkeypatch.setattr(service, "search_knowledge", lambda *a, **kw: [{"filename": "test", "text": "样本"}])
+    with db.get_conn() as conn:
+        def ask(n, sid=""):
+            captures.clear()
+            reply = service.ask_knowledge_base(conn, kb, f"核对记录编号 X{n}Z", user_id="user_admin", session_id=sid)
+            assert len(captures) == 2
+            return reply["session"]["id"]
+
+        sid = ask(1)
+        for n in range(2, 8):
+            ask(n, sid)
+        for prompt in captures:
+            assert "X1Z" not in prompt
+            assert all(f"X{i}Z" in prompt for i in range(2, 8))
+        assert not chat_context.recent_turns(conn, sid, "another_user")
+        assert ask(8) != sid
+        assert all("X7Z" not in p and "X2Z" not in p for p in captures)
+        catalog.save(conn, chat_context.SETTING, 2)
+        conn.commit()
+        ask(9, sid)
+        for prompt in captures:
+            assert "X6Z" in prompt and "X7Z" in prompt
+            assert "X5Z" not in prompt and "X8Z" not in prompt
+        assert len(service.get_messages(conn, sid, "user_admin")) == 16
+
+    clipped = bounded_history([{"role": role, "content": "长" * 2000}
+                               for _ in range(5) for role in ("user", "assistant")])
+    assert len(clipped) == 10 and all(m["content"] for m in clipped)
+    assert sum(len(m["content"].encode()) for m in clipped) <= 4000

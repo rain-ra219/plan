@@ -2,11 +2,25 @@
 from contextlib import closing
 from itertools import zip_longest
 from pathlib import Path
+import re
 import sqlite3
 
 from psycopg import sql
 
 from .pg_runtime import TABLES, connect, install
+
+
+def transfer_tables(actual):
+    """Keep retired tables only when present in the source. Fail on unknown schemas."""
+    archived = Path(__file__).with_name("archived_transfer.sql").read_text("utf8")
+    optional = {
+        re.match(r"CREATE TABLE (\w+)", statement)[1]: statement
+        for statement in re.findall(r"^CREATE TABLE .*?;", archived, re.M | re.S)
+    }
+    tables = (*TABLES, *(name for name in optional if name in actual))
+    if set(tables) != actual:
+        raise ValueError(f"Schema mismatch: {sorted(actual.symmetric_difference(tables))}")
+    return tables, [ddl for name, ddl in optional.items() if name in actual]
 
 
 def identifiers(names):
@@ -15,15 +29,16 @@ def identifiers(names):
 
 def copy_all(source, target):
     actual = {r[0] for r in source.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-    if actual != set(TABLES):
-        raise ValueError(f"Schema mismatch: {sorted(actual.symmetric_difference(TABLES))}")
+    tables, archived = transfer_tables(actual)
     if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or source.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("Source integrity check failed")
     if source.execute("SELECT 1 FROM task_queue WHERE status IN ('pending','running') LIMIT 1").fetchone():
         raise ValueError("Drain the queue before migrating")
     install(target)
+    for ddl in archived:
+        target.execute(ddl)
     total = 0
-    for table in TABLES:
+    for table in tables:
         columns = [r[1] for r in source.execute(f'PRAGMA table_info("{table}")')]
         meta = target.execute("""SELECT column_name,is_identity FROM information_schema.columns
             WHERE table_schema='plan_business' AND table_name=%s""", (table,)).fetchall()
@@ -62,7 +77,7 @@ def migrate(path, apply=False):
         with target.transaction(force_rollback=not apply):
             target.execute("SELECT pg_advisory_xact_lock(4930022)")
             count = copy_all(source, target)
-    print("applied" if apply else "rehearsed", len(TABLES), "tables,", count, "rows checked")
+    print("applied" if apply else "rehearsed", count, "rows checked")
 
 
 if __name__ == "__main__":

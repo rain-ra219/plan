@@ -1,16 +1,11 @@
-import { ArrowRight, ArrowUpRight, BookOpen, Boxes, CalendarDays, CircleAlert, Clock3, Headset, ArrowRightLeft, ListChecks, MessagesSquare, PackageOpen, Plug, Workflow } from "lucide-react";
+import type { Dashboard } from "../lib/contracts";
+import { ArrowRight, ArrowUpRight, BookOpen, Boxes, CalendarDays, CircleAlert, Clock3, Activity, Bot, ListChecks, ListTodo, PackageOpen, Plug, Workflow } from "lucide-react";
 import { formatTime, statusLabel, workflowTitle } from "../lib/format";
 
-type Destination = "migration" | "support" | "modules" | "runs" | "commerce" | "knowledge" | "workflows";
-type Dashboard = {
-  reportDate: string; waitingSupport: number; timedRuns: number; todayTasks: number;
-  todaySuccess: number; todayPartialSuccess: number; todayFailed: number; avgDurationMs: number;
-  abnormalModules: Array<Record<string, unknown>>;
-  recentRuns: { id: string; workflow_id: string; status: string; started_at: string; duration_ms?: number | null }[];
-};
+type Destination = "agents" | "modules" | "runs" | "configs" | "knowledge" | "workflows";
 const shortcuts = [
-  { view: "commerce", label: "电商运营", detail: "库存、补货与竞品价格", icon: Boxes, color: "teal" },
-  { view: "migration", label: "一键搬家", detail: "1688 商品搬到千帆", icon: ArrowRightLeft, color: "purple" },
+  { view: "configs", label: "配置中心", detail: "管理模型与服务连接", icon: Boxes, color: "teal" },
+  { view: "agents", label: "智能体与授权", detail: "配置部门工具与对话记忆", icon: Bot, color: "purple" },
   { view: "knowledge", label: "企业知识库", detail: "维护文档与问答依据", icon: BookOpen, color: "blue" },
   { view: "workflows", label: "自动化工作流", detail: "查看流程与执行步骤", icon: Workflow, color: "orange" }
 ] as const;
@@ -20,17 +15,17 @@ function duration(ms: number | null | undefined) {
   return `${(ms / 1000).toLocaleString("zh-CN", { maximumFractionDigits: 1 })} 秒`;
 }
 export function DashboardView({ dashboard: d, loading, onOpen }: {
-  dashboard: Dashboard | null; loading: boolean; onOpen: (view: Destination, waitingOnly?: boolean) => void;
+  dashboard: Dashboard | null; loading: boolean; onOpen: (view: Destination) => void;
 }) {
   const modules = d?.abnormalModules ?? [];
   const unavailable = loading ? "正在读取…" : "数据暂不可用";
   return <div className="ops-home">
     <div className="ops-heading"><h2>运营工作台</h2>{d?.reportDate && <time dateTime={d.reportDate}><CalendarDays size={16} />{d.reportDate.replaceAll("-", ".")}</time>}</div>
     <div className="ops-priority">
-      <section className="ops-queue"><div className="ops-queue-art" aria-hidden="true"><MessagesSquare size={122} strokeWidth={1} /></div>
-        <h3><Headset size={18} /> 客服接待</h3>
-        <div className="ops-count"><strong>{d?.waitingSupport ?? "—"}</strong><span>条会话等待人工接待</span></div>
-        <button onClick={() => onOpen("support", !!d?.waitingSupport)}>{d?.waitingSupport ? "处理待接待会话" : "进入客服工作台"}<ArrowRight size={16} /></button>
+      <section className="ops-queue"><div className="ops-queue-art" aria-hidden="true"><ListTodo size={122} strokeWidth={1} /></div>
+        <h3><Activity size={18} /> 今日任务</h3>
+        <div className="ops-count"><strong>{d?.todayTasks ?? "—"}</strong><span>次工作流运行</span></div>
+        <button onClick={() => onOpen("runs")}>查看运行记录<ArrowRight size={16} /></button>
       </section>
       <section className="ops-card ops-attention"><h3>需要关注</h3>
         <button onClick={() => onOpen("modules")}><span className="ops-icon orange"><Plug /></span><span><b>模块状态</b><small>{modules.length ? modules.map(m => String(m.name)).join("、") : d ? "启用的模块暂无异常" : unavailable}</small></span><strong>{d ? modules.length : "—"}</strong><ArrowUpRight size={15} /></button>

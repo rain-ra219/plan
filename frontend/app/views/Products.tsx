@@ -1,5 +1,5 @@
 import {useState,useEffect} from "react";
-import {api} from "../lib/api";
+import {API_BASE,api} from "../lib/api";
 import s from "./agent.module.css";
 
 const fields={code:"产品编号",sku:"SKU",name:"产品名称",spec:"规格",category:"品类",use:"使用方法",caution:"注意事项",note:"管理员备注"};
@@ -23,6 +23,7 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
  const [notice,say]=useState("");
  const [busy,wait]=useState(false);
  const [rev,reload]=useState(0);
+ const [photoRev,refreshPhoto]=useState(0);
  const [version,mark]=useState(0);
  const draft=tab==="draft"&&!employee;
  useEffect(()=>{
@@ -64,6 +65,21 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
      const result=await api<Archive>(path+"/"+action,{method:"POST",body:JSON.stringify({version:archive.version,...extra})});
      setArchive(result);edit(undefined);setPreview(undefined);setFiles([]);search("");
      say(labels[action]+"成功。"+(["save","remove","restore"].includes(action)?"员工端仍保留原发布版。":""));
+   }catch(e){say((e as Error).message)}finally{wait(false)}
+ }
+ async function reference(sku:string,file?:File){
+   if(file && (file.size>2097152 || !["image/png","image/jpeg"].includes(file.type)))return say("请使用 2 MB 以内的 PNG 或 JPG。");
+   if(!confirm(file?"允许将此原图、已发布的商品资料和员工的主图要求发送至已配置的生图服务？":"取消此规格的生图授权并移除原图？"))return;
+   wait(true);
+   try{
+     const photo=file?await new Promise<string>((resolve,reject)=>{
+       const reader=new FileReader();
+       reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error("原图读取失败"));
+       reader.readAsDataURL(file);
+     }):"";
+     await api(path+"/reference/"+encodeURIComponent(sku),{method:"PUT",body:JSON.stringify({version,photo})});
+     refreshPhoto(n=>n+1);
+     say(file?"原图已绑定，可在问答中直接生成主图。":"已移除原图。");
    }catch(e){say((e as Error).message)}finally{wait(false)}
  }
  const rows=draft?archive?.draft||[]:items;
@@ -119,11 +135,19 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
    <h3>{draft?"草稿明细":"产品档案"} · {new Set(rows.map(p=>p.code)).size} 款 / {rows.length} 个规格</h3>
    <input type="search" placeholder="输入编号、名称、规格或品类" value={query} onChange={e=>search(e.target.value)}/>
    <div className={s.grid}>{filter.map(p=><article key={p.sku}>
-    <small>{p.category} · {p.code} / {p.sku} · {draft?pending(p):tab==="demo"?"虚拟":"内部"}</small><h3>{p.name}</h3><b>{p.spec}</b>
+    <small>{p.category} · {p.code} / {p.sku} · {draft?pending(p):tab==="demo"||p.sku.startsWith("DEMO-SH")?"虚拟样品":"内部"}</small><h3>{p.name}</h3><b>{p.spec}</b>
+    {tab==="live"&&<img key={photoRev} loading="lazy" src={API_BASE+"/api/products/"+encodeURIComponent(p.sku)+"/reference?v="+version+"-"+photoRev}
+      alt={p.name+" 生图原图"} style={{width:"100%",height:180,objectFit:"contain",background:"white",borderRadius:10}}
+      onError={e=>{e.currentTarget.hidden=true}} onLoad={e=>{e.currentTarget.hidden=false}}/>}
     <p>用法　{p.use}</p><p>注意　{p.caution}</p>
     {draft&&<><p>管理备注　{p.note||"无"}</p>
      {pending(p)==="更新"&&<details><summary>对照已发布内容</summary><p>{Object.values(prior(p)!).join(" · ")}</p></details>}
      <div className={s.row}><button className={s.secondary} disabled={busy} onClick={()=>{lock(true);edit(p);setTimeout(()=>document.querySelector(".archive-editor")?.scrollIntoView({block:"center"}),0)}}>编辑</button><button className={s.secondary} disabled={busy} onClick={()=>change("remove",{sku:p.sku})}>移出草稿</button></div></>}
+    {!employee&&tab==="live"&&<div>
+     <label>绑定生图原图（JPG / PNG，最多 2 MB）<input type="file" disabled={busy} accept="image/jpeg,image/png"
+       onChange={e=>{const file=e.target.files?.[0];if(file) void reference(p.sku,file);e.target.value=""}}/></label>
+     <button disabled={busy} onClick={()=>void reference(p.sku)}>撤销生图授权</button>
+    </div>}
     {employee&&<a href={"/chat?"+(tab==="demo"?"sku":"internalSku")+"="+encodeURIComponent(p.sku)}>向助手询问这个规格 →</a>}
    </article>)}</div>
    {!busy&&!filter.length&&<p>{query?"没有匹配的编号或名称":draft?"暂无草稿，请添加表格或手动新增规格。":"暂无可见产品。"}</p>}

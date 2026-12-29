@@ -8,8 +8,8 @@ import sqlite3
 
 from psycopg import sql
 
-from .pg_migration import identifiers
-from .pg_runtime import TABLES, connect
+from .pg_migration import identifiers, transfer_tables
+from .pg_runtime import connect
 
 
 def export(template, output):
@@ -17,8 +17,7 @@ def export(template, output):
     with closing(sqlite3.connect(Path(template).resolve().as_uri() + "?mode=ro", uri=True)) as old:
         objects = old.execute("""SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL
             AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END""").fetchall()
-        if {r[1] for r in objects if r[0] == "table"} != set(TABLES):
-            raise RuntimeError("Rollback template has different tables")
+        tables, _ = transfer_tables({r[1] for r in objects if r[0] == "table"})
         high = dict(old.execute("SELECT name,seq FROM sqlite_sequence"))
     path = Path(output)
     os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
@@ -34,7 +33,7 @@ def export(template, output):
                         out.execute(ddl)
                 from .departments import ensure_department
                 ensure_department(out)
-                for table in TABLES:
+                for table in tables:
                     cols = [r[1] for r in out.execute(f'PRAGMA table_info("{table}")')]
                     placeholders = ",".join("?" for _ in cols)
                     query = sql.SQL("SELECT {} FROM {} ORDER BY _plan_order").format(
@@ -62,7 +61,7 @@ def export(template, output):
                         out.execute(ddl)
                 if out.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or out.execute("PRAGMA foreign_key_check").fetchone():
                     raise ValueError("Export integrity failed")
-        print("verified rollback:", len(TABLES), "tables")
+        print("verified rollback:", len(tables), "tables")
     except BaseException:
         path.unlink(missing_ok=True)
         raise

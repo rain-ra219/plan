@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import csv
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 
@@ -79,6 +81,35 @@ CUSTOMERS = {
     },
 }
 
+SHIPMENT_TOOL = {
+    "name": "get_shipment_tracking",
+    "title": "虚拟 ERP · 查询物流进度",
+    "description": "仅供演练。按虚拟运单号查询物流，示例 DEMO000001。",
+    "inputSchema": {
+        "type": "object",
+        "properties": {"tracking_number": {"type": "string", "maxLength": 40}},
+        "required": ["tracking_number"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+}
+
+
+def query_shipment(arguments):
+    number = str(arguments.get("tracking_number", "")).strip().upper()
+    with Path(__file__).with_name("shipments.csv").open(encoding="utf-8-sig", newline="") as fp:
+        row = next((r for r in csv.DictReader(fp) if r["演练运单号"] == number), None)
+    status = "未找到该运单，请核对演练单号。"
+    if row:
+        status = (
+            f"{number} · {row['商品']} · {row['承运方']}\n"
+            f"{row['更新时刻（北京时间）']}（北京时间） {row['物流信息']}"
+        )
+    return {"resultType": "complete", "content": [
+        {"type": "text", "text": "【虚拟物流演练】" + status}
+    ]}
+
+
 CUSTOMER_TOOL = {
     "name": "get_customer_profile",
     "title": "查询 ERP 客户档案",
@@ -113,7 +144,7 @@ def handle_rpc(payload: dict[str, Any]) -> dict[str, Any]:
                 "resultType": "complete",
                 "supportedVersions": [PROTOCOL_VERSION],
                 "capabilities": {"tools": {"listChanged": False}},
-                "instructions": "只提供模拟 ERP 客户档案的只读查询，不执行新增、修改或删除操作。",
+                "instructions": "只提供模拟 ERP 客户档案和物流的只读查询，不执行新增、修改或删除操作。",
                 "_meta": {"io.modelcontextprotocol/serverInfo": SERVER_INFO},
             },
         )
@@ -124,7 +155,7 @@ def handle_rpc(payload: dict[str, Any]) -> dict[str, Any]:
                 "protocolVersion": LEGACY_PROTOCOL_VERSION,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": SERVER_INFO,
-                "instructions": "只提供模拟 ERP 客户档案的只读查询。",
+                "instructions": "只提供模拟 ERP 客户档案和物流的只读查询。",
             },
         )
     if method == "tools/list":
@@ -132,16 +163,18 @@ def handle_rpc(payload: dict[str, Any]) -> dict[str, Any]:
             request_id,
             {
                 "resultType": "complete",
-                "tools": [CUSTOMER_TOOL],
+                "tools": [CUSTOMER_TOOL, SHIPMENT_TOOL],
                 "ttlMs": 300_000,
                 "cacheScope": "private",
             },
         )
     if method == "tools/call":
-        if params.get("name") != CUSTOMER_TOOL["name"]:
+        handlers = {CUSTOMER_TOOL["name"]: query_customer, SHIPMENT_TOOL["name"]: query_shipment}
+        handler = handlers.get(str(params.get("name")))
+        if handler is None:
             return _error(request_id, -32602, "未知的 ERP MCP 工具")
         arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
-        return _success(request_id, query_customer(arguments))
+        return _success(request_id, handler(arguments))
     return _error(request_id, -32601, f"不支持的方法：{method}")
 
 

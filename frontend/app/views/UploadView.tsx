@@ -50,7 +50,7 @@ export function UploadView({
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>CSV 线索导入</h2>
+        <h2>数据清洗</h2>
         <StatusBadge status={content ? "ready" : "waiting"} />
       </div>
       {readOnly ? <div className="readonly-note">演示账号可以查看 CSV 工作流设计与示例文件，但不能上传或写入业务数据。</div> : null}

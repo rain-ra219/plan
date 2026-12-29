@@ -1,42 +1,9 @@
+import type { Module, Capability, ToolManifest } from "../lib/contracts";
 import { CheckCircle2, Power, PowerOff } from "lucide-react";
 import { useMemo } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
-
-type Module = {
-  id: string;
-  name: string;
-  version: string;
-  enabled: boolean;
-  status: string;
-  last_error?: string | null;
-  capabilities: string[];
-  manifest: { configSchema?: Record<string, string> };
-};
-
-type Capability = {
-  id: number;
-  name: string;
-  description: string;
-  provider_module_id: string;
-  fallback_module_id?: string | null;
-  enabled: boolean;
-};
-
-type ToolManifest = {
-  id: string;
-  name: string;
-  version: string;
-  type: string;
-  enabled: boolean;
-  description?: string;
-  provides: string[];
-  uses: string[];
-  path: string;
-  registryStatus: string;
-  registryProblems: string[];
-};
 
 export function ModulesView({
   modules,

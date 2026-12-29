@@ -1,5 +1,6 @@
 "use client";
 
+import "./login.css";
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Sparkles } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 
@@ -29,8 +30,7 @@ export default function LoginPage() {
     api<AuthUser>("/api/auth/me")
       .then((user) => {
         const next = requestedNext();
-        window.location.replace(next === "/trade-inbox" && (user.role === "admin" || user.department === "commerce")
-          ? next : user.department ? (next === "/admin?view=account" ? next : "/admin") : user.role === "admin" && next.startsWith("/admin") ? next : "/chat");
+        window.location.replace(user.department ? (next === "/admin?view=account" ? next : "/admin") : user.role === "admin" && next.startsWith("/admin") ? next : "/chat");
       })
       .catch(() => setChecking(false));
   }, []);

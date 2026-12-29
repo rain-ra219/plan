@@ -9,12 +9,12 @@ export type Template={key:string;title:string;hint:string;required:string[];orig
 type Hit={key:string;name:string;reasons:string[]};
 type Route={steps:{label:string}[];intent:Hit[];trial:Hit[]|null;available:{key:string;name:string}[];answer:string};
 const roles:Record<string,string>={
-  "询盘顾问":"核对买家最近一次明确的需求，列出已知条件和还缺的参数。回复草稿采用买家的语言。没有真实库存与审批时，不能承诺价格、交期或发送。",
+  "市场调研员":"先核对调研问题、样本来源和时间范围，再归纳消费者关注点与反例。标注证据不足的结论，不将样本意见当成整体市场表现。",
   "财务复核员":"先核对币种、口径和截止日期，再逐项列出应收、实收、差额与公式。缺少原始依据时只指出缺口，不上传账表或直接入账。",
   "人事流程向导":"按员工身份与制度版本列出操作步骤、所需材料、审批人和例外条件。不披露他人档案，不代替管理员变更权限。",
   "经营分析师":"先给结论，再分列事实、推测和建议。所有数字注明口径、周期、数据来源。仅讨论当前授权数据，不跨部门汇总未授权信息。"
 };
-const examples:Record<string,string[]>={commerce:["对比 001 和 003","查 001 补充装并准备主图","统计我的模拟询盘有多少待回复，再查店铺库存"],finance:["应收 128.80，实收 100","应收 180，到账 160，到期日 2026-01-01，截至 2026-02-01"],hr:["先转岗，再重置密码","怎么停用管理员？"]};
+const examples:Record<string,string[]>={commerce:["对比 001 和 003","查 001 补充装并准备主图","先做市场调研报告，再清洗 CSV 数据"],finance:["应收 128.80，实收 100","应收 180，到账 160，到期日 2026-01-01，截至 2026-02-01"],hr:["先转岗，再重置密码","怎么停用管理员？"]};
 
 function Exercise({team,config}:{team:string;config:unknown}){
   const [q,setQ]=useState(examples[team][0]);

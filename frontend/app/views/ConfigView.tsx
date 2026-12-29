@@ -1,19 +1,9 @@
+import type { Module } from "../lib/contracts";
 import { Eye, EyeOff, Loader2, LockKeyhole, Power, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { ModelProfilesPanel } from "../components/ModelProfilesPanel";
-
-type Module = {
-  id: string;
-  name: string;
-  version: string;
-  enabled: boolean;
-  status: string;
-  last_error?: string | null;
-  capabilities: string[];
-  manifest: { configSchema?: Record<string, string> };
-};
 
 type ConfigPayload = {
   module: Module;

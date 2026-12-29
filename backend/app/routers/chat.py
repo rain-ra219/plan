@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from ..auth import ROLE_USER
 from ..agents import agent_info
 from ..prompt_library import actions
-from ..catalog import policy, TEAMS
+from ..catalog import catalog, policy, TEAMS
 from ..chat_limits import ChatLimitError, StorageUnavailable
 from ..database import get_conn
 from .users import public_chat_settings_dict, resolve_public_chat_settings, user_knowledge_base_ids
@@ -101,7 +101,11 @@ def get_chat_access(request: Request) -> dict[str, Any]:
                 ).fetchall()
             ]
         return {
-            "agent": agent_info(conn,request_user_id(request)),
+            "agent": agent_info(conn, request_user_id(request)),
+            "manual": catalog(conn, {
+                "role": request.state.user_role,
+                "department": getattr(request.state, "department", ""),
+            }),
             "hasKnowledgeBaseAccess": bool(knowledge_base_ids),
             "knowledgeBaseCount": len(knowledge_base_ids),
             "knowledgeBaseNames": names,

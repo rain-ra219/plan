@@ -1,6 +1,6 @@
 {
   "id": "lead-import",
-  "name": "CSV 线索清洗归并工作流",
+  "name": "数据清洗",
   "version": "1.0.0",
   "type": "workflow",
   "enabled": true,

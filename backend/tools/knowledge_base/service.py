@@ -515,12 +515,7 @@ def active_document_versions(conn: Any, knowledge_base_id: str) -> dict[str, int
 
 
 def get_module_config(conn: Any) -> dict[str, str]:
-    return {
-        row["key"]: row["value"]
-        for row in conn.execute(
-            "SELECT key, value FROM module_configs WHERE module_id = 'knowledge-base'"
-        ).fetchall()
-    }
+    return database.module_config(conn, "knowledge-base")
 
 
 def enqueue_document_index(conn: Any, document_id: str, index_version: int, attempts=3) -> dict[str, Any]:

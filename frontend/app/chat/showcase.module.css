@@ -1,0 +1,18 @@
+.demo{width:min(880px,96vw);height:min(840px,94dvh);border:0;margin:auto;padding:0;border-radius:20px;color:#162c46;box-shadow:0 30px 70px #0c244344;font:15px/1.6 system-ui}
+.demo[open]{display:flex;flex-direction:column}
+.demo::backdrop{background:#152d4c66;backdrop-filter:blur(4px)}
+.demo header,.demo footer,.thread,.demo section{padding:14px clamp(14px,4vw,32px)}
+.demo header,.demo form,.chips{display:flex;align-items:center;gap:8px}
+.demo strong{margin-right:auto}.demo button{background:white;color:#2158be;font-size:13px;border:1px solid #dce5f6;border-radius:9px;padding:7px 11px;cursor:pointer}
+.demo button:hover{background:#e4efff}.demo button:disabled{opacity:.55}
+.demo section,.demo aside{background:#edf5ff;color:#32577f;font-size:13px}
+.thread{overflow:auto;flex:1;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.start{text-align:center;padding:6% 0}.start button{margin:4px;padding:12px}
+.demo small{color:#156a69;font-weight:600}
+.demo aside{padding:12px;border-radius:10px;margin-bottom:10px}
+.mine{margin:20px 0 18px auto;background:#2259c5;color:white;padding:10px 16px;border-radius:14px 14px 2px 14px;width:fit-content;max-width:85%}
+.demo footer{border-top:1px solid #dae3f1;font-size:12px;color:#50627a}
+.chips{overflow:auto}.chips button{white-space:nowrap}
+.demo form{margin:10px 0}.demo form input{flex:1;min-width:0;border:1px solid #c4d4ed;border-radius:10px;padding:12px;font-size:15px}
+.demo form button{background:#2259c5;color:white;padding:12px 18px}
+.demo [role=alert]{color:#aa3510}

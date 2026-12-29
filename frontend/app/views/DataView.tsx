@@ -1,31 +1,5 @@
+import type { Lead, Customer } from "../lib/contracts";
 import { useState } from "react";
-
-type Lead = {
-  id: string;
-  source_platform?: string;
-  customer_name?: string;
-  contact_person?: string;
-  product_title?: string;
-  quantity?: string;
-  missing_info?: string;
-  intent_level?: string;
-  suggested_reply?: string;
-  customer_id: string;
-  status: string;
-};
-
-type Customer = {
-  id: string;
-  customer_name?: string;
-  contact_person?: string;
-  region?: string;
-  contact?: string;
-  source_platform?: string;
-  lead_count: number;
-  pending_count: number;
-  customer_status?: string;
-  summary?: string;
-};
 
 export function DataView({ leads, customers }: { leads: Lead[]; customers: Customer[] }) {
   const [tab, setTab] = useState<"leads" | "customers">("leads");

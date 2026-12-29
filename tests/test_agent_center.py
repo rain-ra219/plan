@@ -245,7 +245,7 @@ def test_department_quota_and_document_review(monkeypatch, temp_db):
     assert result.is_success, result.text
     with get_conn() as conn:
         persona, guard = attach_agent(conn, uid, {}, [base])
-        assert "电商运营助手" in persona
+        assert "电商部助手" in persona
         guard()
         with chat_slot(conn, uid):
             pass

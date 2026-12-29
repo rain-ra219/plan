@@ -1,30 +1,10 @@
+import type { ProductTask } from "../lib/contracts";
 import { Image as ImageIcon, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { API_BASE, api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatTime, shortId } from "../lib/format";
-
-type ProductTask = {
-  id: string;
-  product_name?: string;
-  product_category?: string;
-  prompt?: string;
-  main_image_ratio?: string;
-  main_image_status?: string;
-  detail_page_status?: string;
-  copy_status?: string;
-  error_message?: string | null;
-  created_at: string;
-  updated_at: string;
-  main_image_url?: string;
-  main_image_asset?: {
-    id: string;
-    path: string;
-    asset_type: string;
-    created_at: string;
-  } | null;
-};
 
 export function MainImageView({
   tasks,

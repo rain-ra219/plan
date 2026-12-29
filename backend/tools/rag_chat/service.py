@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from app.chat_context import recent_turns
 from app.database import from_json, get_model_profile_config, get_model_profile_config_by_id, now_iso, row_to_dict, to_json
 from app.telemetry import record, stage, traced_chat
 from tools.knowledge_base.service import get_knowledge_base, search_knowledge, search_knowledge_bases
@@ -93,10 +94,7 @@ def ask_knowledge_base(
     session = ensure_or_create_session(conn, user_id, knowledge_base_id, clean_question, session_id)
     history = [
         {"role": item["role"], "content": item["content"]}
-        for item in conn.execute(
-            "SELECT role, content FROM chat_messages WHERE session_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 8",
-            (session["id"], user_id),
-        ).fetchall()[::-1]
+        for item in recent_turns(conn, session["id"], user_id)
     ]
     search_scope = list(dict.fromkeys(knowledge_base_ids or [knowledge_base_id]))
     if knowledge_base_id not in search_scope:

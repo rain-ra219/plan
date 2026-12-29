@@ -28,3 +28,13 @@
 .grid{margin:15px 0}.grid article{background:#fafcfe}.grid b{font-size:13px;color:#0a7369}
 .page a{color:#185ac3;text-decoration:none}
 @media(max-width:940px){.columns{grid-template-columns:1fr}.teams{grid-template-columns:1fr}.panel{padding:14px}.tabs button{padding:7px 9px}.line{gap:5px}}
+.memoryControls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:18px 0}
+.memoryControls label{font-weight:550;min-width:160px}
+.page .memoryControls select{margin:6px 0 0;height:42px}
+.memoryControls button{height:42px}
+.memoryControls button:disabled{cursor:default}
+.memoryExample{border:1px solid #dbe4ec;background:#f8fafc;max-width:720px;padding:16px;border-radius:12px;margin-bottom:18px}
+.memoryExample>div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.memoryExample span{padding:7px 10px;border-radius:6px;background:#e8edf3;color:#52647b;font-size:13px;text-align:center;flex:1 0 auto}
+.memoryExample span[data-used=true]{background:#dbeafe;color:#144aa8}
+.memoryExample span[data-new]{background:#205cc7;color:white}

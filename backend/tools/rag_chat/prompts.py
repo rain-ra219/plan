@@ -1,6 +1,8 @@
 import json
 import re
 
+from app.chat_context import MAX_ROUNDS
+
 PROMPT_VERSION = "grounded-v4"
 
 SYSTEM_PROMPT = """你是企业业务助手。请严格根据提供的知识库资料和已授权业务工具结果回答。
@@ -35,14 +37,15 @@ def clip_bytes(text: str, budget: int) -> str:
 
 
 def bounded_history(history: list[dict[str, str]], budget: int = 4000) -> list[dict[str, str]]:
+    recent = history[-2 * MAX_ROUNDS:]
     kept = []
-    for message in reversed(history[-8:]):
-        content = clip_bytes(message["content"], min(1600, budget))
-        if not content:
-            break
+    for index, message in enumerate(recent):
+        # Reserve space for both sides of every round even after a long reply.
+        allowance = min(1600, budget // (len(recent) - index))
+        content = clip_bytes(message["content"], allowance)
         kept.append({"role": message["role"], "content": content})
         budget -= len(content.encode("utf-8"))
-    return kept[::-1]
+    return kept
 
 
 def bounded_sources(sources: list[dict], budget: int = 14000) -> list[dict]:

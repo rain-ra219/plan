@@ -10,8 +10,8 @@ from .workflow_registry import ensure_workflow_available, WorkflowRegistryError
 actor = ContextVar("request_actor", default=None)
 TEAMS = {
     "commerce": (
-        "电商运营助手",
-        "从商品规格、库存、经营数据和售后流程出发。说明数据口径，区分事实与建议，不虚构功效和销量。",
+        "电商部助手",
+        "从产品资料、市场调研和数据清洗需求出发。说明数据口径，区分事实与建议，不虚构功效和销量。",
     ),
     "finance": (
         "财务核对助手",
@@ -23,11 +23,10 @@ TEAMS = {
     ),
 }
 ADMIN = {
-    "intake": "飞书自动化",
+    "intake": "飞书多维表格",
     "workflows": "工作流目录",
     "runs": "运行记录",
     "knowledge": "知识库",
-    "chat": "知识库问答",
     "modules": "功能模块",
     "mcp": "MCP 管理",
     "configs": "配置中心",
@@ -67,67 +66,13 @@ ITEMS = [
         triggers=("产品", "商品资料", "规格", "洗手液", "洗洁精", "洗衣液"),
     ),
     C(
-        "commerce",
-        "电商运营",
-        "commerce",
-        ("commerce",),
-        "查询已连接店铺与竞品数量，查看经营分析、库存和价格",
-        "只读查询",
-        workflows=("commerce-inventory-sync", "commerce-price-capture"),
-        triggers=("店铺", "库存", "竞品", "经营", "电商运营"),
-    ),
-    C(
-        "acquisition",
-        "内容获客",
-        "commerce",
-        ("acquisition",),
-        "查看内容获客与跟进流程，发送或登记前需人工审核",
-        triggers=("获客", "跟进"),
-    ),
-    C(
-        "personalShop",
-        "个人店试款",
-        "commerce",
-        ("personal-shop",),
-        "查询试款订单和待处理数量",
-        "只读查询",
-        triggers=("试款", "试销", "订单统计"),
-    ),
-    C(
-        "migration",
-        "一键搬家",
-        "commerce",
-        ("migration",),
-        "在已登录店铺的 Windows 本机操作商品搬家",
-        triggers=("搬家",),
-    ),
-    C(
-        "tradeInbox",
-        "AI 智能客服",
-        "commerce",
-        ("chat/trade-inbox",),
-        "进入已绑定的国际站会话，核对客户消息后人工发送",
-        scope="客户资料",
-        triggers=("智能客服", "国际站", "询盘"),
-    ),
-    C(
-        "support",
-        "模拟店铺接待",
-        "commerce",
-        ("support",),
-        "查询等待人工接待的模拟会话数量",
-        "只读查询",
-        "模拟数据",
-        triggers=("接待", "待处理客服", "转人工"),
-    ),
-    C(
         "xhsReport",
-        "小红书洞察",
+        "市场调研报告",
         "commerce",
         ("xhs", "xhs-weekly-report"),
-        "填写关键词和报告范围后由员工启动周报",
+        "以小红书为数据源，按关键词和范围生成市场调研报告",
         workflows=("xhs-weekly-report",),
-        triggers=("小红书", "周报"),
+        triggers=("市场调研", "调研报告", "小红书", "周报"),
     ),
     C(
         "mainImage",
@@ -140,7 +85,7 @@ ITEMS = [
     ),
     C(
         "upload",
-        "CSV 线索处理",
+        "数据清洗",
         "commerce",
         ("workflows/lead-import",),
         "校验 CSV 并人工确认导入目标",
@@ -187,6 +132,17 @@ WORKFLOWS = {
 JOB_KEYS = {w: c.key for c in ITEMS for w in c.workflows}
 
 
+def unregister(key):
+    """Remove a failed optional feature at startup, before the first request."""
+    ADMIN.pop(key, None)
+    capability = REGISTRY.pop(key, None)
+    if capability:
+        ITEMS.remove(capability)
+        WORKFLOWS.pop(key, None)
+        for workflow in capability.workflows:
+            JOB_KEYS.pop(workflow, None)
+
+
 def load(conn, key, default):
     row = conn.execute(
         "SELECT value FROM app_settings WHERE key=?", ("plan.v11." + key,)
@@ -221,8 +177,23 @@ def defaults(team):
     )
 
 
+def normalize_policy(team, rules):
+    if rules is None:
+        return None
+    eligible = {c.key for c in ITEMS if c.team == team}
+    manual = [key for key in rules["manual"] if key in eligible]
+    agent = [key for key in rules["agent"] if key in manual]
+    result = {**rules, "manual": manual, "agent": agent}
+    if team == "commerce":
+        if result.get("name") == "电商运营助手":
+            result["name"] = TEAMS[team][0]
+        if result.get("persona") == "从商品规格、库存、经营数据和售后流程出发。说明数据口径，区分事实与建议，不虚构功效和销量。":
+            result["persona"] = TEAMS[team][1]
+    return result
+
+
 def policy(conn, team):
-    return load(conn, "published." + team, defaults(team))
+    return normalize_policy(team, load(conn, "published." + team, defaults(team)))
 
 
 def permitted(conn, team, agent=False):

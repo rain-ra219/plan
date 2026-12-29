@@ -1,3 +1,4 @@
+import "./admin.css";
 import AdminConsole from "../components/AdminConsole";
 
 export default function AdminPage() {

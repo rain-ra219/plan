@@ -1,3 +1,4 @@
+import type { WorkflowRun, WorkflowDefinition, TaskLog, UploadHistory, IntakeRun, QueueTask } from "../lib/contracts";
 import { Operations } from "../components/Operations";
 import {api} from "../lib/api";
 import { AlertTriangle, BookOpen, Database, FileSpreadsheet, Image as ImageIcon, Link2, Search } from "lucide-react";
@@ -5,90 +6,6 @@ import { useEffect, useState } from "react";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatBytes, formatTime, shortId, workflowTitle } from "../lib/format";
-
-type WorkflowRun = {
-  id: string;
-  workflow_id: string;
-  status: string;
-  input_summary?: string;
-  output_summary?: string;
-  started_at: string;
-  ended_at?: string;
-  duration_ms?: number;
-  error_message?: string;
-};
-
-type WorkflowDefinition = {
-  id: string;
-  name: string;
-  description: string;
-  enabled: boolean;
-  definition: {
-    steps?: Array<{
-      capability: string;
-      module: string;
-      target?: string;
-    }>;
-  };
-};
-
-type TaskLog = {
-  id: number;
-  task_id: string;
-  workflow_id: string;
-  workflow_run_id: string;
-  module_id: string;
-  capability: string;
-  input_summary?: string;
-  output_summary?: string;
-  started_at: string;
-  ended_at: string;
-  duration_ms: number;
-  status: string;
-  error_message?: string;
-  retry_count: number;
-};
-
-type UploadHistory = {
-  workflow_run_id: string;
-  submitted_by?: string;
-  note?: string;
-  submission_channel?: string;
-  filename: string;
-  size_bytes: number;
-  rows: number;
-  lead_count: number;
-  customer_count: number;
-};
-
-type IntakeRun = {
-  id: string;
-  listener_id: string;
-  listener_name?: string;
-  trigger_type: string;
-  scanned_count: number;
-  processed_count: number;
-  records: Array<{
-    remote_record_id: string;
-    filename?: string;
-    submitted_by?: string;
-    note?: string;
-    workflow_run_id?: string;
-  }>;
-};
-
-type QueueTask = {
-  id: string;
-  source: string;
-  workflow_id: string;
-  workflow_run_id?: string | null;
-  status: string;
-  attempt_count: number;
-  max_attempts: number;
-  run_after?: string | null;
-  created_at: string;
-  error_message?: string | null;
-};
 
 type WorkflowStepTemplate = {
   id: string;

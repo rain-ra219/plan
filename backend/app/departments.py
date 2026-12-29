@@ -30,8 +30,6 @@ def allowed(department: str, method: str, path: str) -> bool:
     if re.fullmatch(r"/api/admin/users/[^/]+", path):
         return department == "hr" and method in {"PUT", "DELETE"}
     if path.startswith("/api/chat/"):
-        if path.startswith("/api/chat/trade-inbox"):
-            return department == "commerce"
         return path != "/api/chat/models"
     if department != "commerce":
         return False
@@ -39,10 +37,6 @@ def allowed(department: str, method: str, path: str) -> bool:
         return method == "GET"
     if path in {"/api/xhs-weekly-report/run", "/api/workflows/lead-import/run"}:
         return method == "POST"
-    if path == "/api/commerce/operations/mcp":
-        return False
-    if path.startswith("/api/commerce/shops") and not path.endswith(("/sync", "/inventory")):
-        return False
     if re.fullmatch(r"/api/task-queue/[^/]+", path):
         return method == "GET"
     from .catalog import key_for_path, REGISTRY

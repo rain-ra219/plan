@@ -8,7 +8,8 @@ export function ConversationActions({keys,version,session,last,fill}:{keys:strin
   const [text,setText]=useState("");
   const [questions,setQuestions]=useState<string[]>([]);
   async function ask(key:string){
-    const range=key==="RECOMMENDED_QUESTIONS"?"最后一轮问答与最多四段引用":key==="AGENT_MEMORY_EXTRACTION"?"最近八条消息中的本人发言":"最近八条消息";
+    const recent="当前对话中管理员设定的最近几轮问答（最多 5 轮，长消息会截短）";
+    const range=key==="RECOMMENDED_QUESTIONS"?"最后一轮问答与最多四段引用":key==="AGENT_MEMORY_EXTRACTION"?recent+"中的本人发言":recent;
     if(!confirm("将"+range+"发送给已配置的模型生成"+labels[key]+"，可能产生费用。请确认仅含已批准的公开或虚拟资料。结果不会自动写入记忆。"))return;
     setPending(key);setQuestions([]);setText("");
     try{

@@ -28,7 +28,7 @@ def test_private_usage_and_permissions(temp_db, monkeypatch):
     assert hr.post(PATH + "/open/finance").status_code == 403
     assert finance.post(PATH + "/open/users").status_code == 403
     assert commerce.post(PATH + "/open/configs").status_code == 403
-    assert commerce.post(PATH + "/open/commerce").is_success
+    assert commerce.post(PATH + "/open/products").is_success
     for _ in range(2):
         assert finance.post(PATH + "/open/finance").is_success
     with get_conn() as c:
@@ -58,7 +58,7 @@ def test_private_usage_and_permissions(temp_db, monkeypatch):
     assert [t["key"] for t in hr.get(PATH).json()["tools"]] == ["assistant","users"]
     tools = {t["key"]:t for t in commerce.get(PATH).json()["tools"]}
     assert "users" not in tools and "finance" not in tools
-    assert tools["mainImage"]["state"] == "停用" and tools["commerce"]["opens"] == 1
+    assert tools["mainImage"]["state"] == "停用" and tools["products"]["opens"] == 1
     assert admin.get(PATH).json()["requests"] == 0
     assert admin.put("/api/admin/users/"+ids["finance"],json={"department":"hr"}).is_success
     assert finance.get(PATH).status_code == 401

@@ -86,7 +86,7 @@ def test_compound_tasks_and_limit(temp_db, monkeypatch):
         "workflow",
     ]
     result = client.post(
-        PATH, json=dict(content="查产品001，店铺、试款、搬家、主图、小红书、清洗")
+        PATH, json=dict(content="查产品001，客户列表、主图、市场调研、清洗")
     ).json()
     assert len(result["steps"]) <= MAX_STEPS and "步骤上限" in result["answer"]
     missing = client.post(PATH, json=dict(content="查产品999并生成主图")).json()
@@ -153,3 +153,31 @@ def test_explicit_mcp_only(temp_db, monkeypatch):
     monkeypatch.setattr(mcp_tools, "list_chat_tools", lambda *a: next(mappings))
     revoked = client.post(PATH, json=payload)
     assert revoked.status_code == 409 and "虚拟库存" not in revoked.text
+
+
+def test_context_admin_settings_and_local_product_expiry(temp_db, monkeypatch):
+    admin, users = setup(monkeypatch, temp_db)
+    employee = users["commerce"]
+    url = ROOT + "/context"
+    assert admin.get(ROOT).json()["contextRounds"] == 5
+    assert employee.put(url, json={"rounds": 1}).status_code == 403
+    for invalid in (False, "2", 1.5, 0, 6, None):
+        assert admin.put(url, json={"rounds": invalid}).status_code == 422
+
+    def ask(content, context=None):
+        response = employee.post(PATH, json=dict(content=content, context=context))
+        assert response.is_success, response.text
+        return response.json()
+
+    product = ask("查 001")["context"]
+    current = product
+    for age in range(1, 5):
+        current = ask("你好", current)["context"]
+        assert current["age"] == age
+    assert "001-500" in ask("第二个", current)["answer"]
+    assert not ask("你好", current)["context"]
+    assert admin.put(url, json={"rounds": 2}).is_success
+    state = admin.get(ROOT).json()
+    assert state["contextRounds"] == 2 and "2 轮" in state["audit"][0]["detail"]
+    assert "001-500" not in ask("第二个", current)["answer"]
+    assert "001-500" not in ask("第二个")["answer"]

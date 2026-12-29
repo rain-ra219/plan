@@ -19,6 +19,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
 COPY backend/tools ./tools
+COPY erp_mcp ./erp_mcp
+ARG PLAN_REVISION=local
+ENV PLAN_REVISION=$PLAN_REVISION
 
 RUN mkdir -p /app/data /app/storage/uploads
 

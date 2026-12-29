@@ -1,61 +1,10 @@
+import type { McpServer, McpMapping, McpCallLog } from "../lib/contracts";
 import { Loader2, Play, Power, PowerOff, RefreshCw, Server, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatTime } from "../lib/format";
-
-type McpServer = {
-  id: string;
-  name: string;
-  transport: string;
-  endpoint_url: string;
-  auth_type: string;
-  has_auth_token: boolean;
-  protocol_version: string;
-  protocol_mode: string;
-  server_info: Record<string, unknown>;
-  capabilities: Record<string, unknown>;
-  instructions?: string;
-  enabled: boolean;
-  status: string;
-  last_error?: string | null;
-  last_connected_at?: string | null;
-  tools: Array<{
-    name: string;
-    description?: string;
-    inputSchema?: Record<string, unknown>;
-  }>;
-  created_at: string;
-  updated_at: string;
-};
-
-type McpMapping = {
-  id: number;
-  server_id: string;
-  tool_name: string;
-  capability: string;
-  enabled: boolean;
-  chat_enabled: boolean;
-  read_only: boolean;
-  allowed_roles?: string[];
-  created_at: string;
-  updated_at: string;
-};
-
-type McpCallLog = {
-  id: number;
-  server_id: string;
-  tool_name: string;
-  capability?: string | null;
-  input: Record<string, unknown>;
-  output: Record<string, unknown>;
-  started_at: string;
-  ended_at: string;
-  duration_ms: number;
-  status: string;
-  error_message?: string | null;
-};
 
 export function McpView({
   servers,

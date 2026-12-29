@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .tool_registry import list_tool_manifests
+from .tool_registry import registered_tools
 from .workflow_registry import load_entrypoint
 
 
@@ -76,7 +76,7 @@ def capability_module_id(conn: Any, capability: str, default: str = "") -> str:
 
 
 def _tool_manifest(module_id: str) -> dict[str, Any]:
-    for manifest in list_tool_manifests():
+    for manifest in registered_tools():
         if manifest.get("id") == module_id:
             return manifest
     raise CapabilityRegistryError(f"capability provider tool is not registered: {module_id}")
@@ -88,7 +88,7 @@ def _manifest_capability_definition(
     *,
     require_enabled: bool,
 ) -> CapabilityDefinition:
-    for manifest in list_tool_manifests():
+    for manifest in registered_tools():
         if capability not in [str(item) for item in manifest.get("provides", [])]:
             continue
         module_id = str(manifest.get("id", ""))

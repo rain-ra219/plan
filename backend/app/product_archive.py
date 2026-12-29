@@ -305,3 +305,27 @@ def apply(action: str, payload: Change, request: Request):
         ][:50]
         save(conn, KEY, state)
         return state
+
+
+def image_key(sku):
+    return "product-photo." + sku
+
+
+class Reference(BaseModel):
+    photo: str = Field(max_length=2800000)
+    version: int
+
+
+@router.put("/reference/{sku}")
+def bind_reference(sku: str, payload: Reference):
+    from .agent_actions import validate_photo, fingerprint
+
+    validate_photo(payload.photo)
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        state = read(conn)
+        row = next((p for p in visible(state) if p["sku"] == sku), None)
+        if not row or not state["history"] or state["history"][0]["version"] != payload.version:
+            raise HTTPException(409, "产品已变更，请刷新后重新选择")
+        save(conn, image_key(sku), dict(product=fingerprint(row), photo=payload.photo))
+        return {"bound": bool(payload.photo)}

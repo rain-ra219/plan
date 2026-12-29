@@ -55,9 +55,8 @@ def temp_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pg_test_store, requ
 
     monkeypatch.setenv("PLAN_DATABASE", "sqlite")
     db.init_db()
-    # These tests deliberately inspect SQLite pragmas or inject broken SQLite foreign keys.
-    sqlite_only = (request.module.__name__.endswith("test_sqlite_runtime") or
-                   request.node.name == "test_missing_linked_order_still_needs_review_in_overview")
+    # Runtime-specific tests deliberately inspect SQLite pragmas.
+    sqlite_only = request.module.__name__.endswith("test_sqlite_runtime")
     if pg_test_store is not None and not sqlite_only:
         from app.pg_runtime import connect, TABLES
         from app.pg_migration import identifiers

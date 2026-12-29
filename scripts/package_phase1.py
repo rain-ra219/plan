@@ -58,6 +58,8 @@ def main():
                     name + "/Dockerfile",
                     "-t",
                     image,
+                    "--build-arg",
+                    "PLAN_REVISION=" + revision,
                     "--label",
                     "org.opencontainers.image.revision=" + revision,
                     ".",

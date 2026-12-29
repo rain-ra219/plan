@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Boxes, Activity, ShieldCheck, History, SlidersHorizontal, RefreshCw, BookOpen } from "lucide-react";
+import { Bot, Boxes, Activity, ShieldCheck, MessagesSquare, History, SlidersHorizontal, RefreshCw, BookOpen } from "lucide-react";
 import { ModelBudget } from "../components/ModelBudget";
 import { SkillGuides } from "./SkillGuides";
 import { api } from "../lib/api";
@@ -12,6 +12,7 @@ type Rules={overrides?:Overrides;daily?:number;concurrent?:number;name:string;pe
 type Cap={key:string;name:string;team:string;skill:string;mode:string;scope:string;workflows:string[]};
 type Model={id:string;name:string;model:string;purpose:string;eligible:boolean;failures:number;seconds:number;status:string};
 type Overview={
+  contextRounds:number;
   enterprise:Enterprise;
   items:Cap[];teams:Record<string,{active:Rules;draft:Rules|null;versions:Rules[]}>;
   bases:{id:string;name:string}[];mcp:{server:string;name:string;enabled:boolean}[];
@@ -26,6 +27,7 @@ export function AgentCenter(){
   const [team,setTeam]=useState("commerce");
   const [data,setData]=useState<Overview>();
   const [rule,setRule]=useState<Rules>();
+  const [rounds,setRounds]=useState(5);
   const [tab,setTab]=useState(4);
   const [prompt,setPrompt]=useState(examples.commerce);
   const [answer,setAnswer]=useState("");
@@ -41,9 +43,12 @@ export function AgentCenter(){
   }
   async function load(){
     const [d,m]=await Promise.all([api<Overview>(root),api<typeof metrics>(root+"/metrics")]);
-    setData(d);setMetrics(m);choose(d,team);
+    setData(d);setRounds(d.contextRounds);setMetrics(m);choose(d,team);
   }
-  useEffect(()=>{void work(load)},[]);
+  useEffect(()=>{
+    if (new URLSearchParams(window.location.search).get("tab") === "context") setTab(7);
+    void work(load);
+  },[]);
   if(!data||!rule)return <div className={s.panel}>{notice||"正在读取授权与模型状态…"}</div>;
   const active=data.teams[team].active;
   const caps=data.items.filter(c=>c.team===team);
@@ -55,12 +60,36 @@ export function AgentCenter(){
     await load();setNotice(action==="publish"?"新版本已发布，下一轮请求使用新权限。":"草稿已保存，员工仍使用发布版。");
   });
   return <div className={s.page}>
-    <nav className={s.tabs}>{[4,6,0,5,1,2,3].map(i=>{
-      const label=["部门助手","能力目录","模型运行","变更记录","企业主助手","技能手册","提示词与意图"][i];
-      const Icon=[Bot,Boxes,Activity,History,SlidersHorizontal,BookOpen,BookOpen][i];
+    <nav className={s.tabs}>{[4,7,6,0,5,1,2,3].map(i=>{
+      const label=["部门助手","能力目录","模型运行","变更记录","企业主助手","技能手册","提示词与意图","对话记忆"][i];
+      const Icon=[Bot,Boxes,Activity,History,SlidersHorizontal,BookOpen,BookOpen,MessagesSquare][i];
       return <button key={label} disabled={busy} aria-pressed={tab===i} onClick={()=>{setTab(i);setNotice("")}}><Icon size={16}/>{label}</button>
     })}</nav>
     {notice&&<div role="status" className={s.notice}>{notice}</div>}
+    {tab===7&&<section className={s.panel}>
+      <h3>对话记忆</h3>
+      <p>每个新对话从零开始。当前每次提问最多带上同一对话最近 {data.contextRounds} 轮，一问一答算一轮。</p>
+      <div className={s.memoryControls}>
+        <label>上下文轮数
+          <select value={rounds} disabled={busy} onChange={e=>{setRounds(Number(e.target.value));setNotice("")}}>
+            {[1,2,3,4,5].map(n=><option value={n} key={n}>{n} 轮{n===5?"（默认）":""}</option>)}
+          </select>
+        </label>
+        <button className={s.primary} disabled={busy||rounds===data.contextRounds} onClick={()=>work(async()=>{
+          const saved=await api<Pick<Overview,"contextRounds"|"audit">>(root+"/context",{method:"PUT",body:JSON.stringify({rounds})});
+          setData({...data,...saved});setNotice("已保存，所有用户下次提问时生效。");
+        })}>保存设置</button>
+      </div>
+      <div className={s.memoryExample} aria-live="polite">
+        <strong>第 7 次提问时，参考{rounds === 1 ? "第 6 轮" : "第 " + (7-rounds) + " 至 6 轮"}</strong>
+        <div aria-hidden="true">
+          {[1,2,3,4,5,6].map(n=><span key={n} data-used={n>6-rounds}>第 {n} 轮</span>)}
+          <span data-new>当前问题</span>
+        </div>
+      </div>
+      <p>保存后，所有用户从下一次提问开始使用新设置。长消息会截短，已保存的聊天记录不变。</p>
+      <p>本地商品追问只带上必要的商品标识，不把聊天原文传给模型。</p>
+    </section>}
     <div hidden={tab!==5}>
       <SkillGuides items={data.items} onSave={async()=>{
         try{

@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from ..tool_registry import installed_module_ids
 from ..database import get_conn, now_iso, row_to_dict
 
 router = APIRouter()
@@ -28,6 +29,7 @@ def dashboard() -> dict[str, Any]:
             """,
             (today, (date.fromisoformat(today) + timedelta(days=1)).isoformat()),
         ).fetchone()
+        installed = installed_module_ids()
         abnormal_modules = conn.execute(
             """
             SELECT id, name, status, enabled, last_error
@@ -40,14 +42,13 @@ def dashboard() -> dict[str, Any]:
         recent_logs = conn.execute("SELECT * FROM task_logs ORDER BY started_at DESC LIMIT 6").fetchall()
         return {
             "reportDate": today,
-            "waitingSupport": conn.execute("SELECT count(*) FROM support_sessions WHERE status='waiting'").fetchone()[0],
             "timedRuns": run_counts["timed_runs"],
             "todayTasks": run_counts["total"] or 0,
             "todaySuccess": run_counts["success"] or 0,
             "todayPartialSuccess": run_counts["partial_success"] or 0,
             "todayFailed": run_counts["failed"] or 0,
             "avgDurationMs": int(run_counts["avg_duration"] or 0),
-            "abnormalModules": [row_to_dict(row) for row in abnormal_modules],
+            "abnormalModules": [row_to_dict(row) for row in abnormal_modules if row["id"] in installed],
             "recentRuns": [row_to_dict(row) for row in recent_runs],
             "recentLogs": [row_to_dict(row) for row in recent_logs],
         }

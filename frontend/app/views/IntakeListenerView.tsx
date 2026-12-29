@@ -1,72 +1,10 @@
+import type { FeishuBase, FeishuTableConfig, IntakeListener } from "../lib/contracts";
 import { Loader2, Power, PowerOff, RefreshCw, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatTime, shortToken, workflowTitle } from "../lib/format";
-
-type FeishuBase = {
-  id: string;
-  name: string;
-  app_token: string;
-  description?: string;
-  enabled: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-type FeishuTableConfig = {
-  id: string;
-  base_id: string;
-  base_name?: string;
-  app_token?: string;
-  name: string;
-  table_id: string;
-  purpose: string;
-  field_mapping: Record<string, unknown>;
-  created_at: string;
-  updated_at: string;
-};
-
-type IntakeListener = {
-  id: string;
-  name: string;
-  base_id?: string | null;
-  table_config_id?: string | null;
-  workflow_id: string;
-  enabled: boolean;
-  interval_seconds: number;
-  status: string;
-  last_scan_at?: string;
-  next_scan_at?: string;
-  last_error?: string;
-  status_field: string;
-  file_field: string;
-  submitter_field: string;
-  note_field: string;
-  product_name_field: string;
-  product_category_field: string;
-  product_image_field: string;
-  prompt_field: string;
-  aspect_ratio_field: string;
-  reference_image_field: string;
-  product_description_field: string;
-  reference_style_field: string;
-  final_prompt_field: string;
-  result_field: string;
-  run_id_field: string;
-  error_field: string;
-  processed_at_field: string;
-  pending_value: string;
-  processing_value: string;
-  success_value: string;
-  partial_value: string;
-  failed_value: string;
-  table_name?: string;
-  table_id?: string;
-  base_name?: string;
-  app_token?: string;
-};
 
 export function IntakeListenerView({
   bases,
@@ -454,8 +392,8 @@ export function IntakeListenerView({
                 <option value="product_detail_task">主图详情页生成表</option>
                 <option value="xhs_link_source">小红书链接数据表</option>
                 <option value="xhs_link_output">小红书链接分析输出表</option>
-                <option value="xhs_detail">小红书周报逐条分析输出表</option>
-                <option value="xhs_report">小红书周报总结报告表</option>
+                <option value="xhs_detail">市场调研报告明细输出表</option>
+                <option value="xhs_report">市场调研报告表</option>
                 <option value="custom">其他</option>
               </select>
             </label>
@@ -497,7 +435,7 @@ export function IntakeListenerView({
           <label className="field">
             <span>监听类型</span>
             <select value={listenerWorkflowId} onChange={(event) => setListenerWorkflowId(event.target.value)}>
-              <option value="lead-import-to-feishu">CSV 线索导入</option>
+              <option value="lead-import-to-feishu">数据清洗</option>
               <option value="product-main-image">图片生成</option>
               <option value="product-main-detail">主图详情页生成</option>
               <option value="xhs-link-analysis">小红书链接分析</option>

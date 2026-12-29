@@ -170,7 +170,7 @@ def seed_capabilities(conn, current):
         ("xhs.search", "搜索小红书笔记", "xhs-weekly-report", None),
         ("xhs.comments", "获取小红书笔记评论", "xhs-weekly-report", None),
         ("report.generate", "生成调研周报", "xhs-weekly-report", None),
-        ("workflow.xhs_weekly_report.run", "运行小红书周报工作流", "xhs-weekly-report", None),
+        ("workflow.xhs_weekly_report.run", "生成市场调研报告", "xhs-weekly-report", None),
         ("xhs.link.comments", "按单条小红书链接获取评论", "xhs-weekly-report", None),
         ("xhs.link.analyze", "分析单条小红书链接评论", "xhs-weekly-report", None),
         ("workflow.xhs_link_analysis.run", "运行单条小红书链接分析工作流", "xhs-weekly-report", None),
@@ -215,7 +215,7 @@ def seed_workflows(conn, current):
         """,
         (
             "lead-import-to-feishu",
-            "CSV 线索清洗与飞书同步",
+            "数据清洗",
             "上传 CSV，清洗线索，归并客户，并通过 table.write 能力同步到飞书表格。",
             to_json(definition),
             current,
@@ -298,7 +298,7 @@ def seed_workflows(conn, current):
         """,
         (
             "xhs-weekly-report",
-            "小红书消费者洞察",
+            "市场调研报告",
             "输入关键词，TikHub 负责搜索笔记和抓取评论，模型负责单篇分析和周报总结，并回写飞书 ai 表格和每周更新总结报告。",
             to_json(xhs_weekly_definition),
             current,
@@ -312,7 +312,7 @@ def seed_workflows(conn, current):
         WHERE id = 'xhs-weekly-report'
         """,
         (
-            "小红书消费者洞察",
+            "市场调研报告",
             "输入关键词，TikHub 负责搜索笔记和抓取评论，模型负责单篇分析和周报总结，并回写飞书 ai 表格和每周更新总结报告。",
             to_json(xhs_weekly_definition),
             current,
@@ -394,7 +394,7 @@ def seed_workflows(conn, current):
         """
         INSERT OR IGNORE INTO intake_listener_state (
             id, name, workflow_id, enabled, interval_seconds, status, created_at, updated_at
-        ) VALUES ('feishu-form-csv', 'CSV 线索导入监听', 'lead-import-to-feishu', 0, 60, 'stopped', ?, ?)
+        ) VALUES ('feishu-form-csv', '数据清洗监听', 'lead-import-to-feishu', 0, 60, 'stopped', ?, ?)
         """,
         (current, current),
     )

@@ -2,11 +2,13 @@ from datetime import datetime, timedelta
 import json
 from typing import Literal
 
-from fastapi import Query, APIRouter, Depends, HTTPException, Request
+from fastapi import Query, APIRouter, Depends, HTTPException, Request, Response, Path
 from pydantic import BaseModel, Field, field_validator
 from .. import prompt_library, model_budget as ledger
 
-from ..agents import PRODUCTS, local_request, tools_for
+from .. import chat_context, showcase
+from ..agent_actions import Decision, decide
+from ..agents import local_request, tools_for
 from .. import enterprise
 from .. import skill_guides
 from ..catalog import (
@@ -17,6 +19,7 @@ from ..catalog import (
     load,
     save,
     policy,
+    normalize_policy,
     catalog,
     permitted,
     JOB_KEYS,
@@ -72,6 +75,7 @@ class Config(BaseModel):
 
 
 class ProductContext(BaseModel):
+    age: int = Field(default=0, ge=0, lt=chat_context.MAX_ROUNDS)
     guideVersion: int = Field(default=1, ge=1)
     pendingImage: bool = False
     imageVersion: int | None = None
@@ -90,6 +94,7 @@ class ReadQuery(BaseModel):
 
 
 class Question(BaseModel):
+    imageRequestId: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     context: ProductContext | None = None
     mcp: ReadQuery | None = None
     planning: bool = False
@@ -175,6 +180,19 @@ def audit(conn, request, operation, detail):
     )
 
 
+class ContextSettings(BaseModel):
+    model_config = {"extra": "forbid"}
+    rounds: int = Field(strict=True, ge=1, le=chat_context.MAX_ROUNDS)
+
+
+@admin.put("/context")
+def update_context(payload: ContextSettings, request: Request):
+    with get_conn() as conn:
+        save(conn, chat_context.SETTING, payload.rounds)
+        audit(conn, request, "调整对话记忆", f"最近 {payload.rounds} 轮")
+        return {"contextRounds": payload.rounds, "audit": load(conn, "audit", [])[:10]}
+
+
 @admin.get("")
 def overview():
     with get_conn() as conn:
@@ -182,8 +200,8 @@ def overview():
         for key in TEAMS:
             teams[key] = dict(
                 active=policy(conn, key),
-                draft=load(conn, "draft." + key, None),
-                versions=load(conn, "history." + key, []),
+                draft=normalize_policy(key, load(conn, "draft." + key, None)),
+                versions=[normalize_policy(key, v) for v in load(conn, "history." + key, [])],
             )
         mcp = [
             dict(
@@ -200,6 +218,7 @@ def overview():
              FROM mcp_tool_mappings m JOIN mcp_servers s ON s.id=m.server_id WHERE m.read_only=1""")
         ]
         return dict(
+            contextRounds=chat_context.rounds_for(conn),
             enterprise=dict(
                 active=enterprise.published(conn),
                 draft=load(conn, "enterprise.draft", None),
@@ -438,24 +457,18 @@ def capabilities(request: Request):
         return catalog(conn, user) if user else {}
 
 
-@router.get("/api/products")
-def products(request: Request, internal: bool = False):
-    if internal:
-        from ..product_archive import read, visible
-
-        with get_conn() as conn:
-            state = read(conn)
-            return dict(
-                virtual=False,
-                items=visible(state),
-                version=state["history"][0]["version"] if state["history"] else 0,
-            )
-    return dict(virtual=True, items=PRODUCTS)
-
-
 @router.post("/api/chat/agent")
-def ask(payload: Question, request: Request):
+def ask(payload: Question, request: Request, response: Response):
     with get_conn() as conn:
+        if payload.imageRequestId:
+            from ..agent_actions import generate_product_image
+
+            if payload.mcp or payload.planning:
+                raise HTTPException(400, "请单独提交生图请求")
+            result = generate_product_image(conn, request, payload.content, payload.imageRequestId)
+            if "job_id" in result:
+                response.status_code = 202
+            return result
         return local_request(
             conn,
             request,
@@ -464,6 +477,19 @@ def ask(payload: Question, request: Request):
             payload.context,
             payload.mcp,
         )
+
+
+@router.post("/api/chat/actions/{token}")
+def confirm_action(payload: Decision, request: Request, response: Response,
+                   token: str = Path(pattern=r"^[a-f0-9]{32}$")):
+    with get_conn() as conn:
+        try:
+            result = decide(conn, request.state.user_id, token, payload)
+        except PermissionError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if "job_id" in result:
+            response.status_code = 202
+        return result
 
 
 @router.get("/api/auth/my-runs")
@@ -601,3 +627,15 @@ def settle_budget(payload: SettleRequest):
         row.update(actual=payload.actual, status="settled", settled=ledger.now_iso())
         ledger.save(conn, key, row)
         return ledger.overview(conn, payload.month)
+
+@router.post("/api/chat/showcase")
+def showcase_chat(payload: showcase.Rehearsal, request: Request):
+    from ..chat_limits import chat_slot, ChatLimitError, StorageUnavailable
+    with get_conn() as conn:
+        uid = request.state.user_id
+        showcase.authorize(conn, uid, payload.model)
+        try:
+            with chat_slot(conn, uid):
+                return showcase.run(conn, uid, payload)
+        except (ChatLimitError, StorageUnavailable) as exc:
+            raise HTTPException(429, "当前繁忙，请稍后重试") from exc

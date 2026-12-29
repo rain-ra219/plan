@@ -1,5 +1,7 @@
 "use client";
 
+import "./chat.css";
+import Showcase from "./Showcase";
 import {
   BookOpen,
   ChevronDown,
@@ -20,12 +22,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {ConversationActions} from "./ConversationActions";
-import { api } from "../lib/api";
+import { API_BASE, api } from "../lib/api";
 import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
 
-type AuthUser = { department?: string; id: string; username: string; role: "admin" | "user"; avatar?: string };
+import {ActionCard, Identity, departmentLabel, type AuthUser, type ReadTool, type ChatAccess, type Proposal} from "./AssistantPanel";
+
 type ChatSession = {
   id: string;
   title: string;
@@ -35,13 +38,14 @@ type ChatSession = {
   updated_at: string;
 };
 type Source = { filename: string; page: number; text: string; rerank_score?: number; source_type?: string; status?: string; input_fields?: ToolField[] };
-type ProductContext = {owner:string;version:number;enterpriseVersion:number;guideVersion:number;code:string;sku:string;pendingImage?:boolean;imageVersion?:number};
+type ProductContext = {age?:number;owner:string;version:number;enterpriseVersion:number;guideVersion:number;code:string;sku:string;pendingImage?:boolean;imageVersion?:number};
 type LoadedGuide = {key:string;version:number;title:string;steps:string[]};
 type Step = {kind:string;label:string;ms:number};
-type ReadTool = {server:string;name:string;label:string;fields:string[]};
 type Intent={key:string;name:string;reasons:string[]};
 type Choice = {label:string;text:string};
 type ChatMessage = {
+  imageUrl?:string;
+  action?:Proposal;
   choices?:Choice[];
   intent?:Intent[];
   guides?:LoadedGuide[];
@@ -54,15 +58,6 @@ type ChatMessage = {
   created_at: string;
 };
 type ChatResponse = { session: ChatSession; user_message: ChatMessage; assistant_message: ChatMessage };
-type Agent = {extras?:string[];enterpriseName:string;enterpriseVersion:number;name:string; version:number; cloud:boolean; planning?:boolean; mcp?:ReadTool[]; tools:{key:string;name:string;skill:string;example?:string}[]};
-type ChatAccess = {
-  agent?:Agent;
-  hasKnowledgeBaseAccess: boolean;
-  knowledgeBaseCount: number;
-  knowledgeBaseNames: string[];
-  modelConfigured: boolean;
-};
-
 const suggestions = [
   "这套知识库主要包含哪些内容？",
   "请提炼资料中最重要的三条信息",
@@ -85,12 +80,18 @@ export default function PublicChatPage() {
   const [planning,setPlanning]=useState(false);
   const [cloud,setCloud]=useState(false);
   const [remote,setRemote]=useState<ReadTool>();
+  const [showcase,setShowcase]=useState(false);
   const productContext = useRef<ProductContext | null>(null);
   const [shortcut,setShortcut]=useState<{key:string;name:string}>();
   const agent=access?.agent;
   const [opening,setOpening]=useState(false);
   const [failedSession,setFailedSession]=useState<ChatSession>();
-  const canAsk=!opening && !failedSession && (!!agent || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured));
+  const imageAllowed = user?.role==="admin" || ["products","mainImage"].every(key=>agent?.tools.some(t=>t.key===key));
+  const wantsImage = (text:string)=>imageAllowed && !remote && !cloud && !planning &&
+    /主图|商品图|产品图|生图|生成.{0,35}图片/.test(text) && /做|生成|制作|绘制|画|出图|生图|设计|拍一张|来一张|我要一张/.test(text) &&
+    !/不要(?!加|写|出现|文字|水印|有|放)|别做|先别|取消|暂不|不需要|不用|不生成|不做|怎么|如何|能否|能不能|可以吗|教程|提示词|[?？]/.test(text);
+  const imagePending = useRef(false);
+  const canAsk=!opening && !failedSession && (!!agent || !!user && user.role==="admin" || !!(access?.hasKnowledgeBaseAccess && access.modelConfigured));
   const [restricted,setRestricted]=useState(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sessionId, setSessionId] = useState("");
@@ -182,7 +183,7 @@ export default function PublicChatPage() {
       checking=true;
       try {
         const [me,next]=await Promise.all([api<AuthUser>("/api/auth/me"),api<ChatAccess>("/api/chat/access")]);
-        if(!disposed && (me.id!==user.id || me.department!==user.department || me.role!==user.role ||
+        if(!disposed && (me.id!==user.id || me.username!==user.username || me.department!==user.department || me.role!==user.role ||
             JSON.stringify(next)!==JSON.stringify(access))){
           requestVersion.current++;
           productContext.current=null;
@@ -203,6 +204,11 @@ export default function PublicChatPage() {
       window.clearInterval(timer);
     };
   },[user,access]);
+
+  function fillSkill(question:string) {
+    setContent(question);setCloud(false);setPlanning(false);setRemote(undefined);
+    document.querySelector<HTMLTextAreaElement>(".public-composer textarea")?.focus();
+  }
 
   function remember(id:string){
     if(!restoreKey)return;
@@ -255,6 +261,8 @@ export default function PublicChatPage() {
   const send = async (value = content, toolInputs?: Record<string, unknown>, cancelTool = false) => {
     const question = value.trim();
     if (!question || sending || !canAsk) return;
+    const generate=wantsImage(question);
+    if(generate && imagePending.current){setNotice("上一张图片仍在生成中，请稍候。");return;}
     let mcp;
     if(remote){
       try{
@@ -268,7 +276,7 @@ export default function PublicChatPage() {
       if(!window.confirm("将所填参数发送至只读工具 "+remote.label+"，不发送给模型。确认查询？"))return;
     }
     if (agent && (planning || cloud) && !window.confirm(cloud ? "本次将发送问题、相关对话、检索内容和获准工具结果到已配置的模型服务。请确认均为公开或虚拟数据。" : "本次将发送问题、岗位指令与授权技能说明到已配置的模型服务。请确认只包含公开或虚拟内容。")) return;
-    if(agent && !cloud && sessionId && !window.confirm("本地技能将开启临时对话，已保存的问答仍可从历史中打开。继续吗？"))return;
+    if(agent && !cloud && !generate && sessionId && !window.confirm("本地技能将开启临时对话，已保存的问答仍可从历史中打开。继续吗？"))return;
     const version = ++requestVersion.current;
     setSending(true);
     setPendingQuestion(question);
@@ -277,8 +285,24 @@ export default function PublicChatPage() {
     try {
       setShortcut(undefined);
       setPlanning(false);
+      if(generate){
+        imagePending.current=true;
+        const imageRequestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+        const result=await api<{answer?:string;choices?:Choice[];task?:{main_image_url:string;product_name:string};workflow?:{source:string}}>(
+          "/api/chat/agent",{method:"POST",body:JSON.stringify({content:question,imageRequestId})});
+        if(version!==requestVersion.current)return;
+        const url=result.workflow?.source==="api"?result.task?.main_image_url:undefined;
+        const imageUrl=url?.startsWith("/api/generated-assets/")?API_BASE+url:undefined;
+        const created_at=new Date().toISOString();
+        setMessages(old=>[...old,
+          {id:"q"+version,role:"user",content:question,sources:[],created_at},
+          {id:"a"+version,role:"assistant",imageUrl,plain:true,choices:result.choices,
+           content:imageUrl?result.task!.product_name+" 的主图已生成。":result.answer||"未获得真实图片，请检查生图服务。",sources:[],created_at}]);
+        productContext.current=null;
+        return;
+      }
       if(agent && !cloud){
-        const reply=await api<{answer:string;plain?:boolean;choices?:Choice[];intent?:Intent[];tool?:{key:string;name:string};context?:ProductContext;steps:Step[];guides?:LoadedGuide[]}>("/api/chat/agent",{
+        const reply=await api<{answer:string;action?:Proposal;plain?:boolean;choices?:Choice[];intent?:Intent[];tool?:{key:string;name:string};context?:ProductContext;steps:Step[];guides?:LoadedGuide[]}>("/api/chat/agent",{
           method:"POST",body:JSON.stringify({content:mcp?"只读查询":question,planning,context:productContext.current,mcp})
         });
         if(version!==requestVersion.current)return;
@@ -287,7 +311,7 @@ export default function PublicChatPage() {
         const created_at=new Date().toISOString();
         setMessages(old=>[...(sessionId?[]:old),
           {id:"q"+version,role:"user",content:remote?"查询 "+remote.label:question,sources:[],created_at},
-          {id:"a"+version,role:"assistant",content:reply.answer,choices:reply.choices,intent:reply.intent,steps:reply.steps,guides:reply.guides,plain:!!remote||reply.plain,sources:[],created_at}]);
+          {id:"a"+version,role:"assistant",content:reply.answer,action:reply.action,choices:reply.choices,intent:reply.intent,steps:reply.steps,guides:reply.guides,plain:!!remote||reply.plain,sources:[],created_at}]);
         remember("");setSessionId("");setShortcut(reply.tool);return;
       }
       setCloud(false);
@@ -304,9 +328,10 @@ export default function PublicChatPage() {
       });
     } catch (error) {
       if (version !== requestVersion.current) return;
-      setNotice(error instanceof TypeError ? "网络中断，请先查看历史确认是否生成，避免重复提交。" : error instanceof Error ? error.message : "回答生成失败");
+      setNotice(error instanceof TypeError ? "网络中断，请先查看任务记录或对话历史，避免重复提交。" : error instanceof Error ? error.message : "回答生成失败");
       setContent(question);
     } finally {
+      if(generate)imagePending.current=false;
       if (version === requestVersion.current) {
         setPendingQuestion("");
         setSending(false);
@@ -385,7 +410,7 @@ export default function PublicChatPage() {
         <div className="public-account">
           <button onClick={() => setAccountOpen((value) => !value)}>
             <span className="public-avatar"><UserRound size={16} /></span>
-            <span><strong>{user?.username || "用户"}</strong><small>{user?.role === "admin" ? "管理员" : "知识库用户"}</small></span>
+            <span><strong>{user?.username || "用户"}</strong><small>{user ? departmentLabel(user) : "用户"}</small></span>
             <ChevronDown size={15} />
           </button>
           {accountOpen ? (
@@ -415,9 +440,13 @@ export default function PublicChatPage() {
             </span>
           </div>
           <div className="public-top-actions">
-            {(user?.role === "admin" || agent?.tools.some(t=>t.key==="tradeInbox")) && <a href="/trade-inbox">AI 智能客服</a>}
+            {(user?.role==="admin" || user?.department==="commerce") && <>
+              <button style={{border:"1px solid #c9dcfe",borderRadius:8,padding:"6px 10px",background:"#eff6ff",color:"#1551bf",cursor:"pointer"}} onClick={()=>setShowcase(true)}>协同演示</button>
+              {showcase&&<Showcase key={user.id} close={()=>setShowcase(false)} allowModel={user.role==="admin"||!!agent?.planning}/>}
+            </>}
             {user?.department && <a href="/admin">部门工作台</a>}
             {user?.role === "admin" ? <a href="/admin">管理后台<ExternalLink size={14} /></a> : null}
+            {user && access && <Identity user={user} access={access} fill={fillSkill}/>}
           </div>
         </header>
 
@@ -432,12 +461,9 @@ export default function PublicChatPage() {
               <div className="welcome-icon"><Sparkles size={23} /></div>
               <p className="eyebrow">{agent?agent.name+" · 岗位 V"+agent.version:"KNOWLEDGE ASSISTANT"}</p>
               <h1>{agent?.enterpriseName || agent?.name || "今天想查询什么？"}</h1>
-              <p className="welcome-subtitle">{agent ? "企业 V"+agent.enterpriseVersion+" · 已按你的岗位装配 "+agent.tools.length+" 项技能。选择示例填入问题，核对后发送。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
+              <p className="welcome-subtitle">{agent ? "企业 V"+agent.enterpriseVersion+" · 已按你的部门授权开放 "+agent.tools.length+" 项技能。选择示例填入问题，核对后发送。":"我会根据问题查询已授权的文档或业务数据，并为关键结论标注来源。"}</p>
               <div className="suggestion-grid">
-                {agent ? agent.tools.map(t=><button key={t.key} disabled={!canAsk||!!remote} onClick={()=>{
-                  setContent(t.example||t.name);setCloud(false);setPlanning(false);
-                  document.querySelector<HTMLTextAreaElement>(".public-chat-shell textarea")?.focus();
-                }}><span>{t.name}<small style={{display:"block",fontWeight:400,marginTop:4}}>{t.example}</small></span></button>)
+                {agent ? agent.tools.map(t=><button key={t.key} disabled={!canAsk||!!remote} onClick={()=>fillSkill(t.example||t.name)}><span>{t.name}<small style={{display:"block",fontWeight:400,marginTop:4}}>{t.example}</small></span></button>)
                 : suggestions.map(item => <button onClick={() => send(item)} disabled={!canAsk} key={item}><span>{item}</span><Send size={14} /></button>)}
               </div>
             </section>
@@ -453,11 +479,14 @@ export default function PublicChatPage() {
                       <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>
                     </details>}
                     {message.plain ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> : <ChatContent content={message.content} messageId={message.id} />}
+                    {message.imageUrl&&<div className="generated-result"><img src={message.imageUrl} alt="商品主图预览"/><a download href={message.imageUrl}>下载原图</a></div>}
                     {!!message.choices?.length && message===messages[messages.length-1] && !remote && !cloud && !planning &&
                       <div className="sku-options" aria-label="选择具体规格">
                         {message.choices.map(choice=><button type="button" key={choice.text} disabled={sending||!canAsk}
                           onClick={()=>void send(choice.text)}>{choice.label}</button>)}
                       </div>}
+                    {message.action && <ActionCard plan={message.action} active={message===messages[messages.length-1]}
+                      disabled={sending||!canAsk||!!remote||cloud||planning}/>}
                     {message.guides?.map(g=><details key={g.key} className="skill-guide">
                       <summary>操作手册 · {g.title}　V{g.version}</summary>
                       <ol>{g.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
@@ -486,7 +515,7 @@ export default function PublicChatPage() {
               {pendingQuestion ? (
                 <>
                   <article className="public-message user pending"><div className="message-identity"><UserRound size={16} /></div><div className="message-content"><div className="message-label">{user?.username || "我"}</div><p>{pendingQuestion}</p></div></article>
-                  <article className="public-message assistant pending"><div className="message-identity"><Sparkles size={16} /></div><div className="message-content"><div className="message-label">Plan AI</div><div className="thinking-line"><span /><span /><span />正在分析问题并查询相关信息</div></div></article>
+                  <article className="public-message assistant pending"><div className="message-identity"><Sparkles size={16} /></div><div className="message-content"><div className="message-label">Plan AI</div><div className="thinking-line"><span /><span /><span />{wantsImage(pendingQuestion)?"正在核对商品资料和原图，调用生图工具…":"正在分析问题并查询相关信息"}</div></div></article>
                 </>
               ) : null}
               <div ref={endRef} />
@@ -507,6 +536,7 @@ export default function PublicChatPage() {
             {agent.planning&&!cloud&&!remote&&<label><input type="checkbox" checked={planning} onChange={e=>setPlanning(e.target.checked)}/> 本次允许模型选择技能，仅发送公开问题与技能说明</label>}
             {agent.cloud&&!planning&&!remote&&<label><input type="checkbox" checked={cloud} onChange={e=>setCloud(e.target.checked)}/> 本次允许云端问答，仅发送已审核资料和公开问题</label>}
           </div>}
+          {wantsImage(content)&&<small>发送后将使用商品原图和本次描述直接生图，可能产生费用。图片保存在我的图片任务中。</small>}
           <div className="public-composer">
             <textarea
               maxLength={8000}
@@ -518,11 +548,11 @@ export default function PublicChatPage() {
                   void send();
                 }
               }}
-              placeholder={agent ? "输入岗位问题或工具名称…" : !access ? "正在检查访问权限" : !access.hasKnowledgeBaseAccess ? "管理员尚未分配知识库，请联系管理员" : !access.modelConfigured ? "管理员尚未配置回答模型" : "输入问题，Enter 发送，Shift + Enter 换行"}
+              placeholder={imageAllowed ? "输入工作需求，例如帮我制作某款商品的主图…" : agent ? "输入工作需求，例如查询物流或核对收款…" : !access ? "正在检查访问权限" : !access.hasKnowledgeBaseAccess ? "管理员尚未分配知识库，请联系管理员" : !access.modelConfigured ? "管理员尚未配置回答模型" : "输入问题，Enter 发送，Shift + Enter 换行"}
               rows={1}
               disabled={sending || !canAsk}
             />
-            <button onClick={() => send()} disabled={!content.trim() || sending || !canAsk} title="发送">{sending ? <Loader2 className="spin" size={17} /> : <Send size={17} />}</button>
+            <button onClick={() => send()} disabled={!content.trim() || sending || !canAsk} title={wantsImage(content)?"发送并生图":"发送"}>{sending ? <Loader2 className="spin" size={17} /> : wantsImage(content)?"生图":<Send size={17} />}</button>
           </div>
           <p>AI 回答可能存在偏差，重要信息请结合引用原文核实。</p>
         </footer>

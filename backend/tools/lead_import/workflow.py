@@ -12,12 +12,15 @@ import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
+from functools import partial
 
-from app.database import UPLOAD_DIR, now_iso, to_json
+from app.workflow_log import elapsed_ms, log_task as write_task_log
+from app.database import module_config, UPLOAD_DIR, now_iso, to_json
 from tools.feishu_sync.client import FeishuApiError, FeishuClient, build_customer_fields, build_lead_fields
 
 
 WORKFLOW_ID = "lead-import-to-feishu"
+log_task = partial(write_task_log, workflow_id=WORKFLOW_ID)
 
 
 FIELD_ALIASES = {
@@ -786,47 +789,8 @@ def post_json(url: str, payload: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError(f"消息通知网络错误: {exc.reason}") from exc
 
 
-def log_task(
-    conn: sqlite3.Connection,
-    workflow_run_id: str,
-    module_id: str,
-    capability: str,
-    input_summary: str,
-    output_summary: str,
-    status: str,
-    started_at: str,
-    started_perf: float,
-    error_message: str | None = None,
-    retry_count: int = 0,
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO task_logs (
-            task_id, workflow_id, workflow_run_id, module_id, capability, input_summary,
-            output_summary, started_at, ended_at, duration_ms, status, error_message, retry_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            f"task_{uuid.uuid4().hex[:12]}",
-            WORKFLOW_ID,
-            workflow_run_id,
-            module_id,
-            capability,
-            input_summary,
-            output_summary,
-            started_at,
-            now_iso(),
-            elapsed_ms(started_perf),
-            status,
-            error_message,
-            retry_count,
-        ),
-    )
-
-
 def get_module_config(conn: sqlite3.Connection, module_id: str) -> dict[str, str]:
-    rows = conn.execute("SELECT key, value FROM module_configs WHERE module_id = ?", (module_id,)).fetchall()
-    config = {row["key"]: row["value"] for row in rows}
+    config = module_config(conn, module_id)
     if module_id == "feishu-sync":
         env_fallbacks = {
             "appId": "FEISHU_APP_ID",
@@ -849,10 +813,6 @@ def summarize(value: Any, max_chars: int = 700) -> str:
     else:
         text = to_json(value)
     return text if len(text) <= max_chars else f"{text[:max_chars]}..."
-
-
-def elapsed_ms(started_perf: float) -> int:
-    return int((time.perf_counter() - started_perf) * 1000)
 
 
 def workflow_status_from_sync(results: list[dict[str, Any]]) -> str:

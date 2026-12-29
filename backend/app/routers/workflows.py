@@ -6,12 +6,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..database import from_json, get_conn, row_to_dict, workflow_dict
-from ..workflow_registry import WorkflowRegistryError
+from ..workflow_registry import WorkflowRegistryError, list_workflow_definitions
 from ..manual_jobs import submit_job
 
 LEAD_IMPORT_WORKFLOW_ID = "lead-import-to-feishu"
 
 router = APIRouter()
+upload_router = APIRouter()
 
 
 class CsvWorkflowRequest(BaseModel):
@@ -26,10 +27,11 @@ class CsvWorkflowRequest(BaseModel):
 def list_workflows() -> list[dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM workflows ORDER BY name ASC").fetchall()
-        return [workflow_dict(row) for row in rows]
+        registered = {item.workflow_id for item in list_workflow_definitions()}
+        return [workflow_dict(row) for row in rows if row["id"] in registered]
 
 
-@router.post("/api/workflows/lead-import/run", status_code=202)
+@upload_router.post("/api/workflows/lead-import/run", status_code=202)
 def run_lead_import_endpoint(payload: CsvWorkflowRequest) -> dict[str, Any]:
     with get_conn() as conn:
         workflow = conn.execute("SELECT enabled FROM workflows WHERE id = ?", (LEAD_IMPORT_WORKFLOW_ID,)).fetchone()

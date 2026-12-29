@@ -2,23 +2,21 @@
 
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 import json
 import re
 
 from fastapi import HTTPException
-from .catalog import TEAMS, REGISTRY, available, policy, team_for, load
+from .catalog import TEAMS, REGISTRY, available, policy, team_for, load, normalize_policy, defaults
 from .database import get_model_profile_config_by_id
 from .enterprise import published, compose
 from . import skill_guides
 
 from .intent_rules import codes, finance_text, hr_answer, normalize, spec_matches
 
-PRODUCTS = json.loads(Path(__file__).with_name("demo_products.json").read_text("utf8"))
 
-
-def tools_for(conn, team, rules):
-    guides = skill_guides.index(conn, team)
+def tools_for(conn, team, rules, guides=None):
+    if guides is None:
+        guides = skill_guides.index(conn, team)
     return [
         cap
         for cap in REGISTRY.values()
@@ -38,13 +36,11 @@ def agent_info(conn, uid):
         return None
     rules = policy(conn, team)
     company = published(conn)
-    tools = tools_for(conn, team, rules)
+    guides = skill_guides.index(conn, team)
+    tools = tools_for(conn, team, rules, guides)
     from .routers.users import user_knowledge_base_ids
 
-    eligible = set(user_knowledge_base_ids(conn, uid)).intersection(
-        rules.get("cloudBases", [])
-    )
-    guides = skill_guides.index(conn, team)
+    eligible = set(user_knowledge_base_ids(conn, uid)).intersection(rules["cloudBases"]) if rules["cloud"] else set()
     return dict(
         extras=[
             k
@@ -95,18 +91,31 @@ def agent_info(conn, uid):
     )
 
 
-def guard(conn, uid, team, revision, scope=(), *, enterprise_version=None):
+def guard(conn, uid, team, revision, scope=(), *, enterprise_version=None, guides=None):
+    """Read the identity and published grants at one consistent point per check."""
     from .routers.users import user_knowledge_base_ids
 
-    if (
-        enterprise_version is not None
-        and published(conn)["version"] != enterprise_version
-    ):
-        raise PermissionError("企业助手已更新，请重新提问")
-    if team_for(conn, uid) != team or policy(conn, team)["version"] != revision:
+    row = conn.execute(
+        """SELECT p.value AS rules, e.value AS company, g.value AS guides
+           FROM users u
+           LEFT JOIN app_settings p ON p.key=?
+           LEFT JOIN app_settings e ON e.key='plan.v11.enterprise.active'
+           LEFT JOIN app_settings g ON g.key=?
+           WHERE u.id=? AND u.enabled=1 AND u.role='user' AND u.department=?""",
+        ("plan.v11.published." + team, "plan.v11.guides.index." + team, uid, team),
+    ).fetchone()
+    if not row:
+        raise PermissionError("账号或部门已变更，请重新提问")
+    current = normalize_policy(team, json.loads(row["rules"])) if row["rules"] else defaults(team)
+    if current["version"] != revision:
         raise PermissionError("部门或助手权限已更新，请重新提问")
+    if enterprise_version is not None and json.loads(row["company"] or "{}").get("version", 1) != enterprise_version:
+        raise PermissionError("企业助手已更新，请重新提问")
+    if guides is not None and guides != skill_guides.from_index(team, json.loads(row["guides"] or "{}")):
+        raise PermissionError("技能手册已更新，请重新提问")
     if scope and not set(scope).issubset(user_knowledge_base_ids(conn, uid)):
         raise PermissionError("知识库权限已变更")
+    return current
 
 
 def document_versions(conn, bases):
@@ -132,17 +141,14 @@ def attach_agent(conn, uid, model, scope):
     guides = skill_guides.index(conn, team)
 
     def check():
-        if guides != skill_guides.index(conn, team):
-            raise PermissionError("技能手册已更新，请重新提问")
-        guard(
+        current = guard(
             conn,
             uid,
             team,
             rules["version"],
             scope,
-            enterprise_version=company["version"],
+            enterprise_version=company["version"], guides=guides,
         )
-        current = policy(conn, team)
         if (
             not current["cloud"]
             or not set(scope).issubset(current.get("cloudBases", []))
@@ -156,7 +162,7 @@ def attach_agent(conn, uid, model, scope):
     if not rules["cloud"] or not set(scope).issubset(rules.get("cloudBases", [])):
         raise PermissionError("当前资料未获云端问答授权，请使用部门助手")
     check()
-    tools = tools_for(conn, team, rules)
+    tools = tools_for(conn, team, rules, guides)
     instruction = compose(company, rules, tools, "cloud")
 
     def fallback():
@@ -175,6 +181,8 @@ def attach_agent(conn, uid, model, scope):
 
 
 def product_candidates(text):
+    from .product_catalog import PRODUCTS
+
     text = normalize(text)
     ids = codes(text)
     if ids:
@@ -254,79 +262,21 @@ def finance_answer(text):
     return "请输入同币种的虚拟算例，例如「应收 120.50 实收 100」。多笔流水、退款或真实账表请在财务工具中本地核对。"
 
 
-def run_local(conn, team, rules, text, preview=False, selected=None):
-    tools = tools_for(conn, team, rules)
-    guides = skill_guides.index(conn, team)
-    text = text.strip().lower()
-    cap = next(
-        (t for t in tools if skill_guides.matches(t, guides[t.key], text)),
-        None,
-    )
-    if selected:
-        cap = next((t for t in tools if t.key == selected), None)
-    if not cap and re.fullmatch(r"\d{3}(-[a-z0-9]+)?", text):
-        cap = next((t for t in tools if t.key == "products"), None)
-    if not cap:
-        default = {
-            "commerce": "我可以协助你查找产品、核对经营信息或选择合适的操作入口。",
-            "finance": "我可以协助核对差额与账龄。请勿发送客户资料或真实账表。",
-            "hr": "我可以说明员工入职、调岗与停用步骤，不会代你更改账号。",
-        }[team]
-        detail = (
-            "\n当前可用：" + "、".join(t.name for t in tools)
-            if tools
-            else "\n当前未开放工具。"
-        )
-        return dict(answer=default + detail, tool=None)
-    if cap.key == "products":
-        answer = product_answer(text)
-    elif cap.key == "finance":
-        answer = finance_answer(text)
-    elif cap.key == "users":
-        answer = hr_answer(text)
-    elif cap.key in {"commerce", "personalShop", "support"}:
-        if preview:
-            answer = "试用模式仅展示工具选择，不读取业务数据。" + cap.skill
-        elif cap.key == "commerce":
-            shops = conn.execute(
-                "SELECT count(*) FROM commerce_shops WHERE enabled=1"
-            ).fetchone()[0]
-            competitors = conn.execute(
-                "SELECT count(*) FROM commerce_competitors WHERE enabled=1"
-            ).fetchone()[0]
-            answer = f"当前已启用 {shops} 个店铺、{competitors} 个竞品监测对象。"
-            if re.search("库存|同步|经营概况|运营概况", text):
-                row = conn.execute("""SELECT count(*) AS stores, sum(i.item_count) AS items,
-                    min(i.captured_at) AS oldest, max(i.captured_at) AS newest
-                    FROM commerce_shops s JOIN commerce_inventory_snapshots i
-                    ON s.id=i.shop_id AND s.snapshot_id=i.id WHERE s.enabled=1""").fetchone()
-                if row["stores"]:
-                    answer += f"\n当前库存快照覆盖 {row['stores']}/{shops} 家店，按店累计 {row['items']} 条商品记录。采集时间 {row['oldest']} 至 {row['newest']}。这是快照，不能据此承诺实时可售数量。"
-                else:
-                    answer += "\n已启用店铺暂无库存快照，无法确认库存。请在电商运营中检查店铺连接与同步状态。"
-            if "竞品" in text and re.search("价格|采集|监测", text):
-                stamp = conn.execute("""SELECT max(o.checked_at) FROM commerce_price_observations o
-                    JOIN commerce_competitors c ON c.id=o.competitor_id WHERE c.enabled=1""").fetchone()[
-                    0
-                ]
-                answer += "\n" + (
-                    f"最近一次竞品检查在 {stamp}，请打开电商运营核对采集结果和可比规格。"
-                    if stamp
-                    else "暂无已启用竞品的价格检查记录。"
-                )
-        elif cap.key == "support":
-            n = conn.execute(
-                "SELECT count(*) FROM support_sessions WHERE status='waiting'"
-            ).fetchone()[0]
-            answer = f"模拟接待目前有 {n} 个会话等待人工处理。"
-        else:
-            n = conn.execute(
-                "SELECT count(*) FROM personal_shop_orders WHERE status='pending'"
-            ).fetchone()[0]
-            answer = f"个人店当前有 {n} 笔待处理订单。请进入试款工作台核实。"
-    else:
-        answer = cap.skill + "。请在工具内确认后执行，本次未提交任务。"
-    return dict(answer=answer, tool=dict(key=cap.key, name=cap.name, mode=cap.mode))
+def no_intent(team, tools):
+    default = {
+        "commerce": "请告诉我你想处理的电商业务，我会根据当前授权选择工具。",
+        "finance": "我可以协助核对差额与账龄。请勿发送客户资料或真实账表。",
+        "hr": "我可以说明入职、调岗与停用步骤，不会代你更改账号。",
+    }[team]
+    names = "、".join(t.name for t in tools)
+    return default + ("\n当前可用：" + names if names else "\n当前未开放工具。")
+
+
+def skill_answer(cap, text):
+    handler = {"products": product_answer, "finance": finance_answer, "users": hr_answer}.get(cap.key)
+    if handler:
+        return handler(text)
+    return cap.skill + ("。" if cap.workflows else "。请在工具内确认后执行，本次未提交任务。")
 
 
 def plan_skill(conn, uid, team, rules, text, company):
@@ -445,6 +395,7 @@ def local_request(conn, request, text, planning=False, context=None, mcp=None):
         **result,
         guides=turn.loaded,
         choices=turn.choices,
+        action=turn.action,
         intent=turn.intent,
         name=rules["name"],
         version=rules["version"],

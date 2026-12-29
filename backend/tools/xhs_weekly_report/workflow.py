@@ -7,8 +7,10 @@ import sqlite3
 import time
 import uuid
 from typing import Any
+from functools import partial
 
-from app.database import UPLOAD_DIR, get_model_profile_config, now_iso, to_json
+from app.workflow_log import elapsed_ms, log_task as write_task_log
+from app.database import module_config, UPLOAD_DIR, get_model_profile_config, now_iso, to_json
 from tools.feishu_sync.client import FeishuClient
 from tools.model_provider.service import generate_text
 from .feishu_output import (
@@ -38,6 +40,7 @@ from .tikhub_client import (
 
 
 WORKFLOW_ID = "xhs-weekly-report"
+log_task = partial(write_task_log, workflow_id=WORKFLOW_ID)
 LINK_WORKFLOW_ID = "xhs-link-analysis"
 MODULE_ID = "xhs-weekly-report"
 DEFAULT_MAX_NOTES = 20
@@ -580,8 +583,7 @@ def parse_model_json(text: str) -> dict[str, Any]:
 
 
 def get_module_config(conn: sqlite3.Connection, module_id: str) -> dict[str, str]:
-    rows = conn.execute("SELECT key, value FROM module_configs WHERE module_id = ?", (module_id,)).fetchall()
-    config = {row["key"]: row["value"] for row in rows}
+    config = module_config(conn, module_id)
     if module_id == MODULE_ID:
         env_fallbacks = {
             "tikhubToken": "XHS_TIKHUB_TOKEN",
@@ -633,43 +635,6 @@ def validate_link_config(config: dict[str, str], link: str, output_app_token: st
         raise ValueError(f"小红书链接分析配置缺失：{', '.join(missing)}")
 
 
-def log_task(
-    conn: sqlite3.Connection,
-    workflow_run_id: str,
-    module_id: str,
-    capability: str,
-    input_summary: dict[str, Any],
-    output_summary: dict[str, Any],
-    status: str,
-    started_at: str,
-    started_perf: float,
-    error_message: str | None = None,
-    workflow_id: str = WORKFLOW_ID,
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO task_logs (
-            task_id, workflow_id, workflow_run_id, module_id, capability, input_summary,
-            output_summary, started_at, ended_at, duration_ms, status, error_message, retry_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-        """,
-        (
-            f"task_{uuid.uuid4().hex[:12]}",
-            workflow_id,
-            workflow_run_id,
-            module_id,
-            capability,
-            summarize(input_summary),
-            summarize(output_summary),
-            started_at,
-            now_iso(),
-            elapsed_ms(started_perf),
-            status,
-            error_message,
-        ),
-    )
-
-
 def normalize_limit(value: Any, default: int = 5, maximum: int = 50) -> int:
     try:
         return max(1, min(int(value), maximum))
@@ -683,10 +648,6 @@ def compact_analysis(value: dict[str, Any]) -> dict[str, Any]:
 
 def summarize(value: Any) -> str:
     return to_json(value)
-
-
-def elapsed_ms(started_perf: float) -> int:
-    return int((time.perf_counter() - started_perf) * 1000)
 
 
 def shorten(value: str, limit: int = 120) -> str:

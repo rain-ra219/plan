@@ -16,8 +16,8 @@ from .intent_rules import (
     size,
     spec_matches,
 )
-from .agents import guard, matching_products, product_candidates, run_local, tools_for
-from .catalog import policy
+from .agents import guard, matching_products, product_candidates, skill_answer, no_intent, tools_for
+from .catalog import available, REGISTRY
 from .enterprise import published
 from . import skill_guides
 from .workflow_registry import WorkflowRegistryError, ensure_workflow_available
@@ -78,9 +78,9 @@ def explain_intent(text, tools, guides, selected=None, context=None):
         and not re.search("取消|不要|不用|先别|暂不", excluded)
         and "mainImage" not in blocked
         and not (ids and ids[0].split("-")[0] != context.code)
-        and all(p["code"] == context.code for p in product_candidates(text))
         and "mainImage" in tools
         and "products" in tools
+        and all(p["code"] == context.code for p in product_candidates(text))
         and context.imageVersion == guides["mainImage"]["version"]
     )
     if resume and "mainImage" not in keys:
@@ -91,8 +91,6 @@ def explain_intent(text, tools, guides, selected=None, context=None):
         and ("products" in keys or ids or follow or "mainImage" in keys)
     ):
         keys = ["products"] + [k for k in keys if k != "products"]
-        if "commerce" in keys and not re.search("店铺|竞品|经营|同步|电商运营", text):
-            keys.remove("commerce")
     result = []
     for k in keys:
         reasons = list(matches[k])
@@ -127,34 +125,38 @@ class Turn:
         self.shortcut = None
         self.answers = []
         self.choices = []
+        self.action = None
+        self.expected_tool = None
+        self.remote_status = None
 
     def check(self):
-        if self.guides != skill_guides.index(self.conn, self.team):
-            raise PermissionError("技能手册已更新，请重新提问")
         if time.monotonic() >= self.deadline:
             raise HTTPException(504, "本次处理超时，已停止后续步骤。请缩小查询范围。")
-        guard(
+        return guard(
             self.conn,
             self.uid,
             self.team,
             self.rules["version"],
-            enterprise_version=self.company["version"],
+            enterprise_version=self.company["version"], guides=self.guides,
         )
 
     def allowed(self):
-        self.check()
-        return {
-            c.key: c
-            for c in tools_for(self.conn, self.team, policy(self.conn, self.team))
-        }
+        return {c.key: c for c in tools_for(self.conn, self.team, self.check(), self.guides)}
 
     def execute(self, kind, key, label, action):
         """Common gate for catalog skills, dependent lookups, workflow checks and MCP."""
         if (kind, key) in self.seen or len(self.steps) >= MAX_STEPS:
             raise HTTPException(409, "已停止重复或超出上限的步骤，请拆分任务")
         self.seen.add((kind, key))
-        self.check()
-        if kind != "mcp" and key not in self.allowed():
+        # Recheck the current grant and only the requested workflow, not every
+        # unrelated provider in the department for each step.
+        rules = self.check()
+        cap = REGISTRY.get(key) if kind != "mcp" else None
+        if kind != "mcp" and (
+            not cap or cap.team != self.team or key not in rules["manual"]
+            or key not in rules["agent"] or not self.guides[key]["enabled"]
+            or not available(self.conn, cap)
+        ):
             raise PermissionError("工具授权已更新，请刷新后重试")
         started = time.monotonic()
         result = action()
@@ -184,6 +186,8 @@ class Turn:
             return matches[0]
 
         tool = resolve()
+        if self.expected_tool is not None and tool != self.expected_tool:
+            raise PermissionError("物流工具配置已更改，已停止查询")
         try:
             sources = collect_mcp_sources(
                 self.conn,
@@ -200,7 +204,8 @@ class Turn:
             raise HTTPException(422, "只读查询未完成，请核对参数或服务状态") from None
         if resolve() != tool:
             raise PermissionError("工具配置已更改，结果已丢弃")
-        if not sources or sources[0].get("status") == "input_required":
+        self.remote_status = sources[0].get("status") if sources else "failed"
+        if not sources or self.remote_status == "input_required":
             return "请补全所需参数后重新确认查询，本轮已停止。"
         body = sources[0]["text"]
         return body[:4000] + ("…（结果已截断）" if len(body) > 4000 else "")
@@ -304,38 +309,32 @@ class Turn:
         return answer
 
     def skill(self, key, text, title):
-        result = self.execute(
-            "skill",
-            key,
-            title,
-            lambda: run_local(
-                self.conn,
-                self.team,
-                self.rules,
-                text,
-                preview=self.preview,
-                selected=key,
-            ),
-        )
-        self.shortcut = result["tool"]
-        return result["answer"]
+        cap = REGISTRY[key]
+        answer = self.execute("skill", key, title, lambda: skill_answer(cap, text))
+        self.shortcut = dict(key=key, name=cap.name, mode=cap.mode)
+        return answer
 
     def workflow(self, cap, text):
         workflow = next((w for w in cap.workflows if w in text), cap.workflows[0])
         if "详情" in text and "product-main-detail" in cap.workflows:
             workflow = "product-main-detail"
-        if "价格" in text and "commerce-price-capture" in cap.workflows:
-            workflow = "commerce-price-capture"
         if self.preview:
             return f"计划核对流程 {workflow}。演练不提交任务。"
         try:
             definition = ensure_workflow_available(self.conn, workflow)
         except WorkflowRegistryError:
             return "该流程暂不可用，未提交任务。"
-        return f"已核对流程 {definition.workflow_id}，需打开工具后手动确认，尚未执行。"
+        if workflow == "product-main-image" and self.context and self.context["sku"]:
+            return "虚拟规格已核对，尚未执行，未提交任务。请用已发布的内部商品名称或 SKU 要求生成主图。"
+        return f"{cap.skill}。已核对流程 {definition.workflow_id}，打开工具确认后再执行，本次未提交任务。"
 
     def run(self, text, selected=None, context=None, mcp=None):
+        from .chat_context import rounds_for
+
         tools = self.allowed()
+        rounds = rounds_for(self.conn)
+        if context and context.age >= rounds:
+            context = None
         if mcp:
             if self.preview:
                 raise PermissionError("演练不开放外部工具")
@@ -353,7 +352,7 @@ class Turn:
                 raise HTTPException(429, str(exc)) from None
             except StorageUnavailable:
                 raise HTTPException(503, "查询准入暂不可用") from None
-            return dict(answer=answer, steps=self.steps, tool=None, context=None)
+            return dict(answer=answer, steps=self.steps, tool=None, context=None, status=self.remote_status)
         if text.strip().startswith("查内部产品"):
             if self.preview or "products" not in tools:
                 return dict(
@@ -398,6 +397,11 @@ class Turn:
                 context=None,
                 tool=None,
             )
+        from .agent_actions import logistics_request
+
+        logistics = logistics_request(self, text)
+        if logistics:
+            return dict(answer=logistics, steps=[], tool=None, context=None)
         self.intent = explain_intent(text, tools, self.guides, selected, context)
         text, excluded = requested(normalize(text))
         if self.team == "finance":
@@ -412,10 +416,7 @@ class Turn:
         keys = [item["key"] for item in self.intent]
         for key in keys:
             cap = tools[key]
-            workflow = cap.workflows and (
-                cap.mode != "只读查询"
-                or re.search("执行同步|开始同步|同步库存|采集价格|采集竞品|流程", text)
-            )
+            workflow = bool(cap.workflows)
             combined = (
                 key == "finance"
                 and re.search("账龄|逾期", text)
@@ -425,8 +426,6 @@ class Turn:
             if len(self.steps) + cost > MAX_STEPS:
                 self.answers.append("已到本轮步骤上限，请将其余任务单独提问。")
                 break
-            if key not in self.allowed():
-                raise PermissionError("工具已停用，请重新提问")
             guide = skill_guides.active(self.conn, key)
             if not guide["enabled"] or guide["version"] != self.guides[key]["version"]:
                 raise PermissionError("技能手册已更新，请重新提问")
@@ -439,6 +438,13 @@ class Turn:
                 )
             )
             if key == "mainImage" and (not self.context or not self.context["sku"]):
+                if not self.context and not self.choices and "products" in keys and not codes(text):
+                    from .product_catalog import PRODUCTS
+
+                    self.choices = [
+                        dict(label=p["name"] + " · " + p["spec"], text=p["sku"] + " 准备主图")
+                        for p in PRODUCTS[:8]
+                    ]
                 if not self.choices and not (
                     self.context and self.context.get("pendingImage")
                 ):
@@ -459,28 +465,6 @@ class Turn:
                 if not self.context or answer.startswith("仅匹配"):
                     self.answers.append(answer)
                     continue
-            elif (
-                key == "tradeInbox"
-                and re.search("模拟|演练", text)
-                and re.search("多少|数量|统计|待回复", text)
-            ):
-
-                def count_inquiries():
-                    if self.preview:
-                        return "演练仅说明统计口径。实际查询仅统计当前账号的模拟询盘，不读取其他员工会话。"
-                    row = self.conn.execute(
-                        """SELECT count(*) AS total,
-                        count(CASE WHEN p.role='customer' THEN 1 END) AS waiting
-                        FROM inquiry_demo_customers c JOIN inquiry_demo_posts p
-                        ON p.thread=c.thread AND p.seq=c.last_seq WHERE c.owner=?""",
-                        (self.uid,),
-                    ).fetchone()
-                    return f"你的模拟询盘共 {row['total']} 个会话，其中 {row['waiting']} 个等待业务员回复。未发送消息。"
-
-                answer = self.execute(
-                    "lookup", key, "统计本人模拟询盘", count_inquiries
-                )
-                self.shortcut = dict(key=key, name=cap.name, mode=cap.mode)
             else:
                 title = cap.name
                 if key == "finance":
@@ -489,10 +473,9 @@ class Turn:
                         if re.search("账龄|逾期", text)
                         else "核算收款差额"
                     )
-                if key == "commerce" and "库存" in text:
-                    title = "核对店铺和库存快照"
                 answer = self.skill(key, text, title)
-            self.answers.append(answer)
+            if not workflow:
+                self.answers.append(answer)
             if combined:
                 from .agents import finance_answer
 
@@ -513,14 +496,20 @@ class Turn:
                         lambda: self.workflow(cap, text),
                     )
                 )
+        # A digression need not lose a product selection. Carry identifiers only,
+        # never business text, tool results or pending actions across topics.
+        if (
+            context and not self.context and not excluded and not self.preview
+            and "products" in tools and "products" not in keys
+            and context.owner == self.uid and context.age + 1 < rounds
+            and context.version == self.rules["version"]
+            and context.enterpriseVersion == self.company["version"]
+            and context.guideVersion == self.guides["products"]["version"]
+        ):
+            self.context = context.model_dump()
+            self.context.update(age=context.age + 1, pendingImage=False, imageVersion=None)
         if not self.answers:
-            return dict(
-                **run_local(
-                    self.conn, self.team, self.rules, text, preview=self.preview
-                ),
-                steps=[],
-                context=None,
-            )
+            self.answers.append(no_intent(self.team, tools.values()))
         return dict(
             answer="\n\n".join(self.answers),
             steps=self.steps,
@@ -534,9 +523,7 @@ class PreviewTurn(Turn):
 
     preview = True
 
-    def allowed(self):
-        return {t.key: t for t in tools_for(self.conn, self.team, self.rules)}
-
     def check(self):
         if time.monotonic() >= self.deadline:
             raise HTTPException(504, "演练超时，请缩小范围")
+        return self.rules

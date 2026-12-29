@@ -1,0 +1,53 @@
+[
+  {
+    "sku": "DEMO-SH01-500",
+    "question": "帮我做一张青柚晨露洗发水的主图，1:1，浅绿色晨光背景，瓶身有细小的水珠，旁边放一片新鲜青柚和绿叶，保留原瓶标签，画面干净，不要加广告文字。",
+    "dimensions": [
+      1024,
+      1024
+    ],
+    "elapsed_seconds": null,
+    "chat_http": 202,
+    "reference_sha256": "08f78b6bfe6943d57c1f0ed6fd34d566b5c1b32faa1939ccdc04d94c0857c691",
+    "output_sha256": "8d67b60118bae68f8d1a4b6710849766583cf1ea3e9d75d2b14fe79ea7297472",
+    "completed_at": null,
+    "reference_file": "images/DEMO-SH01-500-reference.png",
+    "main_file": "images/DEMO-SH01-500-main.png",
+    "chat_file": "images/DEMO-SH01-500-chat.png",
+    "name": "青柚晨露"
+  },
+  {
+    "sku": "DEMO-SH02-400",
+    "question": "帮我做一张桂花微风洗发水的主图，1:1，奶油色暖阳背景，台面散落少量金黄色桂花，保留原瓶和标签，画面干净，不要加广告文字。",
+    "dimensions": [
+      1024,
+      1024
+    ],
+    "elapsed_seconds": 22.4,
+    "chat_http": 202,
+    "reference_sha256": "387fe4fbca3f1aa81727423180be9da6369263c2820959509a41e98f9fe67589",
+    "output_sha256": "3b89eb538d1a1d00f789b1282a50eecc67cfd09c027220fa42e940e9899333e5",
+    "completed_at": "2026-12-29T15:12:46+08:00",
+    "reference_file": "images/DEMO-SH02-400-reference.png",
+    "main_file": "images/DEMO-SH02-400-main.png",
+    "chat_file": "images/DEMO-SH02-400-chat.png",
+    "name": "桂花微风"
+  },
+  {
+    "sku": "DEMO-SH03-450",
+    "question": "请生成雪松夜雨洗发水的商品主图，1:1，深蓝色暮光，岩石台面，背景虚化的雪松枝叶，突出银色泵头和原包装，不要加广告文字。",
+    "dimensions": [
+      1024,
+      1024
+    ],
+    "elapsed_seconds": 27.5,
+    "chat_http": 202,
+    "reference_sha256": "485e6fdfc9c08580e770f28d4072626f462a429ed0e0407a7d22205045053714",
+    "output_sha256": "f7c62178e2208ec3d478ae3f304404f53714f20f27eb1f88d16d21e659f079b3",
+    "completed_at": "2026-12-29T15:13:13+08:00",
+    "reference_file": "images/DEMO-SH03-450-reference.png",
+    "main_file": "images/DEMO-SH03-450-main.png",
+    "chat_file": "images/DEMO-SH03-450-chat.png",
+    "name": "雪松夜雨"
+  }
+]

@@ -1,0 +1,82 @@
+[
+  {
+    "case": "补单号",
+    "department": "commerce",
+    "question": "客户问快递到哪里了",
+    "tracking": "DEMO000001",
+    "answer": "【虚拟物流演练】DEMO000001 · 青柚晨露 · 演练速运\n2026-12-29 08:25（北京时间） 已到广州分拨中心，等待派送。",
+    "mcp_calls": 1,
+    "checked_at": "2026-12-29T15:13:33+08:00",
+    "screenshot": "tracking/commerce-1.png"
+  },
+  {
+    "case": "只发单号",
+    "department": "commerce",
+    "question": "DEMO000002",
+    "tracking": "DEMO000002",
+    "answer": "【虚拟物流演练】DEMO000002 · 桂花微风 · 演练速运\n2026-12-29 10:16（北京时间） 已签收。",
+    "mcp_calls": 1,
+    "checked_at": "2026-12-29T15:13:34+08:00",
+    "screenshot": "tracking/commerce-2.png"
+  },
+  {
+    "case": "异常件",
+    "department": "commerce",
+    "question": "帮我查下快递 demo000003 到哪了",
+    "tracking": "DEMO000003",
+    "answer": "【虚拟物流演练】DEMO000003 · 雪松夜雨 · 演练速运\n2026-12-29 11:42（北京时间） 运输异常，需联系承运商核实。",
+    "mcp_calls": 1,
+    "checked_at": "2026-12-29T15:13:35+08:00",
+    "screenshot": "tracking/commerce-3.png"
+  },
+  {
+    "case": "查无此单",
+    "department": "commerce",
+    "question": "查物流 DEMO999999",
+    "tracking": "DEMO999999",
+    "answer": "【虚拟物流演练】未找到该运单，请核对演练单号。",
+    "mcp_calls": 1,
+    "checked_at": "2026-12-29T15:13:35+08:00",
+    "screenshot": "tracking/commerce-4.png"
+  },
+  {
+    "case": "取消",
+    "department": "commerce",
+    "question": "查快递 DEMO000002",
+    "tracking": "DEMO000002",
+    "answer": "已取消查询",
+    "mcp_calls": 0,
+    "checked_at": "2026-12-29T15:13:36+08:00",
+    "screenshot": "tracking/commerce-5.png"
+  },
+  {
+    "case": "多单",
+    "department": "commerce",
+    "question": "查物流 DEMO000001 和 DEMO000003",
+    "tracking": "",
+    "answer": "请每次提供一个快递单号，避免查错包裹。",
+    "mcp_calls": 0,
+    "checked_at": "2026-12-29T15:13:36+08:00",
+    "screenshot": "tracking/commerce-6.png"
+  },
+  {
+    "case": "跨部门",
+    "department": "finance",
+    "question": "查快递 DEMO000001",
+    "tracking": "",
+    "answer": "我可以协助核对差额与账龄。请勿发送客户资料或真实账表。\n当前可用：财务工具",
+    "mcp_calls": 0,
+    "checked_at": "2026-12-29T15:13:37+08:00",
+    "screenshot": "tracking/finance-1.png"
+  },
+  {
+    "case": "跨部门",
+    "department": "hr",
+    "question": "查快递 DEMO000001",
+    "tracking": "",
+    "answer": "我可以说明入职、调岗与停用步骤，不会代你更改账号。\n当前可用：用户管理",
+    "mcp_calls": 0,
+    "checked_at": "2026-12-29T15:13:37+08:00",
+    "screenshot": "tracking/hr-1.png"
+  }
+]

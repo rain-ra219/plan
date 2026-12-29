@@ -22,7 +22,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {ConversationActions} from "./ConversationActions";
-import { API_BASE, api, initialRead } from "../lib/api";
+import { API_BASE, api, initialRead, initialAccess } from "../lib/api";
 import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
@@ -30,6 +30,7 @@ import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent
 import {ActionCard, Identity, departmentLabel, type AuthUser, type ReadTool, type ChatAccess, type Proposal} from "./AssistantPanel";
 
 type ChatSession = {
+  sample?: ChatMessage[];
   id: string;
   title: string;
   knowledge_base_name?: string;
@@ -45,6 +46,7 @@ type Intent={key:string;name:string;reasons:string[]};
 type Choice = {label:string;text:string};
 type ChatMessage = {
   imageUrl?:string;
+  downloadUrl?:string;
   action?:Proposal;
   choices?:Choice[];
   intent?:Intent[];
@@ -113,6 +115,7 @@ export default function PublicChatPage() {
   const [historyError,setHistoryError]=useState("");
   const [initError,setInitError]=useState(false);
   const historyVersion=useRef(0);
+  const firstList=useRef(true);
   const currentSearch=useRef("");
   const restoreKey=user ? "plan:last:"+user.id : "";
   const restored=useRef(false);
@@ -132,7 +135,13 @@ export default function PublicChatPage() {
     setHistoryBusy(true);
     setHistoryError("");
     try {
-      const data=await api<{items:ChatSession[];next:Cursor|null;restricted?:boolean}>("/api/chat/sessions/search",{method:"POST",body:JSON.stringify(params),signal:AbortSignal.timeout(15000)});
+      type Page={items:ChatSession[];next:Cursor|null;restricted?:boolean};
+      const path="/api/chat/sessions?page=true";
+      const early=firstList.current&&!params.q&&!cursor&&window.planInitialReads?.has(path);
+      firstList.current=false;
+      const signal=AbortSignal.timeout(30000);
+      const data=early ? await initialRead<Page>(path,{signal})
+        : await api<Page>("/api/chat/sessions/search",{method:"POST",body:JSON.stringify(params),signal});
       if(token!==historyVersion.current)return;
       setRestricted(old=>Boolean(data.restricted)||(Boolean(cursor)&&old));
       setSessions(old=>cursor ? [...old,...data.items.filter(item=>!old.some(prev=>prev.id===item.id))] : data.items);
@@ -155,8 +164,7 @@ export default function PublicChatPage() {
 
   useEffect(() => {
     let active=true;
-    const get=<T,>(path:string)=>initialRead<T>(path,{signal:AbortSignal.timeout(15000)});
-    Promise.all([get<AuthUser>("/api/auth/me"), get<ChatAccess>("/api/chat/access")])
+    initialAccess<AuthUser,ChatAccess>("/api/chat/access")
       .then(([currentUser, chatAccess]) => {
         if(!active)return;
         setUser(currentUser);
@@ -187,7 +195,7 @@ export default function PublicChatPage() {
             JSON.stringify(next)!==JSON.stringify(access))){
           requestVersion.current++;
           productContext.current=null;
-          setMessages([]);
+          setMessages([]);setSessions([]);setUser(null);
           setAccess(null);
           window.location.reload();
         }
@@ -239,7 +247,7 @@ export default function PublicChatPage() {
     setMessages([]);
     setSessionId("");setOpening(true);setFailedSession(undefined);setNotice("");setContent("");
     try {
-      const result = await api<ChatMessage[]>("/api/chat/sessions/"+encodeURIComponent(session.id)+"/messages",{signal:AbortSignal.timeout(15000)});
+      const result = session.sample ?? await api<ChatMessage[]>("/api/chat/sessions/"+encodeURIComponent(session.id)+"/messages",{signal:AbortSignal.timeout(30000)});
       if(version!==requestVersion.current)return;
       setSessionId(session.id);setMessages(result);remember(session.id);setSidebarOpen(false);
     } catch (error) {
@@ -383,7 +391,7 @@ export default function PublicChatPage() {
         <button className="new-chat-button" onClick={newChat}><MessageSquarePlus size={17} />新建对话</button>
         <label className="chat-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} placeholder="搜索全部历史标题" /></label>
         <div className="public-session-groups">
-          {restricted&&!search.trim()&&<p role="status" style={{fontSize:12,padding:10}}>部分历史因权限或资料版本变化暂不可见。请联系管理员核对授权和原文版本，再刷新列表。</p>}
+          {restricted&&!search.trim()&&<details style={{fontSize:12,padding:10}}><summary>部分历史因权限或资料版本变化暂不可见</summary>请联系管理员核对授权和原文版本，再刷新列表。</details>}
           {loading || historyBusy ? <div className="session-loading"><Loader2 className="spin" size={16} />加载对话</div> : null}
           {["今天", "7 天内", "30 天内", "更早"].map((group) => {
             const items = groupedSessions.get(group) || [];
@@ -479,7 +487,7 @@ export default function PublicChatPage() {
                       <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>
                     </details>}
                     {message.plain ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> : <ChatContent content={message.content} messageId={message.id} />}
-                    {message.imageUrl&&<div className="generated-result"><img src={message.imageUrl} alt="商品主图预览"/><a download href={message.imageUrl}>下载原图</a></div>}
+                    {message.imageUrl&&<div className="generated-result"><img src={message.imageUrl} alt="商品主图预览"/><a download href={message.downloadUrl?API_BASE+message.downloadUrl:message.imageUrl}>下载原图</a></div>}
                     {!!message.choices?.length && message===messages[messages.length-1] && !remote && !cloud && !planning &&
                       <div className="sku-options" aria-label="选择具体规格">
                         {message.choices.map(choice=><button type="button" key={choice.text} disabled={sending||!canAsk}

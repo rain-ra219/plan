@@ -52,6 +52,9 @@ idle
 db -1 -f - < deploy/phase1.sql
 start_services
 verify_services
+if [[ -f "$bundle/cases.json.gz" ]]; then
+    docker exec -i plan-backend-1 python -m app.acceptance_import < "$bundle/cases.json.gz"
+fi
 printf '%s\n' "$old" > PREVIOUS
 printf '%s\n' "$rev" > VERSION
 printf '%s\n' 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' '*/2 * * * * root /bin/bash /opt/apps/plan/deploy/plan-maintain.sh watch' '17 3 * * * root /bin/bash /opt/apps/plan/deploy/plan-maintain.sh backup' > plan-cron

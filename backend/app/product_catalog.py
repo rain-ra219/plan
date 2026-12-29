@@ -15,14 +15,24 @@ PRODUCTS = json.loads(Path(__file__).with_name("demo_products.json").read_text("
 
 
 @router.get("/api/products")
-def products(internal: bool = False):
+def products(internal: bool = False, previews: bool = False):
     if not internal:
         return dict(virtual=True, items=PRODUCTS)
     with get_conn() as conn:
         state = read(conn)
+        items = visible(state)
+        if previews:
+            from .agent_actions import fingerprint
+            prefix = "plan.v11.product-preview."
+            thumbs = {row["key"][len(prefix):]: json.loads(row["value"]) for row in conn.execute(
+                "SELECT key,value FROM app_settings WHERE key LIKE 'plan.v11.product-preview.%'")}
+            for item in items:
+                thumb = thumbs.get(item["sku"])
+                if thumb and thumb["product"] == fingerprint(item):
+                    item["preview"] = "data:image/webp;base64," + thumb["webp"]
         return dict(
             virtual=False,
-            items=visible(state),
+            items=items,
             version=state["history"][0]["version"] if state["history"] else 0,
         )
 

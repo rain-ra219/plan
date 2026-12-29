@@ -41,7 +41,7 @@ import { ModulesView } from "../views/ModulesView";
 import { RunsView, WorkflowCatalogView } from "../views/RunsView";
 import { AccountView } from "../views/AccountView";
 import { UserManagementView } from "../views/UserManagementView";
-import { api, initialRead } from "../lib/api";
+import { api, initialAccess } from "../lib/api";
 
 const DataView = dynamic(() => import("../views/DataView").then(m => m.DataView));
 const IntakeListenerView = dynamic(() => import("../views/IntakeListenerView").then(m => m.IntakeListenerView));
@@ -49,7 +49,7 @@ const MainImageView = dynamic(() => import("../views/MainImageView").then(m => m
 const UploadView = dynamic(() => import("../views/UploadView").then(m => m.UploadView));
 const FinanceWorkspace = dynamic(() => import("../views/FinanceWorkspace").then(m => m.FinanceWorkspace));
 const AgentCenter = dynamic(() => import("../views/AgentCenter").then(m => m.AgentCenter));
-const Products = dynamic(() => import("../views/Products").then(m => m.Products));
+import { Products } from "../views/Products";
 const XhsWeeklyReportView = dynamic(() => import("../views/XhsWeeklyReportView").then(m => m.XhsWeeklyReportView));
 
 type ViewId = "products" | "agents" | "account" | "finance" | "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
@@ -189,11 +189,6 @@ export default function ConsolePage() {
   useEffect(() => {
     if (!authUser) return;
     prepare(view);
-    const timer = window.setTimeout(() => {
-      prepare("products");
-      prepare("finance");
-    }, 450);
-    return () => window.clearTimeout(timer);
   }, [authUser, view]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
@@ -259,7 +254,7 @@ export default function ConsolePage() {
   useEffect(() => {
     const initialize = async () => {
       try {
-        const [user,access] = await Promise.all([initialRead<AuthUser>("/api/auth/me"),initialRead<Record<string,string>>("/api/auth/capabilities")]);
+        const [user,access] = await initialAccess<AuthUser,Record<string,string>>("/api/auth/capabilities");
         if (user.role !== "admin" && !user.department) {
           window.location.replace("/chat");
           return;

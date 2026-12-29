@@ -328,4 +328,5 @@ def bind_reference(sku: str, payload: Reference):
         if not row or not state["history"] or state["history"][0]["version"] != payload.version:
             raise HTTPException(409, "产品已变更，请刷新后重新选择")
         save(conn, image_key(sku), dict(product=fingerprint(row), photo=payload.photo))
+        conn.execute("DELETE FROM app_settings WHERE key=?", ("plan.v11.product-preview." + sku,))
         return {"bound": bool(payload.photo)}

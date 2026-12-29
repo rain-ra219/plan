@@ -48,8 +48,19 @@ def session_page(conn, user_id, bases, *, limit=30, query="", before="", before_
             WHERE {" AND ".join(filters)}{seek}
             ORDER BY s.updated_at DESC, s.id DESC LIMIT 100
         """, args).fetchall()
+        if not rows:
+            return {"items": items, "restricted":restricted, "next": None}
+        user = conn.execute("SELECT role,enabled FROM users WHERE id=?", (user_id,)).fetchone()
+        by_session = {row["id"]: [] for row in rows}
+        placeholders = ",".join("?" for _ in rows)
+        for message in conn.execute(
+            f"SELECT session_id,sources_json FROM chat_messages WHERE session_id IN ({placeholders}) AND sources_json != '[]'",
+            list(by_session),
+        ):
+            by_session[message["session_id"]].extend(from_json(message["sources_json"], []))
         for row in rows:
-            if not session_scope_allowed(conn, row_to_dict(row), user_id):
+            scope = dict(row_to_dict(row), _page_user=user, _page_sources=by_session[row["id"]])
+            if not session_scope_allowed(conn, scope, user_id):
                 restricted = restricted or not query.strip()
                 continue
             if len(items) == limit:
@@ -296,6 +307,9 @@ def ask_knowledge_base(
 def delete_session(conn: Any, session_id: str, user_id: str) -> None:
     ensure_session(conn, session_id, user_id)
     conn.execute("DELETE FROM chat_sessions WHERE id = ? AND user_id = ?", (session_id, user_id))
+    if session_id.startswith("chat_lumori_1229_photo"):
+        conn.execute("DELETE FROM app_settings WHERE key IN (?,?)",
+                     ("plan.v11.case-png." + session_id, "plan.v11.case-preview." + session_id))
 
 
 def rename_session(conn: Any, session_id: str, user_id: str, title: str) -> dict[str, Any]:

@@ -449,12 +449,14 @@ def apply_config(
 
 
 @router.get("/api/auth/capabilities")
-def capabilities(request: Request):
+def capabilities(request: Request, initial: bool = False):
+    from .auth import current_user
     with get_conn() as conn:
         user = conn.execute(
             "SELECT department,role FROM users WHERE id=?", (request.state.user_id,)
         ).fetchone()
-        return catalog(conn, user) if user else {}
+        access = catalog(conn, user) if user else {}
+        return dict(user=current_user(request), access=access) if initial else access
 
 
 @router.post("/api/chat/agent")

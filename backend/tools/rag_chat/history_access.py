@@ -75,12 +75,12 @@ def released_documents(conn, sources):
 def session_scope_allowed(conn, session, user_id):
     if session["user_id"] != user_id:
         return False
-    user = conn.execute(
+    user = session.get("_page_user") or conn.execute(
         "SELECT role, enabled FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     if not user or not user["enabled"]:
         return False
-    sources = session_sources(conn, session)
+    sources = session["_page_sources"] if "_page_sources" in session else session_sources(conn, session)
     cited_bases = released_documents(conn, sources)
     if cited_bases is None:
         return False

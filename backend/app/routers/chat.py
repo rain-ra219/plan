@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+import base64
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, Query
+from fastapi import APIRouter, HTTPException, Request, Query, Response
 from pydantic import BaseModel, Field
 
 from ..auth import ROLE_USER
 from ..agents import agent_info
 from ..prompt_library import actions
-from ..catalog import catalog, policy, TEAMS
+from ..catalog import catalog, load, policy, TEAMS
 from ..chat_limits import ChatLimitError, StorageUnavailable
 from ..database import get_conn
 from .users import public_chat_settings_dict, resolve_public_chat_settings, user_knowledge_base_ids
@@ -16,6 +17,8 @@ from tools.rag_chat.service import (
     ask_knowledge_base,
     delete_session,
     get_messages,
+    message_dict,
+    ensure_session,
     list_sessions,
     session_page,
     rename_session,
@@ -23,6 +26,46 @@ from tools.rag_chat.service import (
 
 
 router = APIRouter()
+
+
+def history_bases(conn, request):
+    if request.state.user_role == ROLE_USER:
+        return user_knowledge_base_ids(conn, request_user_id(request))
+    return all_knowledge_base_ids(conn)
+
+
+def add_case_media(conn, messages):
+    for m in messages:
+        sid = m["session_id"]
+        if sid.startswith("chat_lumori_1229_") and m["id"] == sid + "_assistant":
+            m["plain"] = True
+            if sid.startswith("chat_lumori_1229_photo"):
+                thumb = load(conn, "case-preview." + sid, "")
+                if thumb:
+                    m["imageUrl"] = "data:image/webp;base64," + thumb
+                    m["downloadUrl"] = "/api/chat/sessions/" + sid + "/original"
+    return messages
+
+
+def include_cases(conn, result, uid):
+    # Only the six imported, static pairs, never a later follow-up or a restricted row.
+    entries = {row["id"]: row for row in result["items"]
+               if row["id"].startswith("chat_lumori_1229_") and row["message_count"] == 2}
+    if entries:
+        marks = ",".join("?" for _ in entries)
+        rows = conn.execute(
+            f"SELECT * FROM chat_messages WHERE session_id IN ({marks}) AND user_id=? ORDER BY rowid",
+            [*entries, uid])
+        for row in rows:
+            sid = row["session_id"]
+            if row["id"] == sid + "_" + row["role"] and row["sources_json"] == "[]":
+                entries[sid].setdefault("sample", []).append(message_dict(row))
+        for entry in entries.values():
+            if len(entry.get("sample", [])) == 2:
+                add_case_media(conn, entry["sample"])
+            else:
+                entry.pop("sample", None)
+    return result
 
 
 class ChatRequest(BaseModel):
@@ -87,7 +130,8 @@ def ensure_session_access(conn: Any, session_id: str, knowledge_base_ids: list[s
 
 
 @router.get("/api/chat/access")
-def get_chat_access(request: Request) -> dict[str, Any]:
+def get_chat_access(request: Request, initial: bool = False) -> dict[str, Any]:
+    from .auth import current_user
     with get_conn() as conn:
         knowledge_base_ids, model_profile_id = chat_access_scope(conn, request, require_ready=False)
         names: list[str] = []
@@ -100,7 +144,7 @@ def get_chat_access(request: Request) -> dict[str, Any]:
                     knowledge_base_ids,
                 ).fetchall()
             ]
-        return {
+        access = {
             "agent": agent_info(conn, request_user_id(request)),
             "manual": catalog(conn, {
                 "role": request.state.user_role,
@@ -111,6 +155,7 @@ def get_chat_access(request: Request) -> dict[str, Any]:
             "knowledgeBaseNames": names,
             "modelConfigured": bool(model_profile_id),
         }
+        return dict(user=current_user(request), access=access) if initial else access
 
 
 @router.get("/api/chat/models")
@@ -140,10 +185,11 @@ def get_chat_sessions(
     if bool(before) != bool(before_id):
         raise HTTPException(422, "分页参数不完整")
     with get_conn() as conn:
-        knowledge_base_ids, _ = chat_access_scope(conn, request, require_ready=False)
+        knowledge_base_ids = history_bases(conn, request)
         if page or q or before:
-            return session_page(conn, request_user_id(request), knowledge_base_ids,
-                                query=q, before=before, before_id=before_id)
+            uid = request_user_id(request)
+            result = session_page(conn, uid, knowledge_base_ids, query=q, before=before, before_id=before_id)
+            return include_cases(conn, result, uid) if request.state.user_role == "admin" else result
         return list_sessions(conn, request_user_id(request), knowledge_base_ids)
 
 
@@ -151,13 +197,31 @@ def get_chat_sessions(
 def get_chat_messages(session_id: str, request: Request) -> list[dict[str, Any]]:
     try:
         with get_conn() as conn:
-            knowledge_base_ids, _ = chat_access_scope(conn, request, require_ready=False)
+            knowledge_base_ids = history_bases(conn, request)
             ensure_session_access(conn, session_id, knowledge_base_ids)
-            return get_messages(conn, session_id, request_user_id(request))
+            messages = get_messages(conn, session_id, request_user_id(request))
+            return add_case_media(conn, messages) if request.state.user_role == "admin" else messages
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/api/chat/sessions/{session_id}/original")
+def case_original(session_id: str, request: Request):
+    from .users import require_admin
+    require_admin(request)
+    with get_conn() as conn:
+        try:
+            ensure_session(conn, session_id, request_user_id(request))
+        except (ValueError, PermissionError):
+            raise HTTPException(404, "图片不可用") from None
+        data = load(conn, "case-png." + session_id, "")
+        if not data:
+            raise HTTPException(404, "未找到原图")
+        return Response(base64.b64decode(data), media_type="image/png",
+                        headers={"Content-Disposition": f'attachment; filename="{session_id}.png"',
+                                 "Cache-Control": "private, no-store"})
 
 
 @router.post("/api/chat/messages")

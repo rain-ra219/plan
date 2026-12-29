@@ -1,9 +1,9 @@
 import {useState,useEffect} from "react";
-import {API_BASE,api} from "../lib/api";
+import {API_BASE,api,initialRead} from "../lib/api";
 import s from "./agent.module.css";
 
 const fields={code:"产品编号",sku:"SKU",name:"产品名称",spec:"规格",category:"品类",use:"使用方法",caution:"注意事项",note:"管理员备注"};
-type Item=Record<keyof typeof fields,string>;
+type Item=Record<keyof typeof fields,string>&{preview?:string};
 type Archive={version:number;live:Item[];draft:Item[];history:{version:number;at:string;items:Item[]}[];audit:{at:string;action:string;user:string;version:number}[]};
 type Preview={items:Item[];sources:string[];errors:string[];version:number};
 const path="/api/admin/archive";
@@ -12,7 +12,7 @@ const labels:Record<string,string>={save:"保存草稿",remove:"移出草稿",re
 const template="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+Object.values(fields).join(",")+"\r\n");
 
 export function Products({employee,active}:{employee:boolean;active:boolean}){
- const [tab,select]=useState<"demo"|"live"|"draft">("demo");
+ const [tab,select]=useState<"demo"|"live"|"draft">("live");
  const [items,setItems]=useState<Item[]>([]);
  const [archive,setArchive]=useState<Archive>();
  const [preview,setPreview]=useState<Preview>();
@@ -36,7 +36,7 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
        const res=await api<Archive>(path,{signal});
        if(!signal.aborted)setArchive(res);
      }else{
-       const res=await api<{items:Item[];version?:number}>("/api/products?internal="+(tab==="live"),{signal});
+       const res=await initialRead<{items:Item[];version?:number}>(tab==="live"?"/api/products?internal=true&previews=true":"/api/products?internal=false",{signal});
        if(!signal.aborted){setItems(res.items);mark(res.version||0)}
      }
    };
@@ -78,6 +78,7 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
        reader.readAsDataURL(file);
      }):"";
      await api(path+"/reference/"+encodeURIComponent(sku),{method:"PUT",body:JSON.stringify({version,photo})});
+     setItems(old=>old.map(item=>item.sku===sku?{...item,preview:undefined}:item));
      refreshPhoto(n=>n+1);
      say(file?"原图已绑定，可在问答中直接生成主图。":"已移除原图。");
    }catch(e){say((e as Error).message)}finally{wait(false)}
@@ -117,7 +118,7 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
       <button className={s.primary} disabled={!!preview.errors.length||!preview.items.length} onClick={()=>change("save",{items:preview.items})}>确认导入草稿</button>
      </div>}
      {editor&&<form className={s.resolved+" archive-editor"} onSubmit={e=>{e.preventDefault();void change("save",{items:[editor]})}}>
-       <div className={s.grid}>{(Object.keys(fields) as (keyof Item)[]).map(k=><label key={k}>{fields[k]}<input required={k!=="note"} disabled={editing&&(k==="sku"||k==="code")} value={editor[k]} onChange={e=>edit({...editor,[k]:e.target.value})}/></label>)}</div>
+       <div className={s.grid}>{(Object.keys(fields) as (keyof typeof fields)[]).map(k=><label key={k}>{fields[k]}<input required={k!=="note"} disabled={editing&&(k==="sku"||k==="code")} value={editor[k]} onChange={e=>edit({...editor,[k]:e.target.value})}/></label>)}</div>
        <div className={s.row}><button className={s.primary}>{rows.some(r=>r.sku.toLowerCase()===editor.sku.toLowerCase())?"更新已有规格":"保存新规格"}</button><button type="button" className={s.secondary} onClick={()=>edit(undefined)}>取消</button></div>
      </form>}
      <hr/><h3>审核草稿 · {changes} 项变更</h3>
@@ -136,7 +137,7 @@ export function Products({employee,active}:{employee:boolean;active:boolean}){
    <input type="search" placeholder="输入编号、名称、规格或品类" value={query} onChange={e=>search(e.target.value)}/>
    <div className={s.grid}>{filter.map(p=><article key={p.sku}>
     <small>{p.category} · {p.code} / {p.sku} · {draft?pending(p):tab==="demo"||p.sku.startsWith("DEMO-SH")?"虚拟样品":"内部"}</small><h3>{p.name}</h3><b>{p.spec}</b>
-    {tab==="live"&&<img key={photoRev} loading="lazy" src={API_BASE+"/api/products/"+encodeURIComponent(p.sku)+"/reference?v="+version+"-"+photoRev}
+    {tab==="live"&&<img key={photoRev} loading="lazy" src={p.preview||API_BASE+"/api/products/"+encodeURIComponent(p.sku)+"/reference?v="+version+"-"+photoRev}
       alt={p.name+" 生图原图"} style={{width:"100%",height:180,objectFit:"contain",background:"white",borderRadius:10}}
       onError={e=>{e.currentTarget.hidden=true}} onLoad={e=>{e.currentTarget.hidden=false}}/>}
     <p>用法　{p.use}</p><p>注意　{p.caution}</p>

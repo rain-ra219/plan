@@ -41,7 +41,7 @@ import { ModulesView } from "../views/ModulesView";
 import { RunsView, WorkflowCatalogView } from "../views/RunsView";
 import { AccountView } from "../views/AccountView";
 import { UserManagementView } from "../views/UserManagementView";
-import { api } from "../lib/api";
+import { api, initialRead } from "../lib/api";
 
 const DataView = dynamic(() => import("../views/DataView").then(m => m.DataView));
 const IntakeListenerView = dynamic(() => import("../views/IntakeListenerView").then(m => m.IntakeListenerView));
@@ -259,7 +259,7 @@ export default function ConsolePage() {
   useEffect(() => {
     const initialize = async () => {
       try {
-        const [user,access] = await Promise.all([api<AuthUser>("/api/auth/me"),api<Record<string,string>>("/api/auth/capabilities")]);
+        const [user,access] = await Promise.all([initialRead<AuthUser>("/api/auth/me"),initialRead<Record<string,string>>("/api/auth/capabilities")]);
         if (user.role !== "admin" && !user.department) {
           window.location.replace("/chat");
           return;

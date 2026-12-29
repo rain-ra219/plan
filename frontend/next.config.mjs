@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+
+// Inline the existing login styles at build time. The first visit needs no asset fetch.
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const guestPage = read("./guest-login.html").replace("/* login.css */", read("./app/login/login.css"));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { PLAN_GUEST_PAGE: guestPage },
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",

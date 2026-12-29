@@ -39,17 +39,34 @@ function waitForPoll(ms: number, signal?: AbortSignal | null): Promise<void> {
   });
 }
 
-export async function api<T>(path: string, init?: RequestInit, options: { waitForJob?: boolean } = {}): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+declare global {
+  interface Window {
+    planInitialReads?: Map<string, Promise<Response | null>>;
+  }
+}
+
+export function initialRead<T>(path: string, init?: RequestInit): Promise<T> {
+  return api<T>(path, init, {initial: true});
+}
+
+let navigatingToLogin = false;
+export async function api<T>(path: string, init?: RequestInit, options: { waitForJob?: boolean; initial?: boolean } = {}): Promise<T> {
+  const reads = options.initial && !API_BASE && typeof window !== "undefined" && !init?.method
+    ? window.planInitialReads : undefined;
+  const pending = reads?.get(path);
+  reads?.delete(path);
+  const early = pending ? await pending : null;
+  const res = early ?? await fetch(`${API_BASE}${path}`, {
     cache: "no-store",
     ...init,
     credentials: "include",
     headers: apiHeaders(init)
   });
   if (!res.ok) {
-    if (res.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login") {
+    if (res.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login" && !navigatingToLogin) {
+      navigatingToLogin = true;
       const next = `${window.location.pathname}${window.location.search}`;
-      window.location.assign(`/login?next=${encodeURIComponent(next)}`);
+      window.location.replace(`/login?next=${encodeURIComponent(next)}`);
     }
     const body = await res.json().catch(() => ({}));
     throw new Error(apiErrorMessage(body, res.status));

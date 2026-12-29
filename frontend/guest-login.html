@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan AI · 企业知识助手</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,"Segoe UI","Microsoft YaHei",Arial,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.62;cursor:not-allowed}
+.eyebrow{margin:0;letter-spacing:.14em;font-size:11px;font-weight:800}
+.password-field button{font-size:12px}
+/* login.css */
+</style>
+</head>
+<body>
+<main class="login-shell">
+  <section class="login-story">
+    <div class="login-brand"><span>✧</span>Plan AI</div>
+    <div class="login-story-copy">
+      <p class="eyebrow">RAG KNOWLEDGE WORKSPACE</p>
+      <h1>让知识成为<br>可直接调用的答案。</h1>
+      <p>基于企业资料进行检索、引用与回答。每一次对话都有来源，每一份知识都可被管理。</p>
+    </div>
+    <div class="login-proof">
+      <span>01</span><p><strong>资料可追溯</strong>回答同步展示引用文档与原文片段</p>
+      <span>02</span><p><strong>权限可管理</strong>普通用户专注问答，管理员维护知识资产</p>
+    </div>
+  </section>
+  <section class="login-panel">
+    <form class="login-card" method="post" action="/api/auth/login">
+      <div class="login-card-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4M12 15v3"/></svg></div>
+      <div class="login-card-heading"><h2>登录工作台</h2><p>使用管理员分配的账号继续</p></div>
+      <label><span>用户名</span><input id="user" autocomplete="username" placeholder="请输入用户名" required autofocus disabled></label>
+      <label><span>密码</span><div class="password-field">
+        <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码" required disabled>
+        <button type="button" id="toggle" aria-label="显示密码">显示</button>
+      </div></label>
+      <div class="login-error" role="alert"></div>
+      <button class="login-submit" type="submit" disabled>进入知识问答 →</button>
+      <p class="login-help">账号由管理员创建。如无法登录，请联系管理员重置密码。</p>
+      <noscript>请启用 JavaScript 后登录。</noscript>
+    </form>
+  </section>
+</main>
+<script>
+(() => {
+  const form = document.querySelector("form");
+  const user = document.querySelector("#user");
+  const pass = document.querySelector("#password");
+  const toggle = document.querySelector("#toggle");
+  const submit = document.querySelector(".login-submit");
+  const error = document.querySelector(".login-error");
+  const localPath = path => typeof path === "string" && /^\/(chat|admin)(\?|$)/.test(path) ? path : "/chat";
+  const next = location.pathname === "/" ? "/admin" : localPath(location.pathname === "/login"
+    ? new URLSearchParams(location.search).get("next") : location.pathname + location.search);
+  toggle.onclick = () => {
+    pass.type = pass.type === "password" ? "text" : "password";
+    toggle.textContent = pass.type === "password" ? "显示" : "隐藏";
+    toggle.setAttribute("aria-label", toggle.textContent + "密码");
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled || !user.value.trim() || !pass.value) return;
+    error.textContent = "";
+    submit.disabled = user.disabled = pass.disabled = true;
+    submit.textContent = "正在登录";
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({username:user.value.trim(),password:pass.value,next})
+      });
+      const body = await response.json();
+      if (response.ok && body.ok) {
+        location.replace(localPath(body.next));
+        return;
+      }
+      error.textContent = typeof body.detail === "string" ? body.detail : "登录失败，请稍后再试";
+    } catch {
+      error.textContent = "连接中断，请稍后重试";
+    }
+    submit.disabled = user.disabled = pass.disabled = false;
+    submit.textContent = "进入知识问答 →";
+  };
+  window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+  submit.disabled = user.disabled = pass.disabled = false;
+  user.focus();
+})();
+</script>
+</body></html>

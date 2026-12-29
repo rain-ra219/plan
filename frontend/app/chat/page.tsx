@@ -22,7 +22,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {ConversationActions} from "./ConversationActions";
-import { API_BASE, api } from "../lib/api";
+import { API_BASE, api, initialRead } from "../lib/api";
 import { refreshAfterChatSuccess } from "../lib/chatNavigation";
 import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
 
@@ -155,7 +155,7 @@ export default function PublicChatPage() {
 
   useEffect(() => {
     let active=true;
-    const get=<T,>(path:string)=>api<T>(path,{signal:AbortSignal.timeout(15000)});
+    const get=<T,>(path:string)=>initialRead<T>(path,{signal:AbortSignal.timeout(15000)});
     Promise.all([get<AuthUser>("/api/auth/me"), get<ChatAccess>("/api/chat/access")])
       .then(([currentUser, chatAccess]) => {
         if(!active)return;

@@ -49,6 +49,10 @@ def test_acceptance_import_visibility_and_integrity(monkeypatch, temp_db):
     assert len(live["items"]) == 3 and all("preview" in item and "note" not in item for item in live["items"])
     page = admin.get("/api/chat/sessions?page=true").json()
     assert len(page["items"]) == 6
+    assert "data:image/" not in json.dumps(page)
+    summary = admin.get("/api/dashboard?summary=true").json()
+    assert summary["recentLogs"] == []
+    assert summary["todayTasks"] == admin.get("/api/dashboard").json()["todayTasks"]
     assert len(admin.post("/api/chat/sessions/search", json={"q":"物流"}).json()["items"]) == 3
     for item in page["items"]:
         url = "/api/chat/sessions/" + item["id"]
@@ -57,6 +61,13 @@ def test_acceptance_import_visibility_and_integrity(monkeypatch, temp_db):
         assert reply["content"] == item["sample"][-1]["content"]
         assert users["commerce"].get(url+"/messages").status_code == 403
         if "downloadUrl" in reply:
+            preview = item["sample"][-1]["imageUrl"]
+            assert preview == url + "/preview"
+            assert users["commerce"].get(preview).status_code == 403
+            response = admin.get(preview)
+            assert response.headers["cache-control"] == "private, no-store"
+            assert response.headers["content-type"] == "image/webp"
+            assert response.content == base64.b64decode(reply["imageUrl"].split(",")[1])
             assert users["commerce"].get(reply["downloadUrl"]).status_code == 403
             image = rows[int(item["id"][-1])-1]["image"]
             assert hashlib.sha256(admin.get(reply["downloadUrl"]).content).hexdigest() == image["output_sha256"]
@@ -64,6 +75,7 @@ def test_acceptance_import_visibility_and_integrity(monkeypatch, temp_db):
         else:
             assert "虚拟物流演练" in reply["content"]
     assert admin.delete("/api/chat/sessions/chat_lumori_1229_photo1").is_success
+    assert admin.get("/api/chat/sessions/chat_lumori_1229_photo1/preview").status_code == 404
     assert admin.get("/api/chat/sessions/chat_lumori_1229_photo1/original").status_code == 404
     with db.get_conn() as conn:
         assert import_cases(conn, rows) == "already imported"

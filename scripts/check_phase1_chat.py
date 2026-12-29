@@ -12,10 +12,16 @@ def check(base="http://127.0.0.1:3000"):
                   "knowledgeBaseNames": ["虚拟库"], "knowledgeBaseCount": 1}
         entry = dict(id="first", title="旧记录", updated_at="2026-01-01", created_at="2026-01-01")
 
+        account = dict(id="qa", role="user", username="qa")
+        rechecks = []
+
         def respond(route):
             path = route.request.url.split("/api/")[-1]
             if path == "auth/me":
-                return route.fulfill(json=dict(id="qa", role="user", username="qa"))
+                return route.fulfill(json=account)
+            if path == "chat/access?initial=true":
+                rechecks.append(True)
+                return route.fulfill(json=dict(user=account, access=access))
             if path == "chat/access":
                 return route.fulfill(json=access)
             if path == "chat/sessions/search":
@@ -47,9 +53,11 @@ def check(base="http://127.0.0.1:3000"):
         page.get_by_text("新建对话", exact=True).click()
         assert page.evaluate("sessionStorage.getItem('plan:last:qa')") is None
         access["hasKnowledgeBaseAccess"] = False
-        page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+        assert not rechecks
+        page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
         page.get_by_placeholder("管理员尚未分配知识库，请联系管理员").wait_for()
         assert page.locator("textarea").is_disabled()
+        assert len(rechecks) == 1
         browser.close()
         print("Verified isolated history failure, retry, pagination, search, restore, reset and revocation.")
 

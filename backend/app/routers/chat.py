@@ -34,16 +34,22 @@ def history_bases(conn, request):
     return all_knowledge_base_ids(conn)
 
 
-def add_case_media(conn, messages):
+def add_case_media(conn, messages, *, inline=True):
     for m in messages:
         sid = m["session_id"]
         if sid.startswith("chat_lumori_1229_") and m["id"] == sid + "_assistant":
             m["plain"] = True
             if sid.startswith("chat_lumori_1229_photo"):
-                thumb = load(conn, "case-preview." + sid, "")
-                if thumb:
+                path = "/api/chat/sessions/" + sid
+                if inline:
+                    thumb = load(conn, "case-preview." + sid, "")
+                    if not thumb:
+                        continue
                     m["imageUrl"] = "data:image/webp;base64," + thumb
-                    m["downloadUrl"] = "/api/chat/sessions/" + sid + "/original"
+                else:
+                    # History contains text and protected URLs, never all preview bytes.
+                    m["imageUrl"] = path + "/preview"
+                m["downloadUrl"] = path + "/original"
     return messages
 
 
@@ -62,7 +68,9 @@ def include_cases(conn, result, uid):
                 entries[sid].setdefault("sample", []).append(message_dict(row))
         for entry in entries.values():
             if len(entry.get("sample", [])) == 2:
-                add_case_media(conn, entry["sample"])
+                for message in entry["sample"]:
+                    message["plain"] = True
+                add_case_media(conn, entry["sample"], inline=False)
             else:
                 entry.pop("sample", None)
     return result
@@ -209,6 +217,15 @@ def get_chat_messages(session_id: str, request: Request) -> list[dict[str, Any]]
 
 @router.get("/api/chat/sessions/{session_id}/original")
 def case_original(session_id: str, request: Request):
+    return case_image(session_id, request, preview=False)
+
+
+@router.get("/api/chat/sessions/{session_id}/preview")
+def case_preview(session_id: str, request: Request):
+    return case_image(session_id, request, preview=True)
+
+
+def case_image(session_id: str, request: Request, *, preview: bool):
     from .users import require_admin
     require_admin(request)
     with get_conn() as conn:
@@ -216,9 +233,13 @@ def case_original(session_id: str, request: Request):
             ensure_session(conn, session_id, request_user_id(request))
         except (ValueError, PermissionError):
             raise HTTPException(404, "图片不可用") from None
-        data = load(conn, "case-png." + session_id, "")
+        ensure_session_access(conn, session_id, history_bases(conn, request))
+        data = load(conn, ("case-preview." if preview else "case-png.") + session_id, "")
         if not data:
-            raise HTTPException(404, "未找到原图")
+            raise HTTPException(404, "图片不可用")
+        if preview:
+            return Response(base64.b64decode(data), media_type="image/webp",
+                            headers={"Cache-Control": "private, no-store"})
         return Response(base64.b64decode(data), media_type="image/png",
                         headers={"Content-Disposition": f'attachment; filename="{session_id}.png"',
                                  "Cache-Control": "private, no-store"})

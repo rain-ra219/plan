@@ -32,16 +32,19 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ToolBoundary } from "./ToolBoundary";
 
-import { ConfigView } from "../views/ConfigView";
 import "../views/workbench.css";
 import { DashboardView } from "../views/DashboardView";
-import { KnowledgeView } from "../views/KnowledgeView";
-import { McpView } from "../views/McpView";
-import { ModulesView } from "../views/ModulesView";
-import { RunsView, WorkflowCatalogView } from "../views/RunsView";
-import { AccountView } from "../views/AccountView";
-import { UserManagementView } from "../views/UserManagementView";
 import { api, initialAccess } from "../lib/api";
+import { Products, type ProductList } from "../views/Products";
+
+const ConfigView = dynamic(() => import("../views/ConfigView").then(m => m.ConfigView));
+const KnowledgeView = dynamic(() => import("../views/KnowledgeView").then(m => m.KnowledgeView));
+const McpView = dynamic(() => import("../views/McpView").then(m => m.McpView));
+const ModulesView = dynamic(() => import("../views/ModulesView").then(m => m.ModulesView));
+const RunsView = dynamic(() => import("../views/RunsView").then(m => m.RunsView));
+const WorkflowCatalogView = dynamic(() => import("../views/RunsView").then(m => m.WorkflowCatalogView));
+const AccountView = dynamic(() => import("../views/AccountView").then(m => m.AccountView));
+const UserManagementView = dynamic(() => import("../views/UserManagementView").then(m => m.UserManagementView));
 
 const DataView = dynamic(() => import("../views/DataView").then(m => m.DataView));
 const IntakeListenerView = dynamic(() => import("../views/IntakeListenerView").then(m => m.IntakeListenerView));
@@ -49,7 +52,6 @@ const MainImageView = dynamic(() => import("../views/MainImageView").then(m => m
 const UploadView = dynamic(() => import("../views/UploadView").then(m => m.UploadView));
 const FinanceWorkspace = dynamic(() => import("../views/FinanceWorkspace").then(m => m.FinanceWorkspace));
 const AgentCenter = dynamic(() => import("../views/AgentCenter").then(m => m.AgentCenter));
-import { Products, type ProductList } from "../views/Products";
 const XhsWeeklyReportView = dynamic(() => import("../views/XhsWeeklyReportView").then(m => m.XhsWeeklyReportView));
 
 type ViewId = "products" | "agents" | "account" | "finance" | "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
@@ -161,9 +163,25 @@ function groupsFor(user: AuthUser) {
   })).filter(group => group.items.length);
 }
 
-type Initial={user:AuthUser;access:Record<string,string>;data?:ProductList};
+type Initial = {user:AuthUser; access:Record<string,string>; data?:ProductList; view:string; dashboard?:Dashboard};
+
+function startView(user:AuthUser, access:Record<string,string>, requested:string) {
+  const account = {...user, access};
+  const groups = groupsFor(account);
+  const views = groups.flatMap(group => group.items.map(item => item.id));
+  const view = views.find(id => id === requested) ?? views[0];
+  const group = groups.find(g => g.items.length > 1 && g.items.some(item => item.id === view));
+  return {account, view, group:group?.id ?? null};
+}
+
 export default function ConsolePage({initial}:{initial?:Initial}) {
-  const [view, setView] = useState<ViewId>("dashboard");
+  const [start] = useState(() => {
+    if (!initial || (initial.user.role !== "admin" && !initial.user.department)) return;
+    const page = startView(initial.user, initial.access, initial.view);
+    if (page.view === "dashboard" || page.view === "products") return page;
+  });
+  const [view, setView] = useState<ViewId>(start?.view ?? "dashboard");
+  const productRefresh = useRef<HTMLButtonElement>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const refreshSequence = useRef(0);
   const currentView = useRef(view);
@@ -172,14 +190,17 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     if (authUser && !groupsFor(authUser).some(g=>g.items.some(i=>i.id===next))) return;
     setMobileNav(false);
     if (next !== view) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", next);
+      window.history.replaceState(null, "", url);
       refreshSequence.current++;
       setNotice("");
     }
     setView(next);
   };
-  const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(null);
+  const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(start?.group ?? null);
   const recorded = useRef("");
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(start?.account ?? null);
   const [warm, setWarm] = useState<ViewId[]>([]);
   const permittedViews = authUser ? groupsFor(authUser).flatMap(g=>g.items.map(i=>i.id)) : [];
   const keep = (id:ViewId) => permittedViews.includes(id) && (view === id || warm.includes(id));
@@ -191,7 +212,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     if (!authUser) return;
     prepare(view);
   }, [authUser, view]);
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(initial?.dashboard ?? null);
   const [modules, setModules] = useState<Module[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
   const [tools, setTools] = useState<ToolManifest[]>([]);
@@ -210,7 +231,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
   const [taskQueue, setTaskQueue] = useState<QueueTask[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!start);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -227,7 +248,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
       catch (error) { failures.push(`${path}: ${error instanceof Error ? error.message : "加载失败"}`); }
     };
     const jobs: Promise<void>[] = [];
-    if (["dashboard"].includes(targetView)) jobs.push(load<Dashboard>("/api/dashboard", setDashboard));
+    if (["dashboard"].includes(targetView)) jobs.push(load<Dashboard>("/api/dashboard?summary=true", setDashboard));
     if (["modules", "configs"].includes(targetView)) jobs.push(load<Module[]>("/api/modules", setModules));
     if (["modules"].includes(targetView)) jobs.push(load<Capability[]>("/api/capabilities", setCapabilities));
     if (["modules"].includes(targetView)) jobs.push(load<ToolManifest[]>("/api/tools", setTools));
@@ -253,6 +274,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
   };
 
   useEffect(() => {
+    if (start) return;
     const initialize = async () => {
       try {
         const [user,access] = initial ? [initial.user,initial.access] as const : await initialAccess<AuthUser,Record<string,string>>("/api/auth/capabilities");
@@ -260,14 +282,10 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
           window.location.replace("/chat");
           return;
         }
-        user.access = access;
-        const views = groupsFor(user).flatMap(group => group.items.map(item=>item.id));
-        const requestedView = views.includes(initialView()) ? initialView() :
-          views[0];
-        const activeGroup = navigationGroups.find((group) => group.items.length > 1 && group.items.some((item) => item.id === requestedView));
-        setAuthUser(user);
-        setView(requestedView);
-        setExpandedGroup(activeGroup?.id ?? null);
+        const page = startView(user, access, initialView());
+        setAuthUser(page.account);
+        setView(page.view);
+        setExpandedGroup(page.group);
         setLoading(false);
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "登录状态加载失败");
@@ -280,7 +298,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
   useEffect(() => {
     if (!authUser) return;
     setNotice("");
-    void refreshAll(view);
+    if (recorded.current || !initial?.dashboard || view !== "dashboard") void refreshAll(view);
     const token = authUser.id + ":" + view;
     if (recorded.current === token) return;
     recorded.current = token;
@@ -305,7 +323,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
       if (document.hidden || checking) return;
       checking=true;
       try {
-        const [me,next]=await Promise.all([api<AuthUser>("/api/auth/me"),api<Record<string,string>>("/api/auth/capabilities")]);
+        const {user:me,access:next}=await api<{user:AuthUser;access:Record<string,string>}>("/api/auth/capabilities?initial=true", {signal:AbortSignal.timeout(30000)});
         if (!disposed && (me.id !== authUser.id || me.department !== authUser.department ||
             me.role !== authUser.role || JSON.stringify(next)!==JSON.stringify(authUser.access))) {
           setAuthUser(null);
@@ -317,12 +335,13 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     };
     const timer=window.setInterval(check,30000);
     document.addEventListener("visibilitychange",check);
-    window.addEventListener("pageshow",check);
+    const restore = (event:PageTransitionEvent) => { if (event.persisted) void check(); };
+    window.addEventListener("pageshow",restore);
     return () => {
       disposed=true;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange",check);
-      window.removeEventListener("pageshow",check);
+      window.removeEventListener("pageshow",restore);
     };
   }, [authUser]);
   if (!authUser) return <main style={{padding:32}}>{notice || "正在加载工作台…"}{notice&&<button className="button secondary" onClick={()=>location.reload()}>重新加载</button>}</main>;
@@ -415,7 +434,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
           <h1>{currentTitle}</h1>
           <div className="topbar-actions">
             {view !== "users" && view !== "finance" && view !== "account" && view !== "agents" ? (
-              <button className="button secondary" onClick={() => refreshAll()} disabled={loading}>
+              <button className="button secondary" onClick={() => view === "products" ? productRefresh.current?.click() : void refreshAll()} disabled={loading}>
                 {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                 刷新
               </button>
@@ -450,7 +469,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
               }
             }}/></ToolBoundary></div>}
             {keep("finance") && <div hidden={view!=="finance"}><ToolBoundary><FinanceWorkspace/></ToolBoundary></div>}
-            {keep("products") && <div hidden={view!=="products"}><ToolBoundary><Products initial={initial?.data} active={view==="products"} employee={authUser.role!=="admin"}/></ToolBoundary></div>}
+            {keep("products") && <div hidden={view!=="products"}><ToolBoundary><Products refreshButton={productRefresh} initial={initial?.data} active={view==="products"} employee={authUser.role!=="admin"}/></ToolBoundary></div>}
             <ToolBoundary key={view}>
             {view === "agents" && <AgentCenter/>}
             {view === "dashboard" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target) => {

@@ -94,7 +94,7 @@ export type Dashboard = {
   todayFailed: number;
   avgDurationMs: number;
   abnormalModules: Array<Record<string, unknown>>;
-  recentRuns: WorkflowRun[];
+  recentRuns: Pick<WorkflowRun, "id" | "workflow_id" | "status" | "duration_ms" | "started_at">[];
   recentLogs: TaskLog[];
 };
 

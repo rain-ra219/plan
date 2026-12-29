@@ -12,7 +12,7 @@ router = APIRouter()
 
 
 @router.get("/api/dashboard")
-def dashboard() -> dict[str, Any]:
+def dashboard(summary: bool = False) -> dict[str, Any]:
     with get_conn() as conn:
         today = now_iso()[:10]
         run_counts = conn.execute(
@@ -38,8 +38,15 @@ def dashboard() -> dict[str, Any]:
             ORDER BY name ASC
             """
         ).fetchall()
-        recent_runs = conn.execute("SELECT * FROM workflow_runs ORDER BY started_at DESC LIMIT 5").fetchall()
-        recent_logs = conn.execute("SELECT * FROM task_logs ORDER BY started_at DESC LIMIT 6").fetchall()
+        if summary:
+            recent_runs = conn.execute(
+                "SELECT id, workflow_id, status, duration_ms, started_at "
+                "FROM workflow_runs ORDER BY started_at DESC LIMIT 5"
+            ).fetchall()
+            abnormal_modules = [{k: row[k] for k in ("id", "name", "status")} for row in abnormal_modules]
+        else:
+            recent_runs = conn.execute("SELECT * FROM workflow_runs ORDER BY started_at DESC LIMIT 5").fetchall()
+        recent_logs = [] if summary else conn.execute("SELECT * FROM task_logs ORDER BY started_at DESC LIMIT 6").fetchall()
         return {
             "reportDate": today,
             "timedRuns": run_counts["timed_runs"],

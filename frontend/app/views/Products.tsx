@@ -1,4 +1,4 @@
-import {useState,useEffect,useRef} from "react";
+import {useState,useEffect,useRef,type Ref} from "react";
 import {API_BASE,api} from "../lib/api";
 import s from "./agent.module.css";
 
@@ -12,10 +12,10 @@ const labels:Record<string,string>={save:"保存草稿",remove:"移出草稿",re
 const template="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+Object.values(fields).join(",")+"\r\n");
 
 export type ProductList={items:Item[];version?:number};
-export function Products({employee,active,initial}:{employee:boolean;active:boolean;initial?:ProductList}){
- const pendingList=useRef(initial);
+export function Products({employee,active,initial,refreshButton}:{refreshButton?:Ref<HTMLButtonElement>;employee:boolean;active:boolean;initial?:ProductList}){
+ const pendingList=useRef(!!initial);
  const [tab,select]=useState<"demo"|"live"|"draft">("live");
- const [items,setItems]=useState<Item[]>([]);
+ const [items,setItems]=useState<Item[]>(initial?.items ?? []);
  const [archive,setArchive]=useState<Archive>();
  const [preview,setPreview]=useState<Preview>();
  const [files,setFiles]=useState<File[]>([]);
@@ -26,17 +26,15 @@ export function Products({employee,active,initial}:{employee:boolean;active:bool
  const [busy,wait]=useState(false);
  const [rev,reload]=useState(0);
  const [photoRev,refreshPhoto]=useState(0);
- const [version,mark]=useState(0);
+ const [version,mark]=useState(initial?.version ?? 0);
  const draft=tab==="draft"&&!employee;
  useEffect(()=>{
    if(!active){setArchive(undefined);setItems([]);edit(undefined);setFiles([]);return;}
    const preload=pendingList.current;
-   pendingList.current=undefined;
-   if(preload && tab==="live" && !rev){
-     setItems(preload.items);mark(preload.version||0);return;
-   }
+   pendingList.current=false;
+   if(preload && tab==="live" && !rev)return;
    const c=new AbortController();
-   wait(true);say("");setItems([]);setArchive(undefined);setPreview(undefined);mark(0);
+   wait(true);say("");setArchive(undefined);setPreview(undefined);
    const signal=c.signal;
    const read=async()=>{
      if(draft){
@@ -47,7 +45,7 @@ export function Products({employee,active,initial}:{employee:boolean;active:bool
        if(!signal.aborted){setItems(res.items);mark(res.version||0)}
      }
    };
-   read().catch(()=>{if(!signal.aborted)say("读取失败，请核对权限并刷新。")}).finally(()=>{if(!signal.aborted)wait(false)});
+   read().catch(()=>{if(!signal.aborted){setItems([]);mark(0);say("读取失败，请核对权限并刷新。")}}).finally(()=>{if(!signal.aborted)wait(false)});
    return ()=>c.abort();
  },[active,tab,draft,rev]);
  function add(list:FileList|null){
@@ -99,8 +97,8 @@ export function Products({employee,active,initial}:{employee:boolean;active:bool
  return <div className={s.page}>
   <section className={s.panel}>
    <div className={s.tabs}>
-    {(["demo","live","draft"] as const).map(t=>employee&&t==="draft"?null:<button key={t} aria-pressed={tab===t} disabled={busy} onClick={()=>{select(t);search("");edit(undefined);setFiles([])}}>{{demo:"虚拟样例",live:"内部产品",draft:"导入与审核"}[t]}</button>)}
-    <button disabled={busy} onClick={()=>{edit(undefined);reload(x=>x+1)}}>刷新档案</button>
+    {(["demo","live","draft"] as const).map(t=>employee&&t==="draft"?null:<button key={t} aria-pressed={tab===t} disabled={busy} onClick={()=>{if(t!==tab){setItems([]);mark(0)}select(t);search("");edit(undefined);setFiles([])}}>{{demo:"虚拟样例",live:"内部产品",draft:"导入与审核"}[t]}</button>)}
+    <button ref={refreshButton} disabled={busy} onClick={()=>{edit(undefined);reload(x=>x+1)}}>刷新档案</button>
    </div>
    <p>{tab==="demo"?"虚拟数据仅供演练，与正式档案及真实库存隔离。":draft?"先保存到草稿，审核后员工才可查询。仅供内部使用，不向外部平台发布。":version?"内部发布版 V"+version+" · 仅供授权员工查询，不代表实时库存。":"尚无内部发布版。"}</p>
    {busy&&<p role="status">正在处理…</p>}{notice&&<div role="status">{notice}</div>}

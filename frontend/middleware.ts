@@ -19,6 +19,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
   const url = request.nextUrl.clone();
+  if (host === "console.rainsolo.cn" && request.cookies.has("plan_session") && !process.env.NEXT_PUBLIC_API_BASE) {
+    url.pathname = "/admin";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
   url.pathname = "/login";
   url.search = "?next=%2Fadmin";
   return NextResponse.redirect(url);

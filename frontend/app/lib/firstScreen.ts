@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 
 // Only fixed, same-application reads are permitted here. API handlers always
 // validate the session and department. Never share private data across requests.
-export async function firstScreen(area: "chat" | "admin", products = false) {
+export async function firstScreen(area: "chat" | "admin", view = "dashboard") {
   if (process.env.NEXT_PUBLIC_API_BASE || (await headers()).get("host")?.split(":")[0] !== "console.rainsolo.cn") return;
   const session = (await cookies()).get("plan_session");
   if (!session?.value) return;
@@ -18,11 +18,17 @@ export async function firstScreen(area: "chat" | "admin", products = false) {
     } catch { /* The browser can still load the original endpoint. */ }
     return undefined;
   };
-  const [identity, data] = await Promise.all([
+  const [identity, data, dashboard] = await Promise.all([
     read(area === "chat" ? "/api/chat/access?initial=true" : "/api/auth/capabilities?initial=true"),
     area === "chat" ? read("/api/chat/sessions?page=true")
-      : products ? read("/api/products?internal=true&previews=true") : undefined
+      : view === "products" ? read("/api/products?internal=true&previews=true") : undefined,
+    area === "admin" && view === "dashboard" ? read("/api/dashboard?summary=true") : undefined
   ]);
   if (!identity?.user?.authenticated || !identity.access) return;
-  return { user: identity.user, access: identity.access, data, at: Date.now() };
+  const { user, access } = identity;
+  return {
+    user, access, view, at: Date.now(),
+    data: area === "chat" || access.products ? data : undefined,
+    dashboard: user.role === "admin" ? dashboard : undefined
+  };
 }

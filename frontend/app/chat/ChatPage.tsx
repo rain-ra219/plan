@@ -1,7 +1,7 @@
 "use client";
 
 import "./chat.css";
-import Showcase from "./Showcase";
+import dynamic from "next/dynamic";
 import {
   BookOpen,
   ChevronDown,
@@ -19,12 +19,20 @@ import {
   UserRound,
   X
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import {ConversationActions} from "./ConversationActions";
 import { API_BASE, api, initialAccess } from "../lib/api";
 import { refreshAfterChatSuccess } from "../lib/chatNavigation";
-import { ChatContent, ToolField, ToolInputForm } from "../components/ChatContent";
+import type { ToolField } from "../components/ChatContent";
+
+const Showcase = dynamic(() => import("./Showcase"));
+const ChatContent = lazy(() => import("../components/ChatContent").then(m => ({default:m.ChatContent})));
+const ToolInputForm = dynamic(() => import("../components/ChatContent").then(m => m.ToolInputForm));
+
+function PlainText({text}:{text:string}) {
+  return <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{text}</div>;
+}
 
 
 import {ActionCard, Identity, departmentLabel, type AuthUser, type ReadTool, type ChatAccess, type Proposal} from "./AssistantPanel";
@@ -187,7 +195,7 @@ export default function PublicChatPage({initial}:{initial?:Initial}) {
       if(document.hidden || checking) return;
       checking=true;
       try {
-        const [me,next]=await Promise.all([api<AuthUser>("/api/auth/me"),api<ChatAccess>("/api/chat/access")]);
+        const {user:me,access:next}=await api<{user:AuthUser;access:ChatAccess}>("/api/chat/access?initial=true", {signal:AbortSignal.timeout(30000)});
         if(!disposed && (me.id!==user.id || me.username!==user.username || me.department!==user.department || me.role!==user.role ||
             JSON.stringify(next)!==JSON.stringify(access))){
           requestVersion.current++;
@@ -200,12 +208,13 @@ export default function PublicChatPage({initial}:{initial?:Initial}) {
       finally {checking=false;}
     };
     document.addEventListener("visibilitychange",recheck);
-    window.addEventListener("pageshow",recheck);
+    const restore = (event:PageTransitionEvent) => { if (event.persisted) void recheck(); };
+    window.addEventListener("pageshow",restore);
     const timer=window.setInterval(recheck,30000);
     return ()=>{
       disposed=true;
       document.removeEventListener("visibilitychange",recheck);
-      window.removeEventListener("pageshow",recheck);
+      window.removeEventListener("pageshow",restore);
       window.clearInterval(timer);
     };
   },[user,access]);
@@ -483,8 +492,11 @@ export default function PublicChatPage({initial}:{initial?:Initial}) {
                       <summary style={{cursor:"pointer"}}>{message.steps.length} 步 · {message.steps.map(s=>s.label).join(" → ")}</summary>
                       <ol>{message.steps.map((s,i)=><li key={i}>{s.label} · {s.ms} ms</li>)}</ol>
                     </details>}
-                    {message.plain ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> : <ChatContent content={message.content} messageId={message.id} />}
-                    {message.imageUrl&&<div className="generated-result"><img src={message.imageUrl} alt="商品主图预览"/><a download href={message.downloadUrl?API_BASE+message.downloadUrl:message.imageUrl}>下载原图</a></div>}
+                    {message.plain ? <PlainText text={message.content}/> :
+                      <Suspense fallback={<PlainText text={message.content}/>}>
+                        <ChatContent content={message.content} messageId={message.id} />
+                      </Suspense>}
+                    {message.imageUrl&&<div className="generated-result"><img src={message.imageUrl.startsWith("/api/chat/") ? API_BASE+message.imageUrl : message.imageUrl} alt="商品主图预览"/><a download href={message.downloadUrl?API_BASE+message.downloadUrl:message.imageUrl}>下载原图</a></div>}
                     {!!message.choices?.length && message===messages[messages.length-1] && !remote && !cloud && !planning &&
                       <div className="sku-options" aria-label="选择具体规格">
                         {message.choices.map(choice=><button type="button" key={choice.text} disabled={sending||!canAsk}

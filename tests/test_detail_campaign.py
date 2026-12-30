@@ -36,6 +36,12 @@ def test_claim_guard(phrase):
         check_plan({"pages": [dict(title=phrase, copy="", labels=[])]}, "洗发水")
 
 
+def test_remove_unsupported_audience_from_subtitle():
+    page = dict(title="轻盈", copy="适合敏感发质", labels=[])
+    check_plan({"pages": [page]}, "适合细软易油发质")
+    assert page["copy"] == ""
+
+
 def test_selected_planner_and_positioned_copy(monkeypatch):
     cfg = {"model": "default"}
     monkeypatch.setattr(detail, "get_model_profile_config", lambda *_: cfg)

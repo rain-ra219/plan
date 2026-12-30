@@ -53,8 +53,19 @@ def directions(detail):
     )
 
 
+def reviewed_subtitle(copy, source):
+    # Drop optional copy instead of inventing a new audience or biological effect.
+    if any(
+        term in copy and term not in source
+        for term in ("敏感", "毛囊", "药用", "防脱", "生发", "止痒", "去屑")
+    ):
+        return ""
+    return copy
+
+
 def check_plan(detail, source):
     for i, page in enumerate(detail["pages"]):
+        page["copy"] = reviewed_subtitle(page["copy"], source)
         if detail.get("layout") == "haircare":
             scene, topic, slots = HAIR[i]
             if len(page["labels"]) != len(slots):
@@ -67,7 +78,7 @@ def check_plan(detail, source):
             [page["title"], page["copy"], *(v["text"] for v in page["labels"])]
         )
         for phrase in re.findall(
-            r"对症下药|药到病除|根治|治愈|高浓度|医用级|临床验证|\d+(?:\.\d+)?\s*(?:%|％|小时)",
+            r"敏感|毛囊|药用|防脱|生发|止痒|去屑|对症下药|药到病除|根治|治愈|高浓度|医用级|临床验证|\d+(?:\.\d+)?\s*(?:%|％|小时)",
             copy,
         ):
             if phrase not in source:

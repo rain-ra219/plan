@@ -7,7 +7,7 @@ import uuid
 import time
 
 from PIL import Image
-from .layout import check_plan, directions
+from .layout import check_plan, directions, reviewed_subtitle
 
 from app.catalog import actor, load, permitted, save, team_for
 from app.database import get_model_profile_config, now_iso
@@ -244,6 +244,8 @@ def run_panel(conn, task_id, index):
             begin_owned_write(conn)
             save(conn, KEY + task_id, detail)
             conn.commit()
+        panel = detail["pages"][index]
+        panel["copy"] = reviewed_subtitle(panel["copy"], task["prompt"])
         prompt, inputs = compose(
             task, detail, index, refs, master_image(conn, task_id) if index else None
         )
@@ -275,7 +277,9 @@ def run_panel(conn, task_id, index):
             ),
         )
         page = detail["pages"][index]
-        page.update(url=f"/api/generated-assets/{asset}/file", prompt=prompt)
+        page.update(
+            url=f"/api/generated-assets/{asset}/file", prompt=prompt, copy=panel["copy"]
+        )
         if index == 0 and not detail.get("dispatched"):
             detail["dispatched"] = True
             enqueue(conn, task_id, detail, range(1, len(detail["pages"])))

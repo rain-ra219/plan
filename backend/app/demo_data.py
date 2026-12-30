@@ -250,26 +250,25 @@ def _seed_customers_and_leads(conn: Any) -> None:
 
 def _seed_product_tasks(conn: Any) -> None:
     rows = [
-        ("demo_product_01", "极简香薰礼盒", "家居香氛", "已完成", "待处理", "已完成", "商业棚拍风格，米白背景，柔和侧光"),
-        ("demo_product_02", "旅行茶具套装", "生活方式", "已完成", "已完成", "已完成", "自然木质桌面，东方生活方式场景"),
-        ("demo_product_03", "陶瓷马克杯", "办公礼赠", "生成中", "待处理", "待处理", "纯色背景，突出釉面质感和杯型"),
+        ("demo_product_01", "极简香薰礼盒", "家居香氛", "已完成", "已完成", "商业棚拍风格，米白背景，柔和侧光"),
+        ("demo_product_02", "旅行茶具套装", "生活方式", "已完成", "已完成", "自然木质桌面，东方生活方式场景"),
+        ("demo_product_03", "陶瓷马克杯", "办公礼赠", "生成中", "待处理", "纯色背景，突出釉面质感和杯型"),
     ]
     for index, row in enumerate(rows):
-        task_id, name, category, main_status, detail_status, copy_status, prompt = row
+        task_id, name, category, main_status, copy_status, prompt = row
         current = _at(90 - index * 14)
         conn.execute(
             """
             INSERT INTO product_tasks (
-                id, product_name, product_category, prompt, main_image_ratio, detail_page_ratio,
-                main_image_status, detail_page_status, copy_status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, '1:1', '3:4', ?, ?, ?, ?, ?)
+                id, product_name, product_category, prompt, main_image_ratio,
+                main_image_status, copy_status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, '1:1', ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 main_image_status = excluded.main_image_status,
-                detail_page_status = excluded.detail_page_status,
                 copy_status = excluded.copy_status,
                 updated_at = excluded.updated_at
             """,
-            (task_id, name, category, prompt, main_status, detail_status, copy_status, current, current),
+            (task_id, name, category, prompt, main_status, copy_status, current, current),
         )
 
 

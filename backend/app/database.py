@@ -78,8 +78,20 @@ def init_db() -> None:
 
 
 def refresh_tool_labels(conn):
+    # Retire the unused page placeholder in existing SQLite and PostgreSQL catalogs.
+    conn.execute("DELETE FROM capabilities WHERE name='page.generate'")
+    conn.execute("DELETE FROM module_configs WHERE module_id='page-generator'")
+    conn.execute("UPDATE modules SET enabled=0, status='disabled' WHERE id='page-generator' AND enabled=1")
+    conn.execute("""DELETE FROM modules WHERE id='page-generator'
+        AND NOT EXISTS (SELECT 1 FROM capabilities WHERE provider_module_id='page-generator' OR fallback_module_id='page-generator')
+        AND NOT EXISTS (SELECT 1 FROM task_logs WHERE module_id='page-generator')
+        AND NOT EXISTS (SELECT 1 FROM generated_assets WHERE module_id='page-generator')
+        AND NOT EXISTS (SELECT 1 FROM external_record_mappings WHERE module_id='page-generator')""")
+    conn.execute("""UPDATE capabilities SET description='运行参考图生成主图工作流'
+        WHERE name='workflow.product_main_detail.run' AND description='运行主图详情页生成工作流'""")
     # Update only the original built-in labels. Do not overwrite custom names.
     for table, key, old, new in (
+        ("workflows", "product-main-detail", "主图详情页生成", "参考图生成主图"),
         ("workflows", "lead-import-to-feishu", "CSV 线索清洗与飞书同步", "数据清洗"),
         ("workflows", "xhs-weekly-report", "小红书消费者洞察", "市场调研报告"),
         ("modules", "xhs-weekly-report", "小红书消费者洞察", "市场调研报告"),

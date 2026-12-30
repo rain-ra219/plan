@@ -324,7 +324,6 @@ export type ProductTask = {
   has_reference?: number;
   main_image_resolution?: string | null;
   main_image_status?: string;
-  detail_page_status?: string;
   copy_status?: string;
   error_message?: string | null;
   created_at: string;

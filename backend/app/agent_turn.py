@@ -316,7 +316,7 @@ class Turn:
 
     def workflow(self, cap, text):
         workflow = next((w for w in cap.workflows if w in text), cap.workflows[0])
-        if "详情" in text and "product-main-detail" in cap.workflows:
+        if "参考图生成主图" in text and "product-main-detail" in cap.workflows:
             workflow = "product-main-detail"
         if self.preview:
             return f"计划核对流程 {workflow}。演练不提交任务。"

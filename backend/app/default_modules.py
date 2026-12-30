@@ -115,15 +115,6 @@ def default_modules():
             "configSchema": {"apiKey": "secret", "model": "string"},
         },
         {
-            "id": "page-generator",
-            "name": "详情页生成",
-            "version": "0.1.0",
-            "enabled": False,
-            "status": "disabled",
-            "capabilities": ["page.generate"],
-            "configSchema": {"template": "string"},
-        },
-        {
             "id": "message-notifier",
             "name": "消息通知",
             "version": "0.1.0",

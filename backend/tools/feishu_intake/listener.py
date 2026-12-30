@@ -569,7 +569,7 @@ def process_product_image_record(
         if definition.option("requiresProductImage", False):
             product_images = download_reference_image_data_uris(client, fields.get(config["productImageField"]))
             if not product_images:
-                raise RuntimeError(f"{config['productImageField']}字段为空，主图详情页生成需要上传产品图")
+                raise RuntimeError(f"{config['productImageField']}字段为空，参考图生成主图需要上传产品图")
         reference_images = download_reference_image_data_uris(client, fields.get(config["referenceImageField"]))
         task = call_tool_entrypoint(
             definition.tool_id,

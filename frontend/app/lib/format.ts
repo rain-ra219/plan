@@ -20,7 +20,7 @@ const STATUS_LABELS: Record<string, string> = {
 const WORKFLOW_TITLES: Record<string, string> = {
   "lead-import-to-feishu": "数据清洗",
   "product-main-image": "图片生成",
-  "product-main-detail": "主图详情页生成",
+  "product-main-detail": "参考图生成主图",
   "xhs-weekly-report": "市场调研报告",
   "xhs-link-analysis": "单条小红书链接分析"
 };

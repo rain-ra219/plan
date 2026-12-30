@@ -52,9 +52,9 @@ def create_product_task(
         """
         INSERT INTO product_tasks (
             id, product_name, product_category, product_image, reference_image,
-            prompt, main_image_ratio, detail_page_ratio, main_image_status,
-            detail_page_status, copy_status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, '', 'pending', 'pending', 'pending', ?, ?)
+            prompt, main_image_ratio, main_image_status,
+            copy_status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?)
         """,
         (
             task_id,
@@ -474,12 +474,12 @@ def build_main_image_prompt(task: dict[str, Any], workflow_id: str = WORKFLOW_ID
 
 # Keep original data URIs out of list queries and queue results, even inside the server.
 TASK_FIELDS = """t.id, t.product_name, t.product_category, t.prompt, t.main_image_ratio,
-    t.detail_page_ratio, t.main_image_status, t.detail_page_status, t.copy_status,
+    t.main_image_status, t.copy_status,
     t.main_image_asset_id, t.error_message, t.created_at, t.updated_at"""
 
 
 def _tasks(conn, limit, task_id="", owner="", include_images=False):
-    fields = "t.*" if include_images else TASK_FIELDS
+    fields = TASK_FIELDS + (", t.product_image, t.reference_image" if include_images else "")
     rows = conn.execute(f"""
         WITH recent AS (
             SELECT {fields}, r.value AS resolution_json,

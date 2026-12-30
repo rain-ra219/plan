@@ -389,7 +389,7 @@ export function IntakeListenerView({
                 <option value="lead_detail">线索明细表</option>
                 <option value="customer">客户表</option>
                 <option value="product_task">图片生成任务表</option>
-                <option value="product_detail_task">主图详情页生成表</option>
+                <option value="product_detail_task">参考图生成主图表</option>
                 <option value="xhs_link_source">小红书链接数据表</option>
                 <option value="xhs_link_output">小红书链接分析输出表</option>
                 <option value="xhs_detail">市场调研报告明细输出表</option>
@@ -437,7 +437,7 @@ export function IntakeListenerView({
             <select value={listenerWorkflowId} onChange={(event) => setListenerWorkflowId(event.target.value)}>
               <option value="lead-import-to-feishu">数据清洗</option>
               <option value="product-main-image">图片生成</option>
-              <option value="product-main-detail">主图详情页生成</option>
+              <option value="product-main-detail">参考图生成主图</option>
               <option value="xhs-link-analysis">小红书链接分析</option>
             </select>
           </label>

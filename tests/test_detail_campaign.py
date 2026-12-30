@@ -13,6 +13,16 @@ from tools.product_main_image import detail, workflow
 from tools.product_main_image.layout import HAIR, check_plan
 
 
+def test_approved_copy_keeps_exact_prompt_and_reference_order():
+    prompt = "标题「发根清爽，发尾柔顺」\n只排印指定卖点"
+    plan = {"pages": [{}, {"approved_prompt": prompt}]}
+    actual, inputs = detail.compose(
+        {"product_image": "product"}, plan, 1, ["ref1", "ref2"], "master"
+    )
+    assert actual == prompt
+    assert inputs == ["product", "ref2", "master"]
+
+
 def test_layout_survives_conflicting_scene_and_checks_slots():
     pages = [
         dict(

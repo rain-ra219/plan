@@ -186,6 +186,9 @@ def compose(task, detail, index, refs, master):
     if master:
         inputs.append(master)
         roles += f"图{len(inputs)}是已生成首屏，仅延续色调、字体、品牌位置和页脚，不重复画面或文案。"
+    # An approved, fully assembled prompt must not be rewritten during rendering.
+    if page.get("approved_prompt"):
+        return page["approved_prompt"], inputs
     footer = "在底部明确排印「虚拟产品 · 概念设计」。" if detail["concept"] else ""
     labels = "\n".join(
         f"在{v['position']}排印「{v['text']}」" for v in page.get("labels", [])

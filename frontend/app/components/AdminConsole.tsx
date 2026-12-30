@@ -90,7 +90,7 @@ const navigationGroups: NavigationGroup[] = [
     items: [
       { id: "products", label: "产品中心", icon: Boxes },
       { id: "xhsReport", label: "市场调研报告", icon: Search },
-      { id: "mainImage", label: "商品图片生成", icon: ImageIcon },
+      { id: "mainImage", label: "主图详情页", icon: ImageIcon },
       { id: "upload", label: "数据清洗", icon: Upload },
       { id: "data", label: "业务数据", icon: Database }
     ]

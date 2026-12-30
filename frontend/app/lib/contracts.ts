@@ -316,6 +316,14 @@ export type Customer = {
 };
 
 export type ProductTask = {
+  detail?: {
+    planner?: string;
+    layout?: string;
+    concept: boolean;
+    style?: string;
+    dispatched?: boolean;
+    pages: {title?: string; copy?: string; scene?: string; labels?: {position:string; text:string}[]; prompt?: string; url?: string; error?: string; job?: string}[];
+  };
   id: string;
   product_name?: string;
   product_category?: string;

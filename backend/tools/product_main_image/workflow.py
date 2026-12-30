@@ -77,7 +77,11 @@ def run_main_image_workflow(
     conn: sqlite3.Connection,
     product_task_id: str,
     workflow_id: str = WORKFLOW_ID,
+    detail_index: int | None = None,
 ) -> dict[str, Any]:
+    if detail_index is not None:
+        from .detail import run_panel
+        return run_panel(conn, product_task_id, detail_index)
     begin_owned_write(conn)
     task = conn.execute("SELECT * FROM product_tasks WHERE id = ?", (product_task_id,)).fetchone()
     if not task:
@@ -482,10 +486,11 @@ def _tasks(conn, limit, task_id="", owner="", include_images=False):
     fields = TASK_FIELDS + (", t.product_image, t.reference_image" if include_images else "")
     rows = conn.execute(f"""
         WITH recent AS (
-            SELECT {fields}, r.value AS resolution_json,
+            SELECT {fields}, r.value AS resolution_json, d.value AS detail_json,
                    CASE WHEN t.product_image <> '' OR t.reference_image NOT IN ('','[]') THEN 1 ELSE 0 END AS has_reference
             FROM product_tasks t
             LEFT JOIN app_settings r ON r.key = 'plan.v11.product-resolution.' || t.id
+            LEFT JOIN app_settings d ON d.key = 'plan.v11.detail-set.' || t.id
             LEFT JOIN app_settings o ON o.key = 'plan.v11.product-owner.' || t.id
             WHERE (? = '' OR t.id = ?) AND (? = '' OR o.value = ?)
             ORDER BY t.updated_at DESC, t.id DESC LIMIT ?
@@ -503,6 +508,11 @@ def _tasks(conn, limit, task_id="", owner="", include_images=False):
     tasks = []
     for row in rows:
         task = dict(row)
+        detail = from_json(task.pop("detail_json"), None)
+        if detail:
+            from .detail import state
+            task["main_image_status"] = state(conn, detail)
+            task["detail"] = detail
         task["main_image_resolution"] = from_json(task.pop("resolution_json"), None)
         asset_id = task.pop("asset_id")
         asset = dict(id=asset_id, path=task.pop("asset_path"), asset_type="main_image", created_at=task.pop("asset_time"))
@@ -538,6 +548,7 @@ def delete_product_task(conn: sqlite3.Connection, task_id: str) -> dict[str, Any
             deleted_files += 1
 
     conn.execute("DELETE FROM generated_assets WHERE product_task_id = ?", (task_id,))
+    conn.execute("DELETE FROM app_settings WHERE key = ?", ("plan.v11.detail-set." + task_id,))
     conn.execute("DELETE FROM app_settings WHERE key = ?", ("plan.v11.product-resolution." + task_id,))
     conn.execute("DELETE FROM product_tasks WHERE id = ?", (task_id,))
     conn.commit()

@@ -2444,3 +2444,22 @@
 .media-strip{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:14px;color:#536581;font-size:14px;line-height:1.7}
 .media-strip button:not(.button){border:1px solid #ccd9ed;background:white;padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12px}
 .media-strip img{display:block;object-fit:contain;width:88px;height:88px;border-radius:6px}
+
+.media-modes.image-tabs{margin:0;background:none;padding:0;gap:22px}
+.media-modes.image-tabs button{font-size:18px;border-radius:0;padding:6px 2px 10px;border-bottom:3px solid transparent}
+.media-modes.image-tabs button[aria-pressed=true]{box-shadow:none;border-color:currentColor}
+.detail-submit{grid-column:1/-1;display:flex;gap:16px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.detail-submit label{display:flex;align-items:center;gap:6px}
+.detail-submit input[type=checkbox]{width:16px;height:16px}
+.detail-cover{display:flex;justify-content:center;align-items:center;gap:2px;position:relative;cursor:zoom-in;border:0;padding:0;overflow:hidden}
+.detail-cover img{min-width:0;height:100%;width:calc(50% - 1px);object-fit:contain}
+.detail-cover span{position:absolute;bottom:10px;left:10px;border-radius:7px;padding:5px 10px;background:#10213bd9;color:white;font-weight:500}
+.detail-preview{border:0;border-radius:14px;width:min(860px,94vw);max-height:90vh;padding:0 24px 24px;color:var(--text);background:var(--surface);overflow-wrap:anywhere;line-height:1.7}
+.detail-preview::backdrop{background:#09172c80}
+.detail-preview .push-head{background:var(--surface);display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 0;position:sticky;top:0;z-index:1;border-bottom:1px solid var(--border)}
+.detail-preview p{font-size:14px;color:var(--muted);white-space:pre-wrap}
+.detail-preview summary{cursor:pointer;color:#215ade;font-size:14px}
+.detail-row{display:grid;grid-template-columns:40% 1fr;gap:22px;border-top:1px solid var(--border);padding:18px 0}
+.detail-row img{width:100%;display:block;border-radius:6px}
+.detail-row .action-row{margin-top:14px}
+@media(max-width:650px){.detail-row{grid-template-columns:1fr}.detail-preview{padding:0 15px 15px}}

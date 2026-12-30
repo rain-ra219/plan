@@ -76,7 +76,7 @@ ITEMS = [
     ),
     C(
         "mainImage",
-        "商品图片生成",
+        "主图详情页",
         "commerce",
         ("product-tasks", "generated-assets"),
         "准备商品信息、参考图和比例，确认后再启动生成",

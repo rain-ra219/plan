@@ -38,6 +38,18 @@ class ProductMainImageRequest(BaseModel):
     style_images: list[str] = Field(default_factory=list, max_length=4)
 
 
+class DetailRequest(BaseModel):
+    layout: Literal["auto", "haircare"] = "auto"
+    planner: Literal["", "Qwen/Qwen3.8-27B"] = ""
+    product_name: str = Field(min_length=1, max_length=160)
+    product_category: str = Field(default="", max_length=160)
+    product_image: str = Field(min_length=1, max_length=4200000)
+    prompt: str = Field(default="", max_length=3000)
+    references: list[str] = Field(default_factory=list, max_length=10)
+    count: int = Field(default=7, ge=2, le=10)
+    concept: bool = False
+
+
 def mine(conn, task_id):
     identity = actor.get()
     return (
@@ -64,6 +76,65 @@ def get_product_tasks(limit: int = 100) -> list[dict[str, Any]]:
 def create_and_run_main_image(payload: ProductMainImageRequest) -> dict[str, Any]:
     with get_conn() as conn:
         return submit_image(conn, payload)
+
+
+@router.post("/api/product-tasks/detail-page", status_code=202)
+def create_detail(payload: DetailRequest):
+    from ..agent_actions import image_provider, validate_photo
+    from tools.product_main_image.detail import enqueue
+
+    if payload.layout == "haircare" and payload.count != 7:
+        raise HTTPException(422, "洗护版式需要 7 屏")
+    if not payload.product_name.strip():
+        raise HTTPException(422, "请填写商品名称")
+    if sum(map(len, payload.references)) > 12000000:
+        raise HTTPException(422, "参考图片过大，请压缩后再试")
+    for photo in [payload.product_image, *payload.references]:
+        if not photo or len(photo) > 4200000:
+            raise HTTPException(422, "单张图片请压缩到 3 MB 以内")
+        validate_photo(photo)
+    with get_conn() as conn:
+        if image_provider(conn)[0] != "live":
+            raise HTTPException(409, "请先配置并启用图片生成服务")
+        task = product_tool_entrypoint("createTask", conn, product_name=payload.product_name,
+            product_category=payload.product_category, product_image=payload.product_image,
+            reference_image=payload.references, prompt=payload.prompt, main_image_ratio="1:2",
+            main_image_resolution="1k")
+        if actor.get():
+            save(conn, "product-owner." + task["id"], list(actor.get()))
+        detail = {"concept": payload.concept, "pages": [{} for _ in range(payload.count)]}
+        detail["layout"] = payload.layout
+        if payload.planner:
+            detail["planner"] = payload.planner
+        enqueue(conn, task["id"], detail, [0])
+        return {"task_id": task["id"]}
+
+
+@router.post("/api/product-tasks/{task_id}/detail-retry", status_code=202)
+def retry_detail(task_id: str, panel: int | None = None):
+    from tools.product_main_image.detail import locked, enqueue, state
+
+    with get_conn() as conn:
+        if not mine(conn, task_id):
+            raise HTTPException(403, "仅允许操作本人任务")
+        detail = locked(conn, task_id)
+        if not detail:
+            raise HTTPException(404, "详情页不存在")
+        if state(conn, detail) == "running":
+            raise HTTPException(409, "请等待本套生成结束")
+        pages = detail["pages"]
+        if not detail.get("dispatched"):
+            indexes = [0]
+        elif panel is not None:
+            if not 1 <= panel <= len(pages):
+                raise HTTPException(422, "无效屏号")
+            indexes = [panel - 1]
+        else:
+            indexes = [k for k, p in enumerate(pages) if not p.get("url")]
+        if not indexes:
+            raise HTTPException(409, "全部分屏都已生成")
+        enqueue(conn, task_id, detail, indexes)
+        return {"task_id": task_id}
 
 
 def submit_image(conn, payload: ProductMainImageRequest, *, from_chat=False):
@@ -107,6 +178,8 @@ def queue_image(conn, task_id):
 @router.post("/api/product-tasks/{task_id}/generate-main-image", status_code=202)
 def rerun_main_image(task_id: str) -> dict[str, Any]:
     with get_conn() as conn:
+        if load(conn, "detail-set." + task_id, None):
+            raise HTTPException(409, "请在详情页任务内选择分屏")
         if conn.execute(
             "SELECT 1 FROM app_settings WHERE key=?",
             ("plan.v11.chat-image." + task_id,),
@@ -122,6 +195,10 @@ def delete_main_image_task(task_id: str) -> dict[str, Any]:
     with get_conn() as conn:
         if not mine(conn, task_id):
             raise HTTPException(403, "仅允许操作本人任务")
+        if load(conn, "detail-set." + task_id, None):
+            from tools.product_main_image.detail import locked, state
+            if state(conn, locked(conn, task_id)) == "running":
+                raise HTTPException(409, "生成期间请勿删除详情页")
         try:
             return product_tool_entrypoint("deleteTask", conn, task_id)
         except WorkflowRegistryError as exc:

@@ -8,3 +8,4 @@ python-multipart==0.0.20
 jsonschema==4.25.1
 psycopg[binary]==3.3.10
 redis==7.4.1
+Pillow==12.2.0

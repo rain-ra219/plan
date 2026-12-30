@@ -2,6 +2,7 @@ import type { ProductTask } from "../lib/contracts";
 import { Image as ImageIcon, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CatalogPicker, catalogPhoto, photoData } from "./ProductMedia";
+import { DetailCard, DetailForm } from "./DetailPage";
 import { API_BASE, api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
@@ -29,6 +30,8 @@ export function MainImageView({
   const [dimensions, setDimensions] = useState<Record<string, string>>({});
   const [prompt, setPrompt] = useState("");
   const [editing,setEditing]=useState(false);
+  const [detail,setDetail]=useState(false);
+  const [detailOpened,setDetailOpened]=useState(false);
   const [photo,setPhoto]=useState("");
   const [styles,setStyles]=useState<string[]>([]);
   const [reading,setReading]=useState(false);
@@ -96,15 +99,16 @@ export function MainImageView({
   };
 
   const deleteTask = async (task: ProductTask) => {
-    const confirmed = window.confirm(`删除主图任务「${task.product_name || task.id}」？生成图片文件也会一起删除，运行记录会保留。`);
+    const kind = task.detail ? "详情页" : "主图";
+    const confirmed = window.confirm(`删除${kind}任务「${task.product_name || task.id}」？生成图片文件也会一起删除，运行记录会保留。`);
     if (!confirmed) return;
     setBusy(`delete-${task.id}`);
     try {
       await api(`/api/product-tasks/${task.id}`, { method: "DELETE" });
-      setNotice("主图任务已删除");
+      setNotice(kind+"任务已删除");
       await refreshAll();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "删除主图任务失败");
+      setNotice(error instanceof Error ? error.message : "删除任务失败");
     } finally {
       setBusy("");
     }
@@ -114,9 +118,16 @@ export function MainImageView({
     <div className="stack">
       {!readOnly ? <section className="panel">
         <div className="panel-head">
-          <h2>一键生成主图</h2>
-          <span>image.generate</span>
+          <div className="media-modes image-tabs">
+            <button aria-pressed={!detail} onClick={()=>setDetail(false)}>主图</button>
+            <button aria-pressed={detail} onClick={()=>{setDetailOpened(true);setDetail(true)}}>详情页</button>
+          </div>
+          <span>{detail?"整套生成 · 分屏审稿":"一键生成主图"}</span>
         </div>
+        <div hidden={!detail}>
+          {detailOpened&&<DetailForm {...{busy,setBusy,setNotice,refreshAll}}/>}
+        </div>
+        <div hidden={detail}>
         <div className="media-modes">
           {["文生图","图生图"].map((t,i)=><button key={t} aria-pressed={editing===!!i} disabled={!!busy||reading} onClick={()=>setEditing(!!i)}>{t}</button>)}
         </div>
@@ -171,16 +182,19 @@ export function MainImageView({
             一键生成主图
           </button>
         </div>
+        </div>
       </section> : null}
 
       <section className="panel">
         <div className="panel-head">
-          <h2>主图任务 · 历史记录</h2>
+          <h2>历史记录</h2>
           <span>{tasks.length}</span>
         </div>
         {tasks.length ? (
           <div className="product-task-grid">
-            {tasks.map((task) => (
+            {tasks.map((task) => task.detail ? (
+              <DetailCard key={task.id} {...{task,readOnly,busy,setBusy,setNotice,refreshAll}} remove={()=>void deleteTask(task)}/>
+            ) : (
               <article className="product-task-card" key={task.id}>
                 <div className="product-image-preview">
                   {task.main_image_url ? (
@@ -206,6 +220,7 @@ export function MainImageView({
                   </div>
                   <p>{task.prompt || "未填写额外提示词"}</p>
                   <div className="tool-meta">
+                    <span>主图</span>
                     <span>{task.main_image_ratio || "1:1"}</span>
                     {!!task.has_reference && <span>图生图</span>}
                     {task.main_image_resolution && <span>{task.main_image_resolution.toUpperCase()}</span>}
@@ -229,7 +244,7 @@ export function MainImageView({
             ))}
           </div>
         ) : (
-          <EmptyLine text="暂无主图任务" />
+          <EmptyLine text="暂无生成记录" />
         )}
       </section>
     </div>

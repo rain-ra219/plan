@@ -69,6 +69,10 @@ def generate_text(
         payload["max_tokens"]=256
     try:
         options = {"timeout": 12} if config.get("_skill_planning") else ({"timeout": 25} if config.get("_demo_plan") else {})
+        if config.get("_detail_plan") and images:
+            options = {"timeout": 420}
+            if model == "Qwen/Qwen3.8-27B" and urlsplit(base_url).hostname == "api.siliconflow.cn":
+                payload["enable_thinking"] = False
         body = post_json(chat_completion_endpoint(base_url), payload, api_key, auth_mode, **options)
     except CircuitOpen:
         fallback = config.get("_fallback")

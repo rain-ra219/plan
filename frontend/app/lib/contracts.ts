@@ -322,7 +322,7 @@ export type ProductTask = {
     concept: boolean;
     style?: string;
     dispatched?: boolean;
-    pages: {title?: string; copy?: string; scene?: string; labels?: {position:string; text:string}[]; prompt?: string; url?: string; error?: string; job?: string}[];
+    pages: {title?: string; copy?: string; scene?: string; labels?: {position:string; text:string}[]; approved_prompt?: string; prompt?: string; url?: string; error?: string; job?: string}[];
   };
   id: string;
   product_name?: string;

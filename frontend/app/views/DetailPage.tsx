@@ -177,7 +177,7 @@ export function DetailCard({task,readOnly,busy,setBusy,setNotice,refreshAll,remo
   return <article className="product-task-card">
     <button className="product-image-preview detail-cover" onClick={()=>dialog.current?.showModal()} aria-label="查看详情页">
       {ready.length?ready.slice(0,2).map(p=><img key={p.url} src={API_BASE+p.url} alt={p.title}/>):running?<Loader2 className="spin" size={32}/>:<Images size={42}/>}
-      <span>详情页 · {ready.length}/{pages.length} 屏</span>
+      <span>{task.detail?.pages[0]?.approved_prompt ? "详情页 · 定稿" : task.detail?.layout==="haircare" ? "详情页 · 锁定版式" : "详情页"} · {ready.length}/{pages.length} 屏</span>
     </button>
     <div className="product-task-body">
       <div className="tool-card-head"><div><strong>{task.product_name}</strong><span>{task.product_category||"未填写分类"}</span></div>

@@ -1,0 +1,27 @@
+# Local Docker Desktop development only. Keep server builds on compose.yaml.
+services:
+  frontend:
+    image: plan-frontend-local-dev
+    build:
+      target: development
+    ports: !override
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: development
+      BACKEND_INTERNAL_URL: http://backend:8000
+      NEXT_PUBLIC_API_BASE: ""
+      WATCHPACK_POLLING: "1000"
+    volumes:
+      - ./frontend/app:/app/app:ro
+      - ./frontend/public:/app/public:ro
+      - ./frontend/guest-login.html:/app/guest-login.html:ro
+      - ./frontend/middleware.ts:/app/middleware.ts:ro
+      - ./frontend/next.config.mjs:/app/next.config.mjs:ro
+  backend:
+    image: plan-backend-local-dev
+    environment:
+      WATCHFILES_FORCE_POLLING: "true"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app", "--reload-dir", "/app/tools"]
+    volumes:
+      - ./backend/app:/app/app:ro
+      - ./backend/tools:/app/tools:ro

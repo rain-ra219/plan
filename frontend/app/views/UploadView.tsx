@@ -54,6 +54,7 @@ export function UploadView({
         <StatusBadge status={content ? "ready" : "waiting"} />
       </div>
       {readOnly ? <div className="readonly-note">演示账号可以查看 CSV 工作流设计与示例文件，但不能上传或写入业务数据。</div> : null}
+      <ol className="import-steps">{["核对字段","选择 CSV","查看清洗结果"].map((label,i)=><li key={label} aria-current={(result?2:content?1:0)===i?"step":undefined}><b>{i+1}</b>{label}</li>)}</ol>
       <div className="upload-guide">
         <div>
           <strong>先确认 CSV 字段</strong>
@@ -76,7 +77,7 @@ export function UploadView({
         </button>
       </div>
       {result ? (
-        <pre className="result-box">{JSON.stringify(result, null, 2)}</pre>
+        <div className="import-output"><h3>清洗结果</h3>{Object.entries(result).map(([key,value])=><div key={key}><strong>{key}</strong>{typeof value==="object"?<pre className="result-box">{JSON.stringify(value,null,2)}</pre>:<span>{String(value)}</span>}</div>)}</div>
       ) : null}
     </section>
   );

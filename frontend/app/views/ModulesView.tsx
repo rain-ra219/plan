@@ -1,6 +1,6 @@
 import type { Module, Capability, ToolManifest } from "../lib/contracts";
 import { CheckCircle2, Power, PowerOff } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { EmptyLine } from "../components/EmptyLine";
 import { StatusBadge } from "../components/StatusBadge";
@@ -22,6 +22,8 @@ export function ModulesView({
   refreshAll: () => Promise<void>;
   setNotice: (value: string) => void;
 }) {
+  const [query,setQuery]=useState("");
+  const found=tools.filter(t=>[t.id,t.name,t.description,t.path].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const capabilityByProvider = useMemo(() => {
     return capabilities.reduce<Record<string, Capability[]>>((acc, capability) => {
       const key = capability.provider_module_id;
@@ -118,11 +120,11 @@ export function ModulesView({
       <section className="panel">
         <div className="panel-head">
           <h2>工具目录</h2>
-          <span>{tools.length} 个工具</span>
+          <span>{found.length} 个工具</span><input type="search" aria-label="搜索工具" placeholder="名称、路径或描述" value={query} onChange={e=>setQuery(e.target.value)}/>
         </div>
         <div className="tool-grid">
-          {tools.length ? (
-            tools.map((tool) => (
+          {found.length ? (
+            found.map((tool) => (
               <article className="tool-card" key={tool.id}>
                 <div className="tool-card-head">
                   <div>
@@ -143,7 +145,7 @@ export function ModulesView({
               </article>
             ))
           ) : (
-            <EmptyLine text="暂无工具 manifest" />
+            <EmptyLine text={query?"没有匹配的工具":"暂无已登记工具"} />
           )}
         </div>
       </section>

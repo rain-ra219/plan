@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import styles from "./assistant.module.css";
 
-export type AuthUser = { department?: string; id: string; username: string; role: "admin" | "user"; avatar?: string };
+export type AuthUser = { unitName?:string; orgRole?:string; department?: string; id: string; username: string; role: "admin" | "user"; avatar?: string };
 export type ReadTool = { server:string; name:string; label:string; fields:string[] };
 type Skill = { key:string; name:string; skill:string; example?:string };
 export type ChatAccess = {
@@ -20,10 +20,10 @@ export type ChatAccess = {
 
 export function departmentLabel(user: AuthUser) {
   const departments: Record<string,string> = {commerce:"电商部", finance:"财务部", hr:"人事部"};
-  return user.role === "admin" ? "管理员" : departments[user.department || ""] || "未分配部门";
+  return user.role === "admin" ? "系统管理员" : user.unitName || departments[user.department || ""] || "未分配部门";
 }
 
-export function Identity({user, access, fill}: {user:AuthUser; access:ChatAccess; fill:(question:string)=>void}) {
+export function Identity({user, access, fill, navigate}: {navigate:(key:string)=>void; user:AuthUser; access:ChatAccess; fill:(question:string)=>void}) {
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const skills = access.agent?.tools || [];
@@ -39,9 +39,9 @@ export function Identity({user, access, fill}: {user:AuthUser; access:ChatAccess
     return ()=>document.removeEventListener("pointerdown", outside);
   }, [open]);
   return <div ref={panel} className={styles.identity} onKeyDown={e=>{
-    if(e.key==="Escape") {setOpen(false);panel.current?.querySelector("button")?.focus()}
+    if(e.key==="Escape" && open) {e.preventDefault();setOpen(false);panel.current?.querySelector("button")?.focus()}
   }} onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)}}>
-    <button className={styles.trigger} type="button" aria-expanded={open} aria-controls="tool-access"
+    <button className={styles.trigger} type="button" aria-label="我的工具权限" title="我的工具权限" aria-expanded={open} aria-controls="tool-access"
       onClick={()=>setOpen(!open)}>
       <ShieldCheck size={18}/>
       <span><b>{user.username}</b><small>{departmentLabel(user)}</small></span>
@@ -56,7 +56,7 @@ export function Identity({user, access, fill}: {user:AuthUser; access:ChatAccess
       {!!queries.length && <><h3>只读查询</h3>{queries.map(t=>
         <div key={t.server+"/"+t.name}>{t.label}</div>)}</>}
       {!!manual.length && <><h3>工作台入口</h3><div className={styles.links}>
-        {manual.map(([key,name])=><a key={key} href={"/admin?view="+encodeURIComponent(key)}>{name}</a>)}
+        {manual.map(([key,name])=><button key={key} onClick={()=>{setOpen(false);navigate(key)}}>{name}</button>)}
       </div></>}
       {!count && <small>当前账号未分配工具。</small>}
       <h3>已授权知识库 · {access.knowledgeBaseCount}</h3>

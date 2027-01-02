@@ -181,7 +181,7 @@ export function McpView({
           <h2>MCP 服务</h2>
           <span>{servers.length} 个服务</span>
         </div>
-        <div className="mcp-create-row">
+        <details className="fold-form" open={!servers.length}><summary>添加 MCP 服务</summary><div className="mcp-create-row">
           <input placeholder="服务名称，例如 PDF MCP" value={name} onChange={(event) => setName(event.target.value)} />
           <input placeholder="HTTP endpoint，例如 http://host:port/mcp" value={endpointUrl} onChange={(event) => setEndpointUrl(event.target.value)} />
           <select aria-label="MCP认证方式" value={authType} onChange={(event) => setAuthType(event.target.value)}>
@@ -200,7 +200,7 @@ export function McpView({
             添加服务
           </button>
         </div>
-        <div className="tool-grid">
+        </details><div className="tool-grid">
           {servers.length ? (
             servers.map((server) => (
               <article className="tool-card" key={server.id}>

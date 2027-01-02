@@ -23,6 +23,8 @@ export function MainImageView({
   refreshAll: () => Promise<void>;
   readOnly?: boolean;
 }) {
+  const [keyword,setKeyword]=useState("");
+  const visibleTasks=tasks.filter(t=>[t.product_name,t.product_category,t.prompt].join(" ").toLowerCase().includes(keyword.trim().toLowerCase()));
   const [productName, setProductName] = useState("");
   const [productCategory, setProductCategory] = useState("");
   const [ratio, setRatio] = useState("1:1");
@@ -188,11 +190,11 @@ export function MainImageView({
       <section className="panel">
         <div className="panel-head">
           <h2>历史记录</h2>
-          <span>{tasks.length}</span>
+          <span>{visibleTasks.length} / {tasks.length}</span><input type="search" aria-label="搜索生成记录" placeholder="商品名称、分类或提示词" value={keyword} onChange={e=>setKeyword(e.target.value)}/>
         </div>
-        {tasks.length ? (
+        {visibleTasks.length ? (
           <div className="product-task-grid">
-            {tasks.map((task) => task.detail ? (
+            {visibleTasks.map((task) => task.detail ? (
               <DetailCard key={task.id} {...{task,readOnly,busy,setBusy,setNotice,refreshAll}} remove={()=>void deleteTask(task)}/>
             ) : (
               <article className="product-task-card" key={task.id}>
@@ -218,7 +220,7 @@ export function MainImageView({
                     </div>
                     <StatusBadge status={busy === task.id ? "running" : task.main_image_status || "unknown"} />
                   </div>
-                  <p>{task.prompt || "未填写额外提示词"}</p>
+                  {task.prompt && <details><summary>查看提示词</summary><p>{task.prompt}</p></details>}
                   <div className="tool-meta">
                     <span>主图</span>
                     <span>{task.main_image_ratio || "1:1"}</span>
@@ -244,7 +246,7 @@ export function MainImageView({
             ))}
           </div>
         ) : (
-          <EmptyLine text="暂无生成记录" />
+          <EmptyLine text={keyword?"没有匹配的生成记录":"暂无生成记录"} />
         )}
       </section>
     </div>

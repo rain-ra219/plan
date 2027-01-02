@@ -67,6 +67,10 @@ def generate_text(
             payload["thinking"] = {"type":"disabled"}
     if config.get("_skill_planning"):
         payload["max_tokens"]=256
+    if config.get("_secretary_run"):
+        payload["max_tokens"] = 2400
+        if "deepseek" in model.lower():
+            payload["thinking"] = {"type": "disabled"}
     try:
         options = {"timeout": 12} if config.get("_skill_planning") else ({"timeout": 25} if config.get("_demo_plan") else {})
         if config.get("_detail_plan") and images:

@@ -38,3 +38,14 @@
 .memoryExample span{padding:7px 10px;border-radius:6px;background:#e8edf3;color:#52647b;font-size:13px;text-align:center;flex:1 0 auto}
 .memoryExample span[data-used=true]{background:#dbeafe;color:#144aa8}
 .memoryExample span[data-new]{background:#205cc7;color:white}
+
+.page{color:#24293a}
+.panel,.grid article,.teams button{border-color:#e6e9f0}
+.page nav.tabs{display:flex;border:none;padding:5px;border-radius:12px;background:#eef1f7;gap:4px}
+.page nav.tabs button{background:none;border:0;color:#535e75;padding:9px 13px;font-weight:500}
+.page nav.tabs button[aria-pressed=true]{background:white;color:#365dc3;box-shadow:0 2px 5px #17264410}
+.page .primary{background:#466de1;border-color:transparent}
+.page .secondary{color:#404960;border-color:#e1e6ef}
+.page .teams button[aria-pressed=true]{background:linear-gradient(105deg,#eaf5ff,#f1efff);border-color:#d4dfff;box-shadow:none}
+.page .resolved{background:#f5f7fd;border-color:#eceff7}
+@container page (max-width:780px){.columns{grid-template-columns:minmax(0,1fr)}}

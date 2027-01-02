@@ -3,16 +3,19 @@ import { useState } from "react";
 
 export function DataView({ leads, customers }: { leads: Lead[]; customers: Customer[] }) {
   const [tab, setTab] = useState<"leads" | "customers">("leads");
+  const [q,setQ]=useState("");
+  const match=(row:{customer_name?:string|null;contact_person?:string|null;source_platform?:string|null})=>[row.customer_name,row.contact_person,row.source_platform].join(" ").toLowerCase().includes(q.trim().toLowerCase());
+  const entries=leads.filter(match), clients=customers.filter(match);
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>业务数据</h2>
+        <input type="search" placeholder="搜索客户、联系人或平台" aria-label="搜索业务数据" value={q} onChange={e=>setQ(e.target.value)}/>
         <div className="segmented">
           <button className={tab === "leads" ? "active" : ""} onClick={() => setTab("leads")}>
-            线索
+            线索 {entries.length}
           </button>
           <button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>
-            客户
+            客户 {clients.length}
           </button>
         </div>
       </div>
@@ -32,7 +35,7 @@ export function DataView({ leads, customers }: { leads: Lead[]; customers: Custo
               </tr>
             </thead>
             <tbody>
-              {leads.map((lead) => (
+              {entries.map((lead) => (
                 <tr key={lead.id}>
                   <td>{lead.customer_name}</td>
                   <td>{lead.contact_person || "-"}</td>
@@ -64,7 +67,7 @@ export function DataView({ leads, customers }: { leads: Lead[]; customers: Custo
               </tr>
             </thead>
             <tbody>
-              {customers.map((customer) => (
+              {clients.map((customer) => (
                 <tr key={customer.id}>
                   <td>{customer.customer_name}</td>
                   <td>{customer.contact_person || "-"}</td>
@@ -81,6 +84,7 @@ export function DataView({ leads, customers }: { leads: Lead[]; customers: Custo
           </table>
         </div>
       )}
+      {!(tab==="leads"?entries:clients).length&&<div className="empty-line">{q?"没有匹配的记录":"暂无记录"}</div>}
     </section>
   );
 }

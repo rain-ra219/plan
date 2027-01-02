@@ -1,4 +1,7 @@
 .git
+.pytest_cache
+.ruff_cache
+generated-images
 .github
 .agents
 .codex

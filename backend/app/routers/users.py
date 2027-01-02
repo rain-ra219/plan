@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from ..organization import account_changed, directory, profile
 from ..auth import ROLE_ADMIN, ROLE_USER, create_user_id, ensure_auth_schema, hash_password
 from ..departments import Department
 from ..database import get_conn, now_iso
@@ -197,7 +198,8 @@ def protect_target(conn, request, user_id, hr):
         if not current["enabled"] or current["department"] != "hr" or current["role"] != ROLE_USER:
             raise HTTPException(403, "人事权限已变更")
     row = load_user(conn, user_id)
-    if hr and (row["role"] != ROLE_USER or user_id == request.state.user_id or user_id == "user_admin"):
+    if hr and (row["role"] != ROLE_USER or user_id == request.state.user_id or user_id == "user_admin"
+               or profile(directory(conn), user_id, row["role"], row["department"])["orgRole"] != "employee"):
         raise HTTPException(403, "不能管理该账号")
     return row
 
@@ -219,7 +221,9 @@ def list_users(request: Request, keyword: str = "") -> list[dict[str, Any]]:
             ).fetchall()
         else:
             rows = conn.execute("SELECT * FROM users ORDER BY updated_at DESC").fetchall()
-        return [user_dict(conn, row, hr) for row in rows if not hr or (row["role"] == ROLE_USER and row["id"] != "user_admin")]
+        org = directory(conn)
+        return [user_dict(conn, row, hr) for row in rows if not hr or (
+            row["id"] != "user_admin" and profile(org, row["id"], row["role"], row["department"])["orgRole"] == "employee")]
 
 
 @router.post("/api/admin/users")
@@ -235,8 +239,8 @@ def create_user(payload: UserCreatePayload, request: Request) -> dict[str, Any]:
     current = now_iso()
     with get_conn() as conn:
         ensure_user_knowledge_access_schema(conn)
+        conn.execute("BEGIN IMMEDIATE")
         if hr:
-            conn.execute("BEGIN IMMEDIATE")
             actor = load_user(conn, request.state.user_id)
             if not actor["enabled"] or actor["department"] != "hr" or actor["role"] != ROLE_USER:
                 raise HTTPException(403, "人事权限已变更")
@@ -252,6 +256,7 @@ def create_user(payload: UserCreatePayload, request: Request) -> dict[str, Any]:
                 (user_id, username, hash_password(password), role, current, current, payload.department),
             )
             replace_user_knowledge_base_access(conn, user_id, role, knowledge_base_ids)
+            account_changed(conn, user_id)
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="用户名已经存在") from exc
         return user_dict(conn, load_user(conn, user_id), hr)
@@ -298,6 +303,8 @@ def update_user(user_id: str, payload: UserUpdatePayload, request: Request) -> d
                 """,
                 (username, password_hash, role, int(enabled), now_iso(), department, int(changed), user_id),
             )
+            account_changed(conn, user_id, disabled=not enabled,
+                            previous_group=row["department"] if changed else None)
             replace_user_knowledge_base_access(conn, user_id, role, knowledge_base_ids)
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="用户名已经存在") from exc
@@ -319,6 +326,7 @@ def delete_user(user_id: str, request: Request) -> dict[str, str]:
         if chat_table:
             conn.execute("DELETE FROM chat_sessions WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        account_changed(conn, user_id, remove=True)
     return {"status": "deleted", "id": user_id}
 
 

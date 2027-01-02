@@ -19,6 +19,12 @@ ENV no_proxy=$NO_PROXY
 COPY frontend/package*.json ./
 RUN npm ci --no-audit --no-fund
 
+FROM deps AS development
+RUN mkdir -p /app/.next && chown node:node /app /app/.next
+COPY frontend/package*.json frontend/tsconfig.json frontend/next-env.d.ts ./
+USER node
+CMD ["./node_modules/.bin/next", "dev", "--hostname", "0.0.0.0", "--port", "3000"]
+
 FROM base AS builder
 
 WORKDIR /app

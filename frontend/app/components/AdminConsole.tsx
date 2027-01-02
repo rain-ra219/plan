@@ -1,6 +1,9 @@
 "use client";
 
 import {
+  PanelRight,
+  ListChecks,
+  Building2,
   CircleUserRound,
   Calculator,
   Bot,
@@ -33,7 +36,14 @@ import dynamic from "next/dynamic";
 import { ToolBoundary } from "./ToolBoundary";
 
 import "../views/workbench.css";
+import "../chat/secretary.css";
+import "../admin/sky.css";
+import "../admin/interior.css";
+import {useSecretary} from "../chat/useSecretary";
+const Secretary = dynamic(()=>import("../chat/ChatPage"));
 import { DashboardView } from "../views/DashboardView";
+import { Work } from "../views/Work";
+import { OrganizationView, roleTitles, type Directory } from "../views/OrganizationView";
 import { api, initialAccess } from "../lib/api";
 import { Products, type ProductList } from "../views/Products";
 
@@ -54,12 +64,12 @@ const FinanceWorkspace = dynamic(() => import("../views/FinanceWorkspace").then(
 const AgentCenter = dynamic(() => import("../views/AgentCenter").then(m => m.AgentCenter));
 const XhsWeeklyReportView = dynamic(() => import("../views/XhsWeeklyReportView").then(m => m.XhsWeeklyReportView));
 
-type ViewId = "products" | "agents" | "account" | "finance" | "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
+type ViewId = "work" | "organization" | "products" | "agents" | "account" | "finance" | "dashboard" | "modules" | "mcp" | "mainImage" | "xhsReport" | "knowledge" | "configs" | "upload" | "intake" | "workflows" | "runs" | "data" | "users";
 
 import type { Module, Capability, ToolManifest, McpServer, McpMapping, McpCallLog, Dashboard, WorkflowRun, WorkflowDefinition, TaskLog, UploadHistory, FeishuBase, FeishuTableConfig, IntakeListener, IntakeRun, QueueTask, Lead, Customer, ProductTask } from "../lib/contracts";
 
 type NavigationItem = { id: ViewId; label: string; icon: React.ComponentType<{ size?: number }> };
-type NavigationGroupId = "agents" | "account" | "finance" | "overview" | "automation" | "knowledge" | "intake" | "system" | "business" | "users";
+type NavigationGroupId = "work" | "organization" | "agents" | "account" | "finance" | "overview" | "automation" | "knowledge" | "intake" | "system" | "business" | "users";
 type NavigationGroup = {
   id: NavigationGroupId;
   label: string;
@@ -68,6 +78,9 @@ type NavigationGroup = {
 };
 
 type AuthUser = {
+  orgRole: keyof typeof roleTitles;
+  unitId: string;
+  unitName: string;
   access?: Record<string,string>;
   department: "commerce" | "finance" | "hr" | "";
   authenticated: boolean;
@@ -82,6 +95,10 @@ const navigationGroups: NavigationGroup[] = [
     label: "概览",
     icon: LayoutDashboard,
     items: [{ id: "dashboard", label: "工作台首页", icon: LayoutDashboard }]
+  },
+  {
+    id: "work", label: "任务中心", icon: ListChecks,
+    items: [{id:"work", label:"任务中心", icon:ListChecks}]
   },
   {
     id: "business",
@@ -127,6 +144,10 @@ const navigationGroups: NavigationGroup[] = [
     ]
   },
   {
+    id: "organization", label: "组织管理", icon: Building2,
+    items: [{id:"organization", label:"组织管理", icon:Building2}]
+  },
+  {
     id: "users",
     label: "用户管理",
     icon: Users,
@@ -148,7 +169,8 @@ const retained = new Set<ViewId>(["account","products","finance"]);
 
 function initialView(): ViewId {
   if (typeof window === "undefined") return "dashboard";
-  const value = new URLSearchParams(window.location.search).get("view") as ViewId | null;
+  const params = new URLSearchParams(window.location.search);
+  const value = params.get(params.get("view")==="assistant"?"from":"view") as ViewId | null;
 
   return value && viewIds.has(value) ? value : "dashboard";
 }
@@ -158,8 +180,9 @@ function groupsFor(user: AuthUser) {
   return navigationGroups.map(group => ({
     ...group,
     items: group.items
-      .filter(item => item.id === "account" || (item.id === "dashboard" && user.role === "admin") || access[item.id])
-      .map(item => ({ ...item, label: access[item.id] || item.label }))
+      .filter(item => item.id === "account" || item.id === "work" || item.id === "dashboard" ||
+        (item.id === "organization" && (user.role === "admin" || ["owner","manager"].includes(user.orgRole))) || access[item.id])
+      .map(item => ({ ...item, label: item.id==="organization" && user.orgRole==="manager" ? "我的部门" : access[item.id] || item.label }))
   })).filter(group => group.items.length);
 }
 
@@ -176,7 +199,7 @@ function startView(user:AuthUser, access:Record<string,string>, requested:string
 
 export default function ConsolePage({initial}:{initial?:Initial}) {
   const [start] = useState(() => {
-    if (!initial || (initial.user.role !== "admin" && !initial.user.department)) return;
+    if (!initial || initial.view==="assistant") return;
     const page = startView(initial.user, initial.access, initial.view);
     if (page.view === "dashboard" || page.view === "products") return page;
   });
@@ -186,9 +209,14 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
   const refreshSequence = useRef(0);
   const currentView = useRef(view);
   currentView.current = view;
-  const changeView = (next: ViewId) => {
+  const [requestedTask,setRequestedTask]=useState<{id:string}>();
+  const changeView = (next: ViewId, taskId?:string) => {
     if (authUser && !groupsFor(authUser).some(g=>g.items.some(i=>i.id===next))) return;
     setMobileNav(false);
+    if(secretary.mode==="full" || taskId) secretary.show("hidden",next);
+    setRequestedTask(taskId ? {id:taskId} : undefined);
+    if(next!==view)secretary.setProduct(undefined);
+    if(next==="organization") setUnitFilter("*");
     if (next !== view) {
       const url = new URL(window.location.href);
       url.searchParams.set("view", next);
@@ -201,6 +229,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
   const [expandedGroup, setExpandedGroup] = useState<NavigationGroupId | null>(start?.group ?? null);
   const recorded = useRef("");
   const [authUser, setAuthUser] = useState<AuthUser | null>(start?.account ?? null);
+  const secretary=useSecretary(authUser?.id,view);
   const [warm, setWarm] = useState<ViewId[]>([]);
   const permittedViews = authUser ? groupsFor(authUser).flatMap(g=>g.items.map(i=>i.id)) : [];
   const keep = (id:ViewId) => permittedViews.includes(id) && (view === id || warm.includes(id));
@@ -212,6 +241,8 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     if (!authUser) return;
     prepare(view);
   }, [authUser, view]);
+  const [unitFilter,setUnitFilter] = useState("*");
+  const [directory, setDirectory] = useState<Directory | null>(null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(initial?.dashboard ?? null);
   const [modules, setModules] = useState<Module[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
@@ -248,7 +279,10 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
       catch (error) { failures.push(`${path}: ${error instanceof Error ? error.message : "加载失败"}`); }
     };
     const jobs: Promise<void>[] = [];
-    if (["dashboard"].includes(targetView)) jobs.push(load<Dashboard>("/api/dashboard?summary=true", setDashboard));
+    if (targetView==="organization" || (targetView==="dashboard" && authUser?.role!=="admin")) {
+      jobs.push(load<Directory>("/api/auth/organization", setDirectory));
+    }
+    if (targetView==="dashboard" && authUser?.role==="admin") jobs.push(load<Dashboard>("/api/dashboard?summary=true", setDashboard));
     if (["modules", "configs"].includes(targetView)) jobs.push(load<Module[]>("/api/modules", setModules));
     if (["modules"].includes(targetView)) jobs.push(load<Capability[]>("/api/capabilities", setCapabilities));
     if (["modules"].includes(targetView)) jobs.push(load<ToolManifest[]>("/api/tools", setTools));
@@ -278,10 +312,6 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     const initialize = async () => {
       try {
         const [user,access] = initial ? [initial.user,initial.access] as const : await initialAccess<AuthUser,Record<string,string>>("/api/auth/capabilities");
-        if (user.role !== "admin" && !user.department) {
-          window.location.replace("/chat");
-          return;
-        }
         const page = startView(user, access, initialView());
         setAuthUser(page.account);
         setView(page.view);
@@ -302,12 +332,12 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     const token = authUser.id + ":" + view;
     if (recorded.current === token) return;
     recorded.current = token;
-    if (view !== "dashboard" && view !== "account") {
+    if (view !== "dashboard" && view !== "work" && view !== "organization" && view !== "account") {
       void api("/api/auth/account/open/" + view, { method:"POST" }).catch(() => undefined);
     }
   }, [view, authUser?.id]);
 
-  const currentTitle = navigation.find((item) => item.id === view)?.label ?? "仪表盘";
+  const currentTitle = (authUser && groupsFor(authUser).flatMap(group=>group.items).find(item=>item.id===view)?.label) ?? "工作台首页";
 
   const logout = async () => {
     setAuthUser(null);
@@ -325,7 +355,8 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
       try {
         const {user:me,access:next}=await api<{user:AuthUser;access:Record<string,string>}>("/api/auth/capabilities?initial=true", {signal:AbortSignal.timeout(30000)});
         if (!disposed && (me.id !== authUser.id || me.department !== authUser.department ||
-            me.role !== authUser.role || JSON.stringify(next)!==JSON.stringify(authUser.access))) {
+            me.role !== authUser.role || me.orgRole !== authUser.orgRole || me.unitId !== authUser.unitId ||
+            me.unitName !== authUser.unitName || JSON.stringify(next)!==JSON.stringify(authUser.access))) {
           setAuthUser(null);
           setWarm([]);
           window.location.reload();
@@ -345,9 +376,17 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
     };
   }, [authUser]);
   if (!authUser) return <main style={{padding:32}}>{notice || "正在加载工作台…"}{notice&&<button className="button secondary" onClick={()=>location.reload()}>重新加载</button>}</main>;
-  const roleLabel = authUser.role === "admin" ? "管理员" : {commerce:"电商部",finance:"财务部",hr:"人事部","":"员工"}[authUser.department];
+  const roleLabel = authUser.role === "admin" ? "系统管理员" : roleTitles[authUser.orgRole] || "员工";
+  function openFromAssistant(key:string, taskId?:string) {
+    if(!authUser)return;
+    const group=groupsFor(authUser).find(g=>g.items.some(item=>item.id===key));
+    if(!group)return;
+    if(secretary.mode==="dock")secretary.show("hidden",key);
+    setExpandedGroup(group.items.length>1?group.id:null);
+    changeView(key as ViewId,taskId);
+  }
   return (
-    <main className="shell plan-console">
+    <main className="shell plan-console" data-secretary={secretary.mode} data-view={view}>
       <aside className="sidebar">
         <div className="sidebar-intro">
           <div className="brand">
@@ -358,11 +397,15 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
             </div>
           </div>
           <button className="nav-mobile-toggle" aria-label="功能导航" aria-controls="console-nav" aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button>
-          <a className="chat-launch" href="/chat">
+          <button className="chat-launch" title="AI 小秘" aria-pressed={secretary.mode==="full"} onClick={()=>{
+            setMobileNav(false);
+            secretary.show(secretary.mode==="full"?"hidden":"full");
+          }}>
             <span className="chat-launch-icon" aria-hidden="true"><MessageSquare size={18} /></span>
-            <span>{authUser.department?"部门智能助手":"用户端问答"}</span>
+            <span>AI 小秘</span>
+            {!!secretary.brief?.count && <b className="secretary-count" aria-label={secretary.brief.count+" 项待处理"}>{secretary.brief.count}</b>}
             <ArrowRight className="chat-launch-arrow" size={16} aria-hidden="true" />
-          </a>
+          </button>
         </div>
         <nav id="console-nav" aria-label="后台功能" className={`nav-list${mobileNav ? " mobile-open" : ""}`}>
           {groupsFor(authUser).map((group) => {
@@ -371,9 +414,9 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
               const Icon = item.icon;
               return (
                 <button
-                  key={group.id}
+                  key={group.id} title={item.label}
                   onPointerEnter={()=>prepare(item.id)} onFocus={()=>prepare(item.id)}
-                  className={view === item.id ? "nav-item nav-overview active" : "nav-item nav-overview"}
+                  className={secretary.mode!=="full" && view === item.id ? "nav-item nav-overview active" : "nav-item nav-overview"}
                   onClick={() => {
                     changeView(item.id);
                     setExpandedGroup(null);
@@ -387,11 +430,11 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
 
             const GroupIcon = group.icon;
             const isOpen = expandedGroup === group.id;
-            const containsActiveView = group.items.some((item) => item.id === view);
+            const containsActiveView = secretary.mode!=="full" && group.items.some((item) => item.id === view);
             return (
               <div className="nav-section" key={group.id}>
                 <button
-                  className={`nav-group-trigger${isOpen ? " open" : ""}${containsActiveView ? " current" : ""}`}
+                  title={group.label} className={`nav-group-trigger${isOpen ? " open" : ""}${containsActiveView ? " current" : ""}`}
                   onClick={() => setExpandedGroup(isOpen ? null : group.id)}
                   aria-expanded={isOpen}
                   aria-controls={`nav-group-${group.id}`}
@@ -412,7 +455,7 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
                   <button
                     key={item.id}
                     onPointerEnter={()=>prepare(item.id)} onFocus={()=>prepare(item.id)}
-                    className={view === item.id ? "nav-item active" : "nav-item"}
+                    className={secretary.mode!=="full" && view === item.id ? "nav-item active" : "nav-item"}
                     onClick={() => changeView(item.id)}
                     tabIndex={isOpen ? 0 : -1}
                   >
@@ -433,7 +476,9 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
         <header className="topbar">
           <h1>{currentTitle}</h1>
           <div className="topbar-actions">
-            {view !== "users" && view !== "finance" && view !== "account" && view !== "agents" ? (
+            <button className="button secondary secretary-toggle" title="侧边打开 AI 小秘" aria-label="侧边打开 AI 小秘" aria-pressed={secretary.mode==="dock"}
+              onClick={()=>secretary.show(secretary.mode==="dock"?"hidden":"dock")}><PanelRight size={16}/><span>AI 小秘</span></button>
+            {view !== "work" && view !== "users" && view !== "finance" && view !== "account" && view !== "agents" ? (
               <button className="button secondary" onClick={() => view === "products" ? productRefresh.current?.click() : void refreshAll()} disabled={loading}>
                 {loading ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                 刷新
@@ -459,9 +504,9 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
             </div>
           ) : null}
 
-          <div key={authUser.id} className="view-stage">
+          <div key={authUser.id} className="view-stage" data-view={view}>
             {keep("account") && <div hidden={view!=="account"}><ToolBoundary><AccountView active={view==="account"} open={key => {
-              if (key === "assistant") { window.location.assign("/chat"); return; }
+              if (key === "assistant") { secretary.show("full"); return; }
               const group = groupsFor(authUser).find(g => g.items.some(item => item.id === key));
               if (group) {
                 setExpandedGroup(group.items.length > 1 ? group.id : null);
@@ -469,10 +514,24 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
               }
             }}/></ToolBoundary></div>}
             {keep("finance") && <div hidden={view!=="finance"}><ToolBoundary><FinanceWorkspace/></ToolBoundary></div>}
-            {keep("products") && <div hidden={view!=="products"}><ToolBoundary><Products refreshButton={productRefresh} initial={initial?.data} active={view==="products"} employee={authUser.role!=="admin"}/></ToolBoundary></div>}
+            {keep("products") && <div hidden={view!=="products"}><ToolBoundary><Products ask={product=>{secretary.setProduct(product);secretary.show("dock")}} refreshButton={productRefresh} initial={initial?.data} active={view==="products"} employee={authUser.role!=="admin"}/></ToolBoundary></div>}
             <ToolBoundary key={view}>
             {view === "agents" && <AgentCenter/>}
-            {view === "dashboard" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target) => {
+            {view === "work" && <Work requested={requestedTask}/>}
+            {view === "dashboard" && <Work compact go={()=>changeView("work")}/>}
+            {(view === "organization" || (view==="dashboard" && authUser.role!=="admin")) &&
+              (directory ? <OrganizationView data={directory} home={view==="dashboard"} initialFilter={unitFilter} tools={authUser.access ?? {}}
+                saved={next=>setDirectory(old=>old && old.version>next.version ? old : next)}
+                open={(key,unit)=>{
+                  if(key==="assistant"){secretary.show("full");return;}
+                  const group = groupsFor(authUser).find(g=>g.items.some(i=>i.id===key));
+                  if(group) {
+                    changeView(key as ViewId);
+                    if(unit!==undefined) setUnitFilter(unit);
+                    setExpandedGroup(group.items.length>1 ? group.id : null);
+                  }
+                }}/> : loading && <p>正在加载组织信息…</p>)}
+            {view === "dashboard" && authUser.role==="admin" && <DashboardView dashboard={dashboard} loading={loading} onOpen={(target) => {
               changeView(target);
               setExpandedGroup(navigationGroups.find(group => group.items.some(item => item.id === target))?.id ?? null);
             }} />}
@@ -542,6 +601,16 @@ export default function ConsolePage({initial}:{initial?:Initial}) {
           </div>
         </div>
       </section>
+      {secretary.alert && (view!=="work" || secretary.mode==="full") && <aside role="status" className="sec-alert">
+        <button onClick={()=>{openFromAssistant("work",(secretary.alert!.commission?"run:":"")+secretary.alert!.id);secretary.dismiss()}}>
+          <strong>AI 小秘 · {secretary.alert.overdue?"已逾期 · ":secretary.alert.soon?"24 小时内到期 · ":""}{secretary.alert.label}</strong>
+          <span>{secretary.alert.title} →</span>
+        </button><button aria-label="关闭提醒" onClick={secretary.dismiss}>×</button>
+      </aside>}
+      {secretary.mounted && <section key={authUser.id} aria-label="AI 小秘" className="secretary-region" hidden={secretary.mode==="hidden"}>
+        <ToolBoundary><Secretary mode={secretary.mode} change={secretary.show} page={currentTitle} brief={secretary.brief}
+          navigate={openFromAssistant} product={secretary.product} dismissProduct={()=>secretary.setProduct(undefined)}/></ToolBoundary>
+      </section>}
     </main>
   );
 }

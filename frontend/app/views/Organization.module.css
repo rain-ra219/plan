@@ -1,0 +1,58 @@
+.page {display:grid;gap:18px;min-width:0;color:#182941;font-size:14px}
+.panel,.dialog {min-width:0;background:white;border:1px solid #dce4ef;border-radius:12px;padding:24px;box-shadow:0 2px 5px #12244506}
+.page h2 {font-size:18px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.page p {color:#66758a;margin:6px 0;font-size:14px;line-height:1.6}
+.row,.buttons,.quick,.dialog footer,.page button,.page a,.empty,.find,.units strong {display:flex;align-items:center;gap:8px}
+.row,.buttons,.quick {flex-wrap:wrap;gap:12px}
+.row {justify-content:space-between}
+.page button,.page a {border:1px solid #dae2ef;border-radius:8px;background:white;color:#263850;font:inherit;padding:9px 14px;text-decoration:none;cursor:pointer;justify-content:center}
+.page button:hover,.page a:hover,.units button[aria-pressed=true] {border-color:#80a9ff;color:#1854c6;background:#f3f7ff}
+.page button:disabled {opacity:.6;cursor:wait}
+.page .primary {background:#2463eb;border-color:#2463eb;color:white}
+.page .primary:hover {color:white;background:#154eca}
+.page .danger {color:#fff;background:#ba2828}
+.stats,.units {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin-top:20px}
+.stats div {padding:16px;border-radius:10px;background:#f6f8fc;color:#586880}
+.stats b {font-size:21px;display:block;margin-top:9px;color:#182941;overflow-wrap:anywhere}
+.units button {align-items:start;flex-direction:column;padding:16px;overflow-wrap:anywhere;min-width:0}
+.units strong,.units span {max-width:100%;text-align:left}
+.units span {color:#62748b;font-size:13px}
+.units svg {flex:none}
+.quick {margin-top:16px}
+.page .line {width:100%;border:0;border-top:1px solid #ecf0f6;border-radius:0;margin-top:12px;padding:14px 0;justify-content:space-between}
+.scroll {overflow:auto;margin-top:20px}
+.page .scroll table {min-width:0;border-collapse:collapse;width:100%;font-size:14px;text-align:left;white-space:nowrap}
+.scroll th,.scroll td {padding:14px 12px;border-bottom:1px solid #edf1f6}
+.scroll th {background:#f6f8fc;font-size:13px;color:#4c5c73}
+.scroll button {font-size:13px;color:#205dd5;padding:6px 10px}
+.tag {padding:5px 9px;background:#edf4ff;color:#1d54bb;border-radius:6px;font-size:13px}
+.empty {padding:26px 0;justify-content:center}
+.find,.dialog input,.dialog select {border:1px solid #d8e0ed;padding:9px 12px;border-radius:8px;width:100%;font:inherit;box-sizing:border-box;color:inherit;background:white}
+.find {max-width:245px;color:#68768c}
+.find input {border:0;background:transparent;font:inherit;min-width:0;padding:0;color:#182941}
+.dialog {width:min(420px,92vw);box-sizing:border-box;color:inherit;margin:auto}
+.dialog::backdrop {background:#1325475c}
+.dialog form,.dialog label {display:grid;gap:16px}
+.dialog label {gap:8px}
+.dialog footer {justify-content:flex-end}
+.page .warning {color:#9b4516;background:#fff6e8;padding:10px;border-radius:6px}
+.page .success {color:#0b805a}
+@media(max-width:780px){
+  .page .scroll table,.scroll tbody {display:block;min-width:0;width:100%}
+  .scroll thead {display:none}
+  .scroll tr {display:grid;gap:8px;border-top:1px solid #e3e9f2;padding:14px 0}
+  .scroll td {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0;border:none;white-space:normal;overflow-wrap:anywhere}
+  .scroll td:first-child {font-size:16px}
+  .scroll td[data-label]::before {content:attr(data-label);color:#64748b;font-size:13px;flex:none}
+}
+@media(max-width:680px){.panel,.dialog{padding:16px}.units,.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.units button {padding:12px}.find {max-width:100%}.buttons{gap:6px}}
+
+.page{color:#24293a}
+.panel,.dialog{border-color:#e6e9f0;border-radius:16px;box-shadow:none}
+.page .primary{background:#466de1;border-color:transparent}
+.page .units button{background:#f7f9fd;border:1px solid transparent;border-radius:12px}
+.page .units button[aria-pressed=true]{background:linear-gradient(115deg,#e8f4ff,#f2efff);color:#385acb;border-color:#ccd8ff}
+.page .stats div{background:#edf4ff;border-radius:12px}
+.page .stats div:nth-child(2n){background:#f1efff}
+.page .stats div:nth-child(3n){background:#eaf9f4}
+.page .scroll button{border-color:transparent;background:#eef3ff;font-size:13px}

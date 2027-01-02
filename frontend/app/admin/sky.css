@@ -1,0 +1,50 @@
+.plan-console.shell{--border:#e6eaf2;--text:#1a2030;--muted:#66728a;--blue:#507fea;--teal:#507fea;--green:#507fea;--surface-soft:#f7f9fd;background:#f7f9fc;color:#1a2030}
+.plan-console[data-view=dashboard] .workspace{background:white}
+.plan-console .sidebar{background:#fff;color:#242939;border-color:#eaedf4}
+.plan-console .sidebar-intro,.plan-console .brand{border-color:#ecedf5}
+.plan-console .sidebar .brand strong{color:#1d2333;font-size:17px}
+.plan-console .sidebar .brand span{color:#758096}
+.plan-console .sidebar .brand-mark{color:white;background:linear-gradient(140deg,#68b7ff,#8877eb);border-radius:12px;flex:none;width:38px;height:38px;box-shadow:0 4px 10px #657eee26}
+.plan-console .sidebar :is(.nav-item,.nav-group-trigger,.nav-mobile-toggle){color:#525b6d;font-weight:500;border-color:transparent;border-radius:11px}
+.plan-console .sidebar :is(.nav-item,.nav-group-trigger):hover,.plan-console .sidebar .nav-group-trigger.open{color:#3266cf;background:#eff5ff}
+.plan-console .sidebar :is(.nav-item.active,.nav-group-trigger.current){background:#202533;color:white;border-color:transparent}
+.plan-console .sidebar button.chat-launch{background:linear-gradient(115deg,#e2f3ff,#eee9ff);color:#3a55a6;border:0}
+.plan-console .sidebar button.chat-launch[aria-pressed=true]{background:linear-gradient(115deg,#5faffb,#9a8df9);color:white}
+.plan-console .sidebar .chat-launch-icon{background:none;color:inherit}
+.plan-console .topbar{box-shadow:none;border-color:#ebedf5}
+.plan-console .topbar h1{letter-spacing:0;font-weight:650}
+.plan-console .topbar .secretary-toggle{border-color:#e6e7ff;background:linear-gradient(105deg,#eff8ff,#f5efff);color:#4565bf}
+.plan-console .topbar .avatar{background:#edf0ff;color:#565bb2}
+.plan-console .view-stage[data-view=dashboard]{display:grid;gap:26px;min-width:0}
+.plan-console .workspace-body{scrollbar-width:thin;scrollbar-color:#dce2ef transparent}
+@media(min-width:981px){
+.plan-console.shell,.plan-console.shell[data-secretary=full]{grid-template-columns:76px minmax(0,1fr)}
+.plan-console.shell[data-secretary=dock]{grid-template-columns:76px minmax(0,1fr)}
+.plan-console .sidebar{width:76px;overflow:hidden;position:relative;z-index:14;transition:width .24s cubic-bezier(.22,.74,.25,1),box-shadow .25s}
+.plan-console .sidebar:is(:hover,:has(:focus-visible)){width:222px;box-shadow:12px 0 32px #15284710}
+.plan-console .sidebar .brand{padding-left:19px;white-space:nowrap}
+.plan-console .sidebar .nav-list{padding:16px;gap:6px;scrollbar-width:none}
+.plan-console .sidebar .nav-list button{padding-left:12px;min-width:42px;white-space:nowrap;font-size:14px}
+.plan-console .sidebar button svg{flex:none}
+.plan-console .sidebar .nav-list button svg:first-child{width:18px}
+.plan-console .sidebar button.chat-launch{height:44px;min-height:44px;margin:5px 16px 0;padding:6px;width:calc(100% - 32px)}
+.plan-console .sidebar :is(.brand>div+div,.nav-list span,.nav-chevron,.chat-launch>span:nth-child(2),.chat-launch-arrow,.secretary-count){transition:opacity .15s}
+.plan-console .sidebar:not(:hover,:has(:focus-visible)) :is(.brand>div+div,.nav-list span,.nav-chevron,.chat-launch>span:nth-child(2),.chat-launch-arrow,.secretary-count){opacity:0}
+.plan-console .sidebar:not(:hover,:has(:focus-visible)) .nav-submenu{grid-template-rows:0fr;opacity:0}
+.plan-console .sidebar .nav-section,.plan-console .sidebar .nav-list{grid-template-columns:minmax(0,1fr)}
+.plan-console .workspace-body{padding:26px clamp(22px,2.5vw,48px) 60px}
+.plan-console .topbar{padding:0 clamp(22px,2.5vw,48px)}
+}
+@media(min-width:1200px){.plan-console.shell[data-secretary=dock]{grid-template-columns:76px minmax(0,1fr) clamp(368px,30vw,510px)}}
+@media(max-width:980px){.plan-console .sidebar{background:#fff;border-bottom:1px solid #e8ebf4}.plan-console .nav-mobile-toggle{color:#495476}.plan-console .sidebar .brand-mark{width:31px;height:31px}.plan-console .sidebar .brand{gap:6px}}
+@keyframes sky-up{from{transform:translateY(6px);opacity:0}}
+@keyframes sky-side{from{transform:translateX(16px);opacity:.25}}
+.plan-console dialog[open],.plan-console .view-stage>.home-frame,.plan-console [data-view]>.view-stage>section:first-child{animation:sky-up .27s cubic-bezier(.2,.72,.22,1)}
+.plan-console[data-secretary=dock] .secretary-region{animation:sky-side .25s ease-out}
+.plan-console .topbar button,.plan-console .sidebar button{transition:background-color .2s,color .2s,box-shadow .2s}
+.plan-console .topbar button:hover{box-shadow:0 3px 10px #243b6610}
+@media(prefers-reduced-motion:reduce){.plan-console *, .plan-console *::before,.plan-console *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media(min-width:981px) and (hover:none){.plan-console .sidebar:focus-within{width:222px}.plan-console .sidebar:focus-within :is(.brand>div+div,.nav-list span,.nav-chevron,.chat-launch>span:nth-child(2),.chat-launch-arrow,.secretary-count){opacity:1!important}.plan-console .sidebar:focus-within .nav-submenu.open{grid-template-rows:1fr!important;opacity:1!important}}
+.sky-table{animation:sky-up .24s ease-out}
+.sky-home .sky-events>button,.sky-chips button{transition:transform .22s ease-out,box-shadow .22s ease-out,color .18s}
+.plan-console .workspace .view-stage>.home-frame{animation:sky-up .3s ease-out}

@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 
 from app.chat_context import recent_turns
+from app.secretary_history import PREFIX, expire_chats
 from app.database import from_json, get_model_profile_config, get_model_profile_config_by_id, now_iso, row_to_dict, to_json
 from app.telemetry import record, stage, traced_chat
 from tools.knowledge_base.service import get_knowledge_base, search_knowledge, search_knowledge_bases
@@ -26,6 +27,7 @@ def list_sessions(
 def session_page(conn, user_id, bases, *, limit=30, query="", before="", before_id=""):
     """Scan past revoked rows without exposing their IDs or counting them as results."""
     ensure_schema(conn)
+    expire_chats(conn,user_id)
     items = []
     restricted = False
     if bases is not None and not bases:
@@ -306,6 +308,8 @@ def ask_knowledge_base(
 
 def delete_session(conn: Any, session_id: str, user_id: str) -> None:
     ensure_session(conn, session_id, user_id)
+    if session_id.startswith(PREFIX):
+        conn.execute("DELETE FROM chat_traces WHERE session_id=? AND user_id=?",(session_id,user_id))
     conn.execute("DELETE FROM chat_sessions WHERE id = ? AND user_id = ?", (session_id, user_id))
     if session_id.startswith("chat_lumori_1229_photo"):
         conn.execute("DELETE FROM app_settings WHERE key IN (?,?)",
@@ -337,7 +341,7 @@ def ensure_or_create_session(
             raise ValueError("对话与所选知识库不一致")
         return session
     current = now_iso()
-    session_id = f"chat_{uuid.uuid4().hex[:12]}"
+    session_id = PREFIX + uuid.uuid4().hex
     title = question[:30] + ("..." if len(question) > 30 else "")
     conn.execute(
         "INSERT INTO chat_sessions (id, user_id, knowledge_base_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -348,6 +352,8 @@ def ensure_or_create_session(
 
 def ensure_session(conn: Any, session_id: str, user_id: str) -> dict[str, Any]:
     ensure_schema(conn)
+    if session_id.startswith(PREFIX):
+        expire_chats(conn,user_id)
     row = conn.execute(
         "SELECT * FROM chat_sessions WHERE id = ? AND user_id = ?",
         (session_id, user_id),

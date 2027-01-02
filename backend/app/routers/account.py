@@ -4,6 +4,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
+from ..organization import TITLES, directory, profile
 from ..catalog import catalog, WORKFLOWS
 from ..chat_limits import shared_enabled
 from ..database import BEIJING_TZ, from_json, get_conn, now_iso, to_json
@@ -12,7 +13,6 @@ from ..workflow_registry import ensure_workflow_available, WorkflowRegistryError
 from .users import public_chat_settings_dict, user_knowledge_base_ids
 
 router = APIRouter(prefix="/api/auth/account")
-LABELS = {"commerce": "电商部", "finance": "财务部", "hr": "人事部", "": "未分配"}
 
 
 def current(conn, request, *, lock=False):
@@ -114,12 +114,13 @@ def summary(request: Request):
                  else len(user_knowledge_base_ids(conn, uid)))
         usage = from_json(user["tool_usage_json"], {})
         tools = []
-        for key, label in {"assistant": "用户端问答", **catalog(conn,user)}.items():
+        for key, label in {"assistant": "AI 小秘", **catalog(conn,user)}.items():
             state, detail = status(conn, key, user, bases)
             tools.append(dict(key=key, name=label, state=state, detail=detail,
                               opens=usage.get(key, {}).get("count", 0), last=usage.get(key, {}).get("last")))
-        return dict(username=user["username"], role="管理员" if admin else "员工",
-                    department="平台管理" if admin else LABELS[user["department"]],
+        info = profile(directory(conn), uid, user["role"], user["department"])
+        return dict(username=user["username"], role="管理员" if admin else TITLES[info["orgRole"]],
+                    department=info["unitName"],
                     created=user["created_at"], lastLogin=user["last_login_at"],
                     requests=quota(conn, uid), sessions=sessions, days=counts, tools=tools,
                     checkedAt=now_iso())

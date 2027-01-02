@@ -1,5 +1,5 @@
 import { DocumentReview } from "../components/DocumentReview";
-import { Eye, FileText, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { Folder, FolderOpen, ChevronDown, Library, Eye, FileText, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KnowledgeChunkModal } from "../components/KnowledgeChunkModal";
 import { ChunkSettings, KnowledgeChunkSettings } from "../components/KnowledgeChunkSettings";
@@ -37,6 +37,8 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
+  const [adding,setAdding]=useState(false);
+  const [uploading,setUploading]=useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -90,6 +92,7 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
 
   useEffect(() => {
     currentBase.current = selectedId;
+    setUploading(false);
     setDocuments([]);
     setFilter("all");
     setSearch("");
@@ -118,7 +121,7 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
         method: "POST",
         body: JSON.stringify({ name, description })
       });
-      setName("");
+      setAdding(false);setName("");
       setDescription("");
       await loadBases();
       setSelectedId(created.id);
@@ -145,7 +148,7 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
         method: "POST",
         body
       });
-      setFile(null);setLevel(0);setSearch("");setFilter("all");
+      setUploading(false);setFile(null);setLevel(0);setSearch("");setFilter("all");
       await Promise.all([loadBases(), loadDocuments(selectedId)]);
       setNotice(result.created ? "文档待审核，尚未调用模型" : "相同文档已经存在");
     } catch (error) {
@@ -189,8 +192,9 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
     <>
       <div className="knowledge-layout">
       <section className="panel knowledge-sidebar">
-        <div className="panel-head"><h2>知识库</h2></div>
-        {!readOnly ? (
+        <div className="panel-head"><h2><Library size={18}/> 知识库 <span>{bases.length}</span></h2>
+          {!readOnly&&<button className="button secondary fit" aria-expanded={adding} onClick={()=>setAdding(!adding)}>{adding?"取消":<><Plus size={15}/>新建</>}</button>}</div>
+        {!readOnly && adding ? (
           <div className="stack compact-stack">
             <input placeholder="知识库名称" value={name} onChange={(event) => setName(event.target.value)} />
             <input placeholder="用途说明（可选）" value={description} onChange={(event) => setDescription(event.target.value)} />
@@ -202,22 +206,23 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
         <div className="knowledge-base-list">
           {bases.map((item) => (
             <button key={item.id} className={item.id === selectedId ? "knowledge-base-item active" : "knowledge-base-item"} onClick={() => setSelectedId(item.id)}>
-              <strong>{item.name}</strong>
+              {item.id===selectedId?<FolderOpen size={19}/>:<Folder size={19}/>}<strong>{item.name}</strong>
               <span>{item.ready_count}/{item.document_count} 文档 · {item.chunk_count} 片段</span>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="panel">
+      <section className="panel kb-files">
         <div className="panel-head">
           <div><h2>{selected?.name || "请选择知识库"}</h2><span>{selected?.description}</span></div>
-          {selected && !readOnly ? <button className="button danger fit" onClick={removeBase} disabled={busy === "delete-base"}><Trash2 size={16} />删除知识库</button> : null}
+          {selected && !readOnly ? <div className="action-row"><button className="button primary fit" aria-expanded={uploading} onClick={()=>setUploading(!uploading)}><Upload size={16}/>{uploading?"收起上传":"上传资料"}</button><button className="icon-button" title="删除知识库" aria-label="删除知识库" onClick={removeBase} disabled={busy === "delete-base"}><Trash2 size={16} /></button></div> : null}
         </div>
         {selected ? (
           <>
+            <div className="kb-metrics">{[["全部文档",selected.document_count],["已建索引",selected.ready_count],["知识片段",selected.chunk_count]].map(([key,n])=><div key={key}>{key}<strong>{n}</strong></div>)}</div>
             {!readOnly ? (
-              <>
+              <div className="kb-upload" hidden={!uploading}>
                 <label>资料等级　<select value={level} onChange={e=>setLevel(Number(e.target.value))}>
                   <option value={0}>请先确认资料等级</option><option value={1}>一级 · 公开资料</option><option value={2}>二级 · 内部普通资料</option>
                   <option disabled>三级经营数据、四级敏感资料禁止上传</option>
@@ -227,17 +232,17 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
                   <label className="file-picker">
                     <Upload size={18} />
                     <span>{file?.name || "选择文档（30 MB）或表格（5 MB）"}</span>
-                    <input key={selectedId} type="file" accept=".pdf,.docx,.txt,.csv,.xlsx,text/plain" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                    <input key={selectedId} type="file" accept=".pdf,.docx,.txt,.csv,.xlsx,text/plain" onChange={(event) => {setFile(event.target.files?.[0] ?? null);event.target.value=""}} />
                   </label>
                   <button className="button primary fit" onClick={uploadDocument} disabled={!level || !file || busy === "upload"}>
                     {busy === "upload" ? <Loader2 className="spin" size={16} /> : <Upload size={16} />}上传待审
                   </button>
                 </div>
-                <KnowledgeChunkSettings value={chunkSettings} onChange={setChunkSettings} disabled={busy === "upload"} />
-              </>
+                <details><summary>切块设置 · {strategyLabel(chunkSettings.chunk_strategy)} {chunkSettings.chunk_size}/{chunkSettings.chunk_overlap} <ChevronDown size={14}/></summary><KnowledgeChunkSettings value={chunkSettings} onChange={setChunkSettings} disabled={busy === "upload"} /></details>
+              </div>
             ) : null}
             {!readOnly && documents.length > 0 && (
-              <section aria-label="审核管理" style={{padding:"14px 0"}}>
+              <section aria-label="审核管理" className="kb-review">
                 <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
                   <strong>待处理 {pending.length} 份</strong>
                   <select aria-label="按审核状态筛选" value={filter} onChange={e=>setFilter(e.target.value)}>
@@ -258,9 +263,9 @@ export function KnowledgeView({ setNotice, readOnly = false }: { setNotice: (val
             <div className="document-list">
               {visible.map((document) => (
                 <article className="document-row" key={document.id}>
-                  <FileText size={20} />
+                  <span className="kb-type" data-ext={document.filename.split(".").pop()?.toLowerCase()}><FileText size={19} /></span>
                   <div>
-                    <strong>{document.filename}</strong>
+                    <strong title={document.filename}>{document.filename}</strong>
                     <span>{document.level===1?"一级公开":document.level===2?"二级内部":"未分级"} · {document.access}</span>
                     <span>{formatBytes(document.size_bytes)} · {document.chunk_count} 片段 · {strategyLabel(document.chunk_strategy)} {document.chunk_size}/{document.chunk_overlap}</span>
                     {document.error_message ? <em>{document.error_message}</em> : null}

@@ -312,7 +312,7 @@ export function IntakeListenerView({
         </div>
       </section>
 
-      <section className="split-grid">
+      <details className="panel fold-form" open={!tables.length}><summary>数据源配置 · {bases.length} 个 Base / {tables.length} 张表</summary><section className="split-grid">
         <div className="panel">
           <div className="panel-head">
             <h2>飞书 Base</h2>
@@ -420,14 +420,14 @@ export function IntakeListenerView({
             )}
           </div>
         </div>
-      </section>
+      </section></details>
 
       <section className="panel">
         <div className="panel-head">
           <h2>监听器</h2>
           <span>{listeners.length}</span>
         </div>
-        <div className="listener-create-grid">
+        <details className="fold-form"><summary>配置新监听器</summary><div className="listener-create-grid">
           <label className="field">
             <span>监听器名称</span>
             <input value={listenerName} onChange={(event) => setListenerName(event.target.value)} placeholder="例如 销售 CSV 入口监听" />
@@ -583,7 +583,7 @@ export function IntakeListenerView({
           </button>
         </div>
 
-        <div className="listener-card-grid">
+        </details><div className="listener-card-grid">
           {listeners.length ? (
             listeners.map((listener) => (
               <article className="listener-card" key={listener.id}>

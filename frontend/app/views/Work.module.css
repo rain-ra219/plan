@@ -1,0 +1,93 @@
+.work {display:grid;gap:15px;min-width:0;box-sizing:border-box;padding:22px;background:white;border:1px solid #dce4ef;border-radius:12px;color:#162a49;font-size:14px;box-shadow:0 2px 5px #12244506}
+.work * {box-sizing:border-box}
+.work h2,.work h3 {margin:0;display:flex;align-items:center;gap:9px;line-height:1.45;overflow-wrap:anywhere}
+.work h2 {font-size:18px;letter-spacing:0}
+.work h3 {font-size:15px}
+.work h2 svg {color:#2563eb}
+.work p,.work small {font-size:13px;color:#62748c;line-height:1.6;margin:0;overflow-wrap:anywhere}
+.work small {display:block;font-size:12px}
+.work p svg {vertical-align:-2px}
+.row,.actions,.work button,.work a,.empty,.work label.check {display:flex;align-items:center;gap:8px}
+.work .row,.work .actions {flex-wrap:wrap}
+.row {justify-content:space-between}
+.stack,.work label,.work fieldset {display:grid;gap:14px;min-width:0}
+.work label {gap:7px;font-size:14px;line-height:1.5}
+.work fieldset {border:none;margin:0;padding:0}
+.work button,.work a {border:1px solid #d8e2ef;border-radius:8px;background:white;font:inherit;font-size:14px;color:#273b5a;cursor:pointer;justify-content:center;padding:9px 13px;text-decoration:none;min-width:0;line-height:1.45;overflow-wrap:anywhere}
+.work button:hover,.work a:hover,.work button[aria-pressed=true]{color:#1553ca;background:#f2f7ff;border-color:#83aafa}
+.work button:disabled{cursor:default;opacity:.55}
+.work .primary {background:#2463eb;border-color:#2463eb;color:white}
+.work .primary:hover {background:#194fd3;color:white}
+.work input,.work select,.work textarea {width:100%;min-width:0;color:#203754;line-height:1.55;font-size:14px;font-family:inherit;border:1px solid #d8e2ef;border-radius:8px;padding:10px 12px;background:#fff}
+.work :is(input,select,textarea):focus {outline:2px solid #c4daff;border-color:#688fde}
+.work input[type=checkbox]{width:17px;height:17px;flex:none}
+.work textarea {resize:vertical}
+.work .check {align-items:flex-start;font-size:13px;color:#415676}
+.counters {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.counters button {align-items:flex-start;flex-direction:column;padding:14px 18px;text-align:left;background:#f8fafd;gap:4px}
+.counters b {font-size:24px;font-variant-numeric:tabular-nums}
+.work button.line {justify-content:space-between;padding:15px 16px;text-align:left;gap:12px}
+.line span {min-width:0;overflow-wrap:anywhere}
+.line small {margin-top:5px}
+.tag {display:inline-flex;font-size:12px;padding:4px 9px;border-radius:6px;color:#205cd5;background:#eaf2ff;font-weight:600;flex:none}
+.tag[data-state=returned],.tag[data-state=revision],.work .error {background:#fff2eb;color:#a53d12}
+.tag[data-state=approved],.work .green {color:#04785b;background:#e7faf3}
+.work .late {color:#c8550b}
+.empty {min-height:98px;color:#73839c;justify-content:center;background:#f9fbfe;border-radius:10px}
+.work dialog {position:fixed;inset:0 0 0 auto;margin:0;max-width:100%;width:540px;max-height:none;height:100dvh;padding:24px;border:none;box-shadow:-6px 0 30px #0c24451a;color:inherit;background:white;overscroll-behavior:contain}
+.work dialog::backdrop {background:#10284a52}
+.work dialog[open] {display:block}
+.work .box,.work article,.work .error,.work .notice {padding:14px 16px;border-radius:9px;overflow-wrap:anywhere}
+.work article {background:#f4f7fc;line-height:1.7;white-space:pre-wrap;max-height:42vh;overflow:auto}
+.work .box {border:1px solid #dce5f2;display:grid;gap:12px}
+.work .notice {background:#eef5ff;color:#2454aa}
+.work .error {position:sticky;top:0;margin-bottom:14px;z-index:2}
+.work summary {cursor:pointer;color:#2159c0;font-weight:600}
+.work details[open]>summary {margin-bottom:14px}
+.month {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.month button {padding:9px 2px;flex-direction:column;gap:4px;min-height:62px}
+.month button[data-today=true]{box-shadow:inset 0 0 0 1px #2563eb;color:#1953bf;font-weight:700}
+.month button span {display:flex;gap:2px;min-height:18px}
+.month b,.month em {border-radius:5px;font-style:normal;padding:0 4px;font-size:11px;font-weight:600}
+.month b {background:#fff0dd;color:#b44800}
+.month em {background:#d9f8ef;color:#00614b}
+@media(max-width:680px){
+ .work {padding:14px;gap:12px}
+ .counters {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .counters button {padding:10px}
+ .work dialog {padding:16px}
+ .work .line {padding:11px}
+ .month {gap:3px}
+ .work .actions button {font-size:13px;padding:8px}
+ .work .row {gap:10px}
+}
+
+.current {display:inline-block;margin-left:10px;padding:2px 7px;font-size:12px;border-radius:5px;color:#10614c;background:#e0f6ee}
+.work button.danger {color:#b53421}
+.work button.danger:hover {background:#fff4f1;border-color:#ffc3b5}
+.line svg {flex:none}
+.work fieldset strong {overflow-wrap:anywhere}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.work .box>.stack{margin-top:10px}
+.work summary{line-height:1.55}
+.work select[multiple]{max-height:130px}
+.work .line>b{flex-shrink:0;color:#1757b2;font-size:13px}
+
+.work{color:#24293a;gap:18px;border-radius:16px;border-color:#e6e9f0;box-shadow:none}
+.work button{border-color:#e1e6ef;color:#414b60;border-radius:9px;font-size:13px}
+.work .primary{background:#466de1;border-color:transparent;color:white}
+.work .actions button:has(svg:first-child):first-child:not(.primary){color:#425abb;background:linear-gradient(115deg,#eef7ff,#f3efff)}
+.counters button{border:1px solid transparent;border-radius:13px;background:#edf4ff;color:#455773}
+.counters button:nth-child(2){background:#f2eeff}
+.counters button:nth-child(3){background:#e8faf5}
+.counters button:nth-child(4){background:#fff5e6}
+.counters button:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 1px #7996ee;border-color:transparent}
+.counters b{font-size:26px;font-weight:600;color:#202637}
+.taskList{display:grid;gap:0;min-width:0}
+.work .taskList button.line{border:none;border-top:1px solid #edf0f5;border-radius:0;font-size:14px}
+.taskList .line:hover{border-radius:10px;background:#f6f8fd}
+.work .notice{background:linear-gradient(105deg,#ecf7ff,#f5efff);border:none;color:#41558d}
+.work .month button{border-color:#eef0f6}
+.work .month button[aria-pressed=true]{background:#e9eeff;color:#314cb4;border-color:#b8c9ff}
+.work .box{border-color:#e8ebf2;border-radius:11px}
+@container page (max-width:680px){.counters{grid-template-columns:repeat(2,minmax(0,1fr))}.work{padding:14px}.work .taskList button.line{padding-inline:3px}}

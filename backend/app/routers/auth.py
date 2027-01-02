@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
+from ..organization import directory, profile
 from ..auth import (
     COOKIE_NAME,
     CONFIG_ACCESS_COOKIE_NAME,
@@ -34,7 +35,7 @@ router = APIRouter()
 class LoginPayload(BaseModel):
     username: str = ""
     password: str = ""
-    next: str = "/chat"
+    next: str = "/admin"
 
 
 class PasswordPayload(BaseModel):
@@ -62,11 +63,8 @@ def login(payload: LoginPayload, request: Request) -> JSONResponse:
         raise HTTPException(status_code=401, detail="用户名或密码错误")
 
     next_path = safe_next_path(payload.next)
-    if identity["role"] != ROLE_ADMIN and identity.get("department"):
-        if next_path != "/admin?view=account":
-            next_path = "/admin"
-    elif identity["role"] != ROLE_ADMIN and next_path.startswith("/admin"):
-        next_path = "/chat"
+    if next_path.split("?", 1)[0] not in ("/admin", "/chat"):
+        next_path = "/admin"
     response = JSONResponse({"ok": True, "next": next_path, "user": identity})
     response.set_cookie(
         COOKIE_NAME,
@@ -111,7 +109,10 @@ def current_user(request: Request) -> dict[str, str | bool]:
     username = getattr(request.state, "username", "")
     avatar = getattr(request.state, "avatar", "")
     if user_id and role:
+        with get_conn() as conn:
+            info = profile(directory(conn), user_id, role, getattr(request.state, "department", ""))
         return {
+            **info,
             "authenticated": True,
             "department": getattr(request.state, "department", ""),
             "id": user_id,

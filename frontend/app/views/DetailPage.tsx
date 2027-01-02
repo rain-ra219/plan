@@ -182,7 +182,8 @@ export function DetailCard({task,readOnly,busy,setBusy,setNotice,refreshAll,remo
     <div className="product-task-body">
       <div className="tool-card-head"><div><strong>{task.product_name}</strong><span>{task.product_category||"未填写分类"}</span></div>
         <StatusBadge status={task.main_image_status||"pending"}/></div>
-      <p>{running?(!style?"正在策划分屏…":!dispatched?"正在生成首屏…":"正在生成分屏…"):task.prompt||pages[0].title}</p>
+      <p>{running?(!style?"正在策划分屏…":!dispatched?"正在生成首屏…":"正在生成分屏…"):pages[0].title}</p>
+      {task.prompt&&<details><summary>查看提示词</summary><p>{task.prompt}</p></details>}
       <div className="tool-meta"><span>详情页</span><span>1:2</span><span>1K</span>{task.detail?.planner&&<span>{task.detail.planner}</span>}<span>{formatTime(task.updated_at)}</span></div>
       {!!failed.length&&<p className="error-text">{failed.length} 屏异常 · {failed[0].error}</p>}
       <div className="action-row">

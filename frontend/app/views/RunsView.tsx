@@ -140,6 +140,8 @@ const workflowOrder = [
 ];
 
 export function WorkflowCatalogView({ workflows }: { workflows: WorkflowDefinition[] }) {
+  const [query,setQuery]=useState("");
+  const visible=workflows.filter(w=>[w.name,w.description,w.id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <div className="stack">
       <section className="workflow-catalog">
@@ -148,10 +150,10 @@ export function WorkflowCatalogView({ workflows }: { workflows: WorkflowDefiniti
             <h2>工作流目录</h2>
             <p>查看每条自动化的触发方式、处理步骤和异常策略。</p>
           </div>
-          <span>{workflows.length} 条工作流</span>
+          <input type="search" aria-label="搜索工作流" placeholder={"搜索 "+workflows.length+" 条工作流"} value={query} onChange={e=>setQuery(e.target.value)}/>
         </div>
         <div className="workflow-card-list">
-          {[...workflows]
+          {!visible.length&&<div className="empty-line">没有匹配的工作流</div>}{visible
             .sort((left, right) => workflowOrder.indexOf(left.id) - workflowOrder.indexOf(right.id))
             .map((workflow) => (
               <WorkflowCatalogCard key={workflow.id} workflow={workflow} />
@@ -187,9 +189,13 @@ export function RunsView({
       window.location.reload();
     }catch(e){setControlMessage((e as Error).message);setControlling(false)}
   }
+  const [state,setState]=useState("");
+  const statuses=Array.from(new Set(runs.map(r=>r.status)));
+  const activeState=statuses.includes(state)?state:"";
+  const filteredRuns=runs.filter(r=>!activeState||r.status===activeState);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [selectedNodeId, setSelectedNodeId] = useState("");
-  const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
+  const selectedRun = filteredRuns.find((run) => run.id === selectedRunId) ?? filteredRuns[0];
   const nodes = selectedRun ? buildWorkflowNodes(selectedRun, logs) : [];
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const selectedUpload = uploadHistory.find((item) => item.workflow_run_id === selectedRun?.id);
@@ -217,11 +223,10 @@ export function RunsView({
 
   return (
     <div className="stack run-page">
-      {admin&&<Operations/>}
       <section className="panel run-history">
         <div className="panel-head">
           <h2>历史运行记录</h2>
-          <span>{runs.length}</span>
+          <select aria-label="筛选运行状态" value={activeState} onChange={e=>{setState(e.target.value);setSelectedNodeId("")}}><option value="">全部记录（{runs.length}）</option>{statuses.map(value=><option key={value} value={value}>{({success:"成功",partial_success:"部分成功",failed:"失败",running:"运行中",pending:"待处理"} as Record<string,string>)[value]||value}（{runs.filter(r=>r.status===value).length}）</option>)}</select>
         </div>
         <div className="table-wrap">
           <table>
@@ -236,7 +241,7 @@ export function RunsView({
               </tr>
             </thead>
             <tbody>
-              {runs.map((run) => (
+              {filteredRuns.map((run) => (
                 <tr className={selectedRun?.id === run.id ? "selected-row" : ""} key={run.id} onClick={() => setSelectedRunId(run.id)}>
                   <td>{shortId(run.id)}</td>
                   <td>{workflowTitle(run.workflow_id)}</td>
@@ -251,8 +256,10 @@ export function RunsView({
             </tbody>
           </table>
         </div>
+        {!filteredRuns.length&&<div className="empty-line">暂无符合条件的运行记录</div>}
       </section>
 
+      {admin&&<Operations/>}
       {pendingQueue.length ? (
         <section className="panel run-queue">
           <div className="panel-head">

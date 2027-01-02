@@ -147,7 +147,7 @@ def wait_for_result(task_id, auth):
     raise ImageGenerateError("等待超过 10 分钟，任务可能仍在运行")
 
 
-def generate(prompt, ratio, config, base_url, api_key, prefix, references):
+def submit_image(prompt, ratio, config, base_url, api_key, references):
     if base_url.rstrip("/") not in {
         ORIGIN,
         ORIGIN + "/v1",
@@ -174,6 +174,13 @@ def generate(prompt, ratio, config, base_url, api_key, prefix, references):
         raise ImageGenerateError(
             "ZhenZhen AI 未返回有效任务 ID，请先核对任务记录，避免重复提交"
         )
+    return task_id
+
+
+def generate(prompt, ratio, config, base_url, api_key, prefix, references):
+    task_id = submit_image(prompt, ratio, config, base_url, api_key, references)
+    auth = authorization_header(api_key, base_url, "bearer")
+    model = config.get("model") or MODEL
     try:
         url = wait_for_result(task_id, auth)
         content = download_image(url)

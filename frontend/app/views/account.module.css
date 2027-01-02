@@ -47,3 +47,14 @@
 .profile {gap:14px}
 .identity {width:100%}
 }
+
+.account{color:#24293a}
+.profile{background:linear-gradient(110deg,#eaf5ff,#f4f1ff 58%,white)}
+.avatar{background:linear-gradient(130deg,#60a7f9,#907cea);color:white}
+.card,.profile{border-color:#e6e9f0}
+.numbers{gap:10px}
+.numbers>div{background:#f1f6ff;padding:12px;border-radius:11px}
+.numbers>div:nth-child(2),.numbers>div:nth-child(3){background:#f5f2ff}
+.numbers>div:last-child{background:#ecfaf6}
+.track i{background:linear-gradient(#6ea6fa,#9389ef)}
+.tool:hover{background:#f9fbff}

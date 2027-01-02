@@ -193,7 +193,7 @@ function ConfigEditor({ modules, setNotice, refreshAll }: ConfigViewProps) {
     <section className="panel">
       <div className="panel-head">
         <h2>模块配置</h2>
-        <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+        <select aria-label="选择配置模块" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
           {configurable.map((module) => (
             <option key={module.id} value={module.id}>
               {module.name}

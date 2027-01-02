@@ -8,6 +8,7 @@ const guestPage = read("./guest-login.html").replace("/* login.css */", read("./
 const nextConfig = {
   env: { PLAN_GUEST_PAGE: guestPage },
   reactStrictMode: true,
+  devIndicators: false,
   poweredByHeader: false,
   output: "standalone",
   distDir: process.env.NEXT_DIST_DIR || ".next",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import hmac
@@ -16,6 +17,10 @@ from .catalog import actor, controlled
 from .departments import allowed, router as department_router
 from .auth import COOKIE_NAME, BOOTSTRAP_ADMIN_ID, ROLE_ADMIN, ROLE_USER, authentication_ready, get_session_user
 from .routers.chat import router as chat_router
+from .secretary import router as secretary_router
+from . import secretary_runs, secretary_files, pilot, secretary_intake
+from .work_items import cleaner, router as work_router
+from .organization import router as organization_router
 from .routers.auth import router as auth_router
 from .routers.account import router as account_router
 from .routers.agents import router as agent_router
@@ -69,7 +74,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     record_operation("backend", "started")
     start_registered_tool_runtimes()
     start_manual_workers()
-    yield
+    wake = asyncio.Event()
+    workers = [asyncio.create_task(secretary_runs.worker(wake)) for _ in range(2)]
+    workers.append(asyncio.create_task(secretary_runs.reminder_loop()))
+    cleanup = asyncio.create_task(cleaner())
+    try:
+        yield
+    finally:
+        for task in [cleanup, *workers]:
+            task.cancel()
+        await asyncio.gather(cleanup, *workers, return_exceptions=True)
 
 
 app = FastAPI(title="AI 自动化控制台 Lite", version="0.1.0", lifespan=lifespan)
@@ -155,6 +169,13 @@ async def operational_events(request: Request, call_next: Any) -> Any:
 
 
 app.include_router(auth_router)
+app.include_router(organization_router)
+app.include_router(pilot.router)
+app.include_router(work_router)
+app.include_router(secretary_router)
+app.include_router(secretary_runs.router)
+app.include_router(secretary_intake.router)
+app.include_router(secretary_files.router)
 app.include_router(account_router)
 app.include_router(agent_router)
 app.include_router(department_router)

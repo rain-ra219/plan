@@ -18,7 +18,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { api } from "../lib/api";
 
-const departments: Record<string,string> = {commerce:"电商部",finance:"财务部",hr:"人事部","":"未分配 · 仅问答"};
+const departments: Record<string,string> = {commerce:"电商",finance:"财务",hr:"人事","":"基础权限"};
 type AuthUser = { department: string; id: string; username: string; role: "admin" | "user" };
 type ManagedUser = {
   department: string;
@@ -66,7 +66,7 @@ export function UserManagementView() {
   const load = async () => {
     const me = await api<AuthUser>("/api/auth/me");
     if (me.role !== "admin" && me.department !== "hr") {
-      window.location.replace("/chat");
+      window.location.replace("/admin");
       return;
     }
     const [userRows, chatSettings] = await Promise.all([
@@ -164,19 +164,19 @@ export function UserManagementView() {
     <>
       <section className="admin-users-main embedded">
         <header className="admin-page-header">
-          <div><p className="eyebrow">ACCESS CONTROL</p><h1>用户与访问权限</h1><p>{isHR ? "管理员工账号、所属部门及登录状态。调岗后原知识库授权将清除。" : "创建员工账号，分配部门和知识库。调岗时请重新核对知识库授权。"}</p></div>
+          <div><h1>用户与访问权限</h1><p>{isHR ? "管理员工账号、工具权限组及登录状态。更换权限组会清除原知识库授权。" : "新账号默认加入权限组对应的部门。后续调岗请前往组织管理，修改权限组仅影响工具和知识库。"}</p></div>
           <button className="button primary" onClick={() => setForm(emptyForm)}><Plus size={16} />新建用户</button>
         </header>
 
         {notice ? <div className="admin-inline-notice"><span>{notice}</span><button onClick={() => setNotice("")}><X size={14} /></button></div> : null}
 
-        {currentUser?.role === "admin" && <section className="admin-settings-card">
+        {currentUser?.role === "admin" && <details className="admin-settings-card fold-form"><summary>员工回答模型 · {settings?.models.find(m=>m.id===settings.modelProfileId)?.name||"未选择"}</summary>
           <div className="settings-card-title"><span><Settings2 size={18} /></span><div><h2>用户端回答模型</h2><p>员工不会看到或选择模型，系统统一使用以下限额模型。</p></div></div>
           <div className="settings-fields">
             <label><span>回答模型（建议使用限额 Key）</span><div className="select-wrap"><select value={settings?.modelProfileId || ""} onChange={(event) => setSettings((current) => current ? { ...current, modelProfileId: event.target.value } : current)}><option value="">请选择模型</option>{settings?.models.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.model}</option>)}</select><ChevronDown size={15} /></div></label>
             <button className="button secondary" onClick={saveSettings} disabled={settingsSaving || !settings?.modelProfileId}>{settingsSaving ? <Loader2 className="spin" size={15} /> : <Check size={15} />}保存模型</button>
           </div>
-        </section>}
+        </details>}
 
         <section className="users-table-card">
           <div className="users-table-toolbar">
@@ -185,7 +185,7 @@ export function UserManagementView() {
           </div>
           <div className="users-table-wrap">
             <table className="users-table">
-              <thead><tr><th>用户</th><th>部门 / 角色</th>{!isHR && <th>可访问知识库</th>}<th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
+              <thead><tr><th>用户</th><th>工具权限组 / 角色</th>{!isHR && <th>可访问知识库</th>}<th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
               <tbody>
                 {filteredUsers.map((user) => (
                   <tr key={user.id}>
@@ -212,9 +212,9 @@ export function UserManagementView() {
             <header><div><span><KeyRound size={18} /></span><div><h2>{form.id ? "编辑用户" : "创建用户"}</h2><p>{form.id ? "修改账号信息，密码留空表示不重置。" : "创建后即可使用该账号登录知识问答端。"}</p></div></div><button type="button" onClick={() => setForm(null)}><X size={17} /></button></header>
             <label><span>用户名</span><input value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="2–40 个字符" autoComplete="off" autoFocus /></label>
             <label><span>{form.id ? "重置密码（可选）" : "初始密码"}</span><input value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} type="password" placeholder="至少 8 个字符" autoComplete="new-password" /></label>
-            {form.role === "user" && <label><span>所属部门</span>
-              <select required value={form.department} onChange={event => setForm({...form,department:event.target.value,knowledgeBaseIds:[]})}>
-                <option value="" disabled>请选择部门</option>
+            {form.role === "user" && <label><span>工具权限组</span>
+              <select required={isHR} value={form.department} onChange={event => setForm({...form,department:event.target.value,knowledgeBaseIds:[]})}>
+                <option value="" disabled={isHR}>{isHR?"请选择工具权限组":"基础权限"}</option>
                 {Object.entries(departments).filter(([id])=>id).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
               </select>
             </label>}

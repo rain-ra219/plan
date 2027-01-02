@@ -1,5 +1,6 @@
 import {useState,useEffect,useRef,type Ref} from "react";
 import {API_BASE,api} from "../lib/api";
+import {RefreshCw, Search, Sparkles, ImagePlus, Box, ChevronDown} from "lucide-react";
 import s from "./agent.module.css";
 
 const fields={code:"产品编号",sku:"SKU",name:"产品名称",spec:"规格",category:"品类",use:"使用方法",caution:"注意事项",note:"管理员备注"};
@@ -12,7 +13,7 @@ const labels:Record<string,string>={save:"保存草稿",remove:"移出草稿",re
 const template="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+Object.values(fields).join(",")+"\r\n");
 
 export type ProductList={items:Item[];version?:number};
-export function Products({employee,active,initial,refreshButton}:{refreshButton?:Ref<HTMLButtonElement>;employee:boolean;active:boolean;initial?:ProductList}){
+export function Products({employee,active,initial,refreshButton,ask}:{ask:(p:import("../chat/useSecretary").ProductHint)=>void;refreshButton?:Ref<HTMLButtonElement>;employee:boolean;active:boolean;initial?:ProductList}){
  const pendingList=useRef(!!initial);
  const [tab,select]=useState<"demo"|"live"|"draft">("live");
  const [items,setItems]=useState<Item[]>(initial?.items ?? []);
@@ -94,11 +95,11 @@ export function Products({employee,active,initial,refreshButton}:{refreshButton?
  const pending=(p:Item)=>!prior(p)?"新增":JSON.stringify(prior(p))===JSON.stringify(p)?"无变化":"更新";
  const removed=archive?.live.filter(p=>!rows.some(i=>i.sku.toLowerCase()===p.sku.toLowerCase()))||[];
  const changes=rows.filter(p=>pending(p)!=="无变化").length+removed.length;
- return <div className={s.page}>
+ return <div className={s.page+" catalog"}>
   <section className={s.panel}>
-   <div className={s.tabs}>
+   <div className={s.tabs+" catalog-tabs"}>
     {(["demo","live","draft"] as const).map(t=>employee&&t==="draft"?null:<button key={t} aria-pressed={tab===t} disabled={busy} onClick={()=>{if(t!==tab){setItems([]);mark(0)}select(t);search("");edit(undefined);setFiles([])}}>{{demo:"虚拟样例",live:"内部产品",draft:"导入与审核"}[t]}</button>)}
-    <button ref={refreshButton} disabled={busy} onClick={()=>{edit(undefined);reload(x=>x+1)}}>刷新档案</button>
+    <button ref={refreshButton} disabled={busy} onClick={()=>{edit(undefined);reload(x=>x+1)}}><RefreshCw size={14}/>刷新档案</button>
    </div>
    <p>{tab==="demo"?"虚拟数据仅供演练，与正式档案及真实库存隔离。":draft?"先保存到草稿，审核后员工才可查询。仅供内部使用，不向外部平台发布。":version?"内部发布版 V"+version+" · 仅供授权员工查询，不代表实时库存。":"尚无内部发布版。"}</p>
    {busy&&<p role="status">正在处理…</p>}{notice&&<div role="status">{notice}</div>}
@@ -138,23 +139,27 @@ export function Products({employee,active,initial,refreshButton}:{refreshButton?
    </>}
   </section>
   <section className={s.panel}>
-   <h3>{draft?"草稿明细":"产品档案"} · {new Set(rows.map(p=>p.code)).size} 款 / {rows.length} 个规格</h3>
-   <input type="search" placeholder="输入编号、名称、规格或品类" value={query} onChange={e=>search(e.target.value)}/>
-   <div className={s.grid}>{filter.map(p=><article key={p.sku}>
-    <small>{p.category} · {p.code} / {p.sku} · {draft?pending(p):tab==="demo"||p.sku.startsWith("DEMO-SH")?"虚拟样品":"内部"}</small><h3>{p.name}</h3><b>{p.spec}</b>
-    {tab==="live"&&<img key={photoRev} loading="lazy" src={p.preview||API_BASE+"/api/products/"+encodeURIComponent(p.sku)+"/reference?v="+version+"-"+photoRev}
-      alt={p.name+" 生图原图"} style={{width:"100%",height:180,objectFit:"contain",background:"white",borderRadius:10}}
+   <div className="catalog-head"><h3>{draft?"草稿明细":"产品档案"} <span>{new Set(rows.map(p=>p.code)).size} 款 · {rows.length} 个规格</span></h3><label className="find-field"><Search size={16}/>
+   <input type="search" placeholder="输入编号、名称、规格或品类" value={query} onChange={e=>search(e.target.value)}/></label></div>
+   <div className="catalog-grid">{filter.map(p=><article key={tab+p.sku}>
+    <div className="catalog-art"><Box size={38}/><span>{draft?pending(p):tab==="demo"||p.sku.startsWith("DEMO-SH")?"虚拟样品":"内部"}</span>
+    {tab==="live"&&<img key={photoRev+"-"+version} loading="lazy" src={p.preview||API_BASE+"/api/products/"+encodeURIComponent(p.sku)+"/reference?v="+version+"-"+photoRev}
+      alt={p.name+" 生图原图"}
       onError={e=>{e.currentTarget.hidden=true}} onLoad={e=>{e.currentTarget.hidden=false}}/>}
-    <p>用法　{p.use}</p><p>注意　{p.caution}</p>
+    </div>
+    <div className="catalog-info"><small>{p.category}　·　{p.code} / {p.sku}</small><h3>{p.name}</h3><div>{p.spec}</div></div>
+    <details><summary>使用方法与注意事项 <ChevronDown size={15}/></summary>
+      <p><strong>使用方法</strong>{p.use}</p><p><strong>注意事项</strong>{p.caution}</p>
+    </details>
     {draft&&<><p>管理备注　{p.note||"无"}</p>
      {pending(p)==="更新"&&<details><summary>对照已发布内容</summary><p>{Object.values(prior(p)!).join(" · ")}</p></details>}
      <div className={s.row}><button className={s.secondary} disabled={busy} onClick={()=>{lock(true);edit(p);setTimeout(()=>document.querySelector(".archive-editor")?.scrollIntoView({block:"center"}),0)}}>编辑</button><button className={s.secondary} disabled={busy} onClick={()=>change("remove",{sku:p.sku})}>移出草稿</button></div></>}
-    {!employee&&tab==="live"&&<div>
+    {!employee&&tab==="live"&&<details><summary><ImagePlus size={15}/>原图与生图授权<ChevronDown size={15}/></summary>
      <label>绑定生图原图（JPG / PNG，最多 2 MB）<input type="file" disabled={busy} accept="image/jpeg,image/png"
        onChange={e=>{const file=e.target.files?.[0];if(file) void reference(p.sku,file);e.target.value=""}}/></label>
-     <button disabled={busy} onClick={()=>void reference(p.sku)}>撤销生图授权</button>
-    </div>}
-    {employee&&<a href={"/chat?"+(tab==="demo"?"sku":"internalSku")+"="+encodeURIComponent(p.sku)}>向助手询问这个规格 →</a>}
+     <button className="button danger fit" disabled={busy} onClick={()=>void reference(p.sku)}>撤销生图授权</button>
+    </details>}
+    {!draft && (employee || tab==="live" || tab==="demo") && <button className={s.secondary} onClick={()=>ask({name:p.name,sku:p.sku,demo:tab==="demo"})}><Sparkles size={15}/>问 AI 小秘 →</button>}
    </article>)}</div>
    {!busy&&!filter.length&&<p>{query?"没有匹配的编号或名称":draft?"暂无草稿，请添加表格或手动新增规格。":"暂无可见产品。"}</p>}
   </section>

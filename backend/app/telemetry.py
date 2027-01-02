@@ -16,6 +16,16 @@ from .chat_limits import chat_slot
 _trace: ContextVar[dict | None] = ContextVar("chat_trace", default=None)
 
 
+@contextmanager
+def capture_usage():
+    trace = {"model_calls": []}
+    token = _trace.set(trace)
+    try:
+        yield trace["model_calls"]
+    finally:
+        _trace.reset(token)
+
+
 def record(key: str, value: Any) -> None:
     trace = _trace.get()
     if trace is not None:

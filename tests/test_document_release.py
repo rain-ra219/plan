@@ -1,6 +1,6 @@
 import json
 import pytest
-from app.database import get_conn
+from app.database import get_conn, now_iso
 from test_agent_center import setup
 from tools.knowledge_base import service, review
 from tools.model_provider import service as provider, breaker
@@ -90,11 +90,12 @@ def test_release_and_budget(temp_db, monkeypatch):
         chat = ensure_or_create_session(c, uid, base, "virtual", "")
         c.execute(
             """INSERT INTO chat_messages(id,session_id,user_id,role,content,sources_json,created_at)
-            VALUES('msg_demo',?,?,'assistant','example',?,'2026')""",
+            VALUES('msg_demo',?,?,'assistant','example',?,?)""",
             (
                 chat["id"],
                 uid,
                 json.dumps([{"document_id": doc, "index_version": version}]),
+                now_iso(),  # Keep the citation within the seven-day retention window.
             ),
         )
         c.execute("DELETE FROM app_settings WHERE key=?", ("plan.v11.review." + doc,))

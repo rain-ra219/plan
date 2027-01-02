@@ -4,7 +4,7 @@ import json
 
 from fastapi.testclient import TestClient
 from app import catalog, operations
-from app.database import get_conn
+from app.database import get_conn, now_iso
 from app.main import app
 from app.routers import chat
 from app.routers.users import replace_user_knowledge_base_access
@@ -45,11 +45,12 @@ def test_staff_ownership_and_old_citation_revocation(temp_db, monkeypatch):
         # A legacy citation doesn't specify a base. Resolve it from the indexed document.
         c.execute(
             """INSERT INTO chat_messages(id,session_id,user_id,role,content,sources_json,created_at)
-            VALUES('demo',?,?,'assistant','fictional',?,'2026')""",
+            VALUES('demo',?,?,'assistant','fictional',?,?)""",
             (
                 session["id"],
                 uid,
                 json.dumps([{"document_id": doc, "index_version": 10}] * 5),
+                now_iso(),  # Keep the citation within the seven-day retention window.
             ),
         )
         assert session_scope_allowed(c, session, uid)
